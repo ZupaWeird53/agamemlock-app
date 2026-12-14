@@ -1,0 +1,345 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+# Supersede a pull request's own earlier runs, and nothing else.
+#
+# Without this, every push to a branch under review started a full set of jobs
+# beside the ones already running: three pushes in quick succession meant three
+# Windows `ci` jobs, three Linux runs and three audits in flight at once, of
+# which only the last set could still matter. Windows minutes bill at twice the
+# Linux rate on a private repository, so the superseded work was the single
+# largest avoidable cost here, and it bought nothing — the verdict that counts
+# is the one on the head commit.
+#
+# `cancel-in-progress` is deliberately **conditional on the event**, not simply
+# `true`:
+#
+# * on `pull_request` it is on, because a newer push to the same pull request
+#   has replaced the commit the older run was judging;
+# * on a push to `main` it is **off**. That run is the record for a commit
+#   that is already merged; a run that is cancelled reports nothing, and
+#   "reports nothing" is the failure mode this repository keeps finding.
+#
+# There is no scheduled run (decided 2026-12-14): every push and pull request
+# runs the gate and `cargo audit`, and nothing runs when nothing changed.
+#
+# The group is per-workflow and per-ref, so two different pull requests never
+# cancel each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    name: CI
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The build directory, and **only** the build directory.
+      #
+      # This used to cache `~/.cargo/registry` and `~/.cargo/git` as well, and
+      # both were always empty: `.cargo/config.toml` replaces the crates-io
+      # source with the committed `vendor/` tree, so no build of this project
+      # ever asks a registry for anything. Packing and restoring two directories
+      # that cannot have contents is pure overhead on both ends of every job,
+      # and it also made the step's own name a false description of what it did.
+      - name: Cache the build directory
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      # `--frozen` is `--locked` plus `--offline`: it fails the build if
+      # Cargo.lock would have to change, and forbids any network access. With
+      # the vendored `vendor/` tree and the source replacement in
+      # .cargo/config.toml, every dependency comes from the repository itself,
+      # so a compile that reaches for the network is a bug worth failing on.
+      - name: Clippy
+        run: cargo clippy --all-targets --frozen -- -D warnings
+
+      - name: Build (release)
+        run: cargo build --release --frozen
+
+      # Builds both binaries, including the emergency decryptor. Its whole value
+      # is that it still compiles when the UI stack does not, so it has to be
+      # built on every commit, not only at release time.
+      - name: Build all binaries
+        run: cargo build --frozen --bins
+
+      # Split deliberately. `cargo test --frozen` on its own would run the whole
+      # suite twice: the `agamemlock-decrypt` target re-declares the crypto,
+      # notes, platform, vault and security modules by `#[path]`, so its harness
+      # contains their unit tests too, and the great majority of what it would
+      # run is therefore repeats, for no extra coverage.
+      #
+      # Building that harness is still worth it: it is what proves the shared
+      # modules and the `decrypt_security` shim compile into the GUI-free
+      # binary. Only re-running the duplicates is not, so all five shared module
+      # prefixes are skipped, leaving the tests that are genuinely the
+      # decryptor's own (argument parsing, JSON escaping, UUID formatting, the
+      # exit code each failure category earns, and the check that no error
+      # wording is duplicated in that binary). `platform::` belongs in that list
+      # and was missing from it, which quietly re-ran three duplicates.
+      #
+      # How many that leaves is deliberately not written here (`P-02`): it is
+      # whatever those five prefixes leave, and the step's own output below is
+      # where to read it. This comment used to spell the figure out and
+      # `Cargo.toml` carried the same one while calling it stable; both were
+      # wrong. A count in a comment is a second copy of something nothing
+      # compares against the code — the failure `src/docs.rs` exists for — so it
+      # is not to be put back here either.
+      - name: Run tests
+        run: cargo test --frozen --bin agamemlock
+
+      - name: Run decryptor tests
+        run: >-
+          cargo test --frozen --bin agamemlock-decrypt --
+          --skip crypto:: --skip notes:: --skip platform:: --skip security::
+          --skip vault::
+
+      # The dev build: the release executables this job already built, handed
+      # back as a downloadable zip on every pull request and every push to main.
+      #
+      # Owner's decision, 2026-12-01: a build to try by hand has to be there
+      # after every CI run without anyone starting it. It costs no second build
+      # — `Build (release)` above produced exactly these files on this runner.
+      # This is an upload, nothing more.
+      #
+      # Last on purpose, and with no `if: always()`: the artifact exists only
+      # when formatting, clippy, both builds and both test suites have passed,
+      # so a zip on a run is a build that went through the whole gate.
+      #
+      # On a pull request the commit built is GitHub's merge of the head into
+      # `main`, as for everything else in this job; the name carries the source
+      # branch so the artifacts of different pull requests are told apart. The
+      # branch name is attacker-chosen on a pull request, so it reaches the
+      # script through `DEV_BRANCH`, never interpolated into it (actionlint).
+      - name: Name the dev build
+        id: devbuild
+        shell: pwsh
+        env:
+          DEV_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          $branch = $env:DEV_BRANCH
+          $safe = $branch -replace '[/\\:*?"<>|]', '-'
+          echo "name=agamemlock-dev-$safe-${{ github.run_number }}" >> $env:GITHUB_OUTPUT
+
+      - name: Upload the dev build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.devbuild.outputs.name }}
+          path: |
+            target/release/agamemlock.exe
+            target/release/agamemlock-decrypt.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The suite on Linux, on every pull request. Added 2026-11-03, and the reason
+  # is a bug that shipped through all five development phases.
+  #
+  # Before this job, `ci` above was the only job in this workflow that ran tests
+  # and it is `windows-latest`; the sole ubuntu job is `audit`, which runs
+  # cargo-audit and no tests. So **the suite had never run on Linux in any pull
+  # request check.** The `stress::` tests are not skipped by
+  # `cargo test --frozen --bin agamemlock`, so they did run on every pull
+  # request — on Windows, where a read-only directory is an ACL rather than a
+  # mode bit and the bug in question does not exist. The only place the suite
+  # ran on Linux was a weekly ubuntu stress leg, which is a GitHub-hosted
+  # runner and therefore not root. That single combination — Linux, unprivileged,
+  # weekly, not a pull-request check — was the only one that could observe
+  # `R-01`'s pin arranging its hostile filesystem out of permission bits the
+  # production write path chmods back. It observed it three Sundays out of five
+  # with nobody reading the result. This job is the other half of that fix: a
+  # Linux-only or unprivileged-only failure is now seen on the pull request that
+  # causes it rather than on a Sunday.
+  #
+  # A SEPARATE JOB, not a matrix over `ci`. That job also runs
+  # `cargo build --release --frozen` and builds both binaries. The release build
+  # is for a product that ships to Windows only, so duplicating it on Linux buys
+  # nothing and costs several minutes of runner time on every pull request.
+  #
+  # NO `cargo fmt --check` HERE. Formatting is platform-independent — rustfmt
+  # reads the same source and the toolchain is pinned by rust-toolchain.toml —
+  # so a second run can only ever agree with the one in `ci`, and two jobs
+  # failing for one cause makes a red pull request harder to read, not safer.
+  #
+  # CLIPPY, HOWEVER, YES, and it is the one thing here that is not a duplicate.
+  # ARCHITECTURE.md §14 already makes this argument in the other direction: a
+  # host clippy run cannot see inside a `#[cfg(target_os = "windows")]` block at
+  # all, so the Windows-only paths need their own run. The symmetric case was
+  # simply never covered — `#[cfg(unix)]` code is invisible to every clippy run
+  # this repository performs in CI, and there is some: the permission block in
+  # `vault::storage::atomic_write`, the Unix legs in `security::wipe` and
+  # `security::attempts`, and the arranger in `src/stress/hostile_fs.rs` that
+  # this fix rewrote. A lint, an unused import or a type error in any of them
+  # would have reached `main` unseen. The development loop runs clippy for the
+  # host too, but a developer's loop is not a gate, and "it was checked
+  # somewhere nobody looks" is the failure this whole change is about.
+  #
+  # NO `heavy_` TIER, and this is what makes the job safe to gate on. Those
+  # tests are `#[ignore]`d and run only by hand
+  # (`cargo test --frozen --bin agamemlock -- --ignored heavy_`). They are the tier that
+  # takes the better part of an hour and that has already exhausted a
+  # GitHub-hosted runner's disk — run `40177670286`, 2026-10-25, three `heavy_`
+  # tests panicking on `Os { code: 122, kind: QuotaExceeded }`. Keeping them out
+  # is the reason a pull request can depend on this job, and the reason it must
+  # not be widened to `-- --ignored` later without deciding that again.
+  #
+  # No apt step. `eframe` and `rfd` load their Linux backends at run time rather
+  # than linking them, so the test binary needs nothing beyond libc.
+  test-linux:
+    name: Tests (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The build directory, and **only** the build directory.
+      #
+      # This used to cache `~/.cargo/registry` and `~/.cargo/git` as well, and
+      # both were always empty: `.cargo/config.toml` replaces the crates-io
+      # source with the committed `vendor/` tree, so no build of this project
+      # ever asks a registry for anything. Packing and restoring two directories
+      # that cannot have contents is pure overhead on both ends of every job,
+      # and it also made the step's own name a false description of what it did.
+      - name: Cache the build directory
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      # The `#[cfg(unix)]` half of the codebase, linted for the first time in
+      # CI. See the long note above for why this is not a duplicate of `ci`'s
+      # clippy step and why `cargo fmt --check` deliberately is not repeated.
+      - name: Clippy
+        run: cargo clippy --all-targets --frozen -- -D warnings
+
+      # The gate tier. `heavy_` tests are `#[ignore]`d, so a plain run excludes
+      # them without a filter — which is exactly the property that keeps the
+      # QuotaExceeded class of failure off the pull-request path.
+      - name: Run tests
+        run: cargo test --frozen --bin agamemlock
+
+      # The same five skips as `ci`'s decryptor step, for the same reason rather
+      # than by copying its conclusion: the `agamemlock-decrypt` target
+      # re-declares the crypto, notes, platform, vault and security modules by
+      # `#[path]`, so its harness contains their unit tests a second time.
+      # Building that harness proves those shared modules and the
+      # `decrypt_security` shim still compile into the GUI-free binary, which is
+      # worth doing on this platform too; re-executing tests the step above has
+      # just run is not coverage, so the five shared prefixes are skipped and
+      # what remains is the decryptor's own. How many that leaves is deliberately
+      # not written here — `P-02` closed exactly that habit, and the step's
+      # output is where to read it.
+      - name: Run decryptor tests
+        run: >-
+          cargo test --frozen --bin agamemlock-decrypt --
+          --skip crypto:: --skip notes:: --skip platform:: --skip security::
+          --skip vault::
+
+  audit:
+    name: Security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # `--locked` makes cargo-audit build from its own committed Cargo.lock, so
+      # the tool is assembled from the dependency set its authors tested rather
+      # than from whatever semver-compatible versions happened to be published
+      # since the last run.
+      #
+      # The cargo-audit *version* is deliberately NOT pinned. Pinning it was
+      # tried and is actively harmful: the RustSec advisory database keeps
+      # moving, and an older cargo-audit eventually cannot parse it at all. A
+      # pinned 0.21.x already fails outright on advisories that carry a CVSS 4.0
+      # vector, with an error about an unsupported CVSS version — a scanner that
+      # errors out is a scanner that reports nothing. Tracking the current
+      # release is the correct posture for the one job whose purpose is to know
+      # about things published after this code was written.
+      #
+      # `working-directory` is load-bearing: this repository's
+      # .cargo/config.toml replaces the crates-io source with the vendored
+      # `vendor/` directory, and cargo applies that config to any invocation run
+      # from inside the checkout. `cargo install` there would look for
+      # cargo-audit's own dependencies in a vendor tree that contains only
+      # AgamemLock's, and fail. Running from the runner's temp directory keeps
+      # the install on the real crates.io, while the audit itself — run from the
+      # checkout below — still reads this repository's Cargo.lock.
+      # The tool's **version** is still not pinned — see the paragraph above,
+      # which stands — but it no longer gets rebuilt from source on every run.
+      # Measured on the run of 2026-12-01: `cargo install` took 367 s and the
+      # audit it enables took 16 s, so better than nine tenths of this job was
+      # assembling the scanner rather than scanning. On a cache hit the whole
+      # job is 47 s, measured the same day on the second run of that week.
+      #
+      # The key carries the ISO week, and there are **deliberately no
+      # restore-keys**. A fallback would keep serving last week's binary for
+      # ever, which is exactly the stale-scanner failure the no-pinning
+      # paragraph above is about; a bare weekly key instead misses once a week,
+      # rebuilds from cargo-audit's own committed lockfile, and is served from
+      # the cache for the rest of it. So the scanner is never more than a week
+      # behind its current release, and the advisory database itself is
+      # untouched by this: `cargo audit` fetches that at run time, every run.
+      - name: The current ISO week, for the cache key
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      # **Restore and save are separate steps, and the save runs before the
+      # audit does.** `actions/cache` as one step saves in a post step that is
+      # skipped when the job fails — and this job fails whenever an advisory is
+      # outstanding, which is the normal state while something is awaiting a
+      # ruling. Observed on the first run of this change: `Post Cache
+      # cargo-audit` reported `skipped`, so nothing was ever stored and the
+      # install would have been paid for on every run regardless. Saving
+      # straight after the install, while the job is still green, depends on no
+      # job status at all.
+      #
+      # The guard on both the install and the save is the restore's own
+      # `cache-hit`: on a hit there is nothing to build and re-saving an
+      # existing key is an error.
+      - name: Restore cargo-audit
+        id: audit-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit-${{ steps.week.outputs.week }}
+
+      - name: Install cargo-audit
+        if: steps.audit-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: cargo install cargo-audit --locked
+
+      - name: Save cargo-audit
+        if: steps.audit-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit-${{ steps.week.outputs.week }}
+
+      # Reads Cargo.lock and .cargo/audit.toml from the checkout. Any advisory
+      # against any crate in the dependency tree — direct or transitive — fails
+      # this job unless it is named in that file's `ignore` list, which is a
+      # dated debt register: read it before adding to it. Every entry there
+      # carries the advisory ID, why it cannot affect this program (or cannot be
+      # fixed without a change this project has ruled out), and what would
+      # invalidate that analysis.
+      - name: Run cargo audit
+        run: cargo audit --deny warnings

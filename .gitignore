@@ -1,0 +1,17 @@
+/target/
+# Cargo.lock is deliberately committed: this is a binary crate, and pinning the
+# exact dependency versions that were audited and shipped is part of the
+# supply-chain story for a security product. (CI also keys its cache off it.)
+
+# Never commit a vault or an exchange file by accident. `.zeldapapa` is the
+# pre-rename vault extension; `.agamemlock` and `.agasec` are the current ones.
+*.zeldapapa
+*.agamemlock
+*.agasec
+.app_secret
+.counter
+# Everything the packaging script produces: dist/msix/ (package layouts and
+# .msix files). None of it belongs in the repository, and a build artefact
+# committed by accident is one more thing a reader has to decide whether to
+# trust.
+/dist/

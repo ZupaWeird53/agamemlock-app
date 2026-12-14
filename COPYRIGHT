@@ -1,0 +1,32 @@
+AgamemLock
+Copyright © 2026 Roman Ivat
+
+AgamemLock is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, version 3 of the License only
+(SPDX-License-Identifier: GPL-3.0-only). The full text of the licence is
+in the file LICENSE.
+
+AgamemLock is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details.
+
+Additional terms under section 7 of the GNU General Public License:
+
+  (a) Under section 7(e), this licence grants no right to use the name
+      "AgamemLock", or the AgamemLock logo and icons (Logo_Agam.png and
+      the files in assets/icons/), as a trade name, trademark or service
+      mark, or to suggest that a work is published or endorsed by
+      Roman Ivat.
+
+  (b) Under section 7(c), a modified version that you convey must be
+      marked in reasonable ways as different from the original: it may
+      not be presented under the name "AgamemLock" or with its logo, and
+      it must not misrepresent its origin.
+
+Official builds of AgamemLock are published only through the Microsoft
+Store. Source code: https://github.com/ZupaWeird53/agamemlock-app
+
+Third-party components included in AgamemLock are licensed under their
+own terms; see THIRD-PARTY-NOTICES.txt.

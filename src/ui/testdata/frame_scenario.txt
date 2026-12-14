@@ -1,0 +1,103 @@
+# The scripted scenario the hand-run frame evidence runs under the
+# development frame trace (`src/ui/frame_trace.rs`, which is also where the
+# grammar is). A click names the text the control paints, never a coordinate.
+#
+# The fixture vault (`write_the_evidence_vault`) holds Note 0 to Note 5, the
+# even ones tagged and the odd ones untagged, each at the 9,999-character
+# limit, and two unverified contacts. Its password is fixed and is not a secret.
+#
+# Steps whose name starts with `setup` are not held to the acceptance criteria.
+
+step setup: unlock
+wait-for Open vault
+click Password
+type Evidence-Run-2026!
+click Open vault
+wait-for Note 0
+wait 1500
+
+step switch notes, tagged and untagged
+click @left Note 1
+wait 400
+click @left Note 2
+wait 400
+click @left Note 3
+wait 400
+click @left Note 0
+wait 400
+click @left Note 5
+wait 400
+click @left Note 4
+wait 400
+click @left Note 1
+wait 400
+click @left Note 0
+wait 400
+click @left Note 3
+wait 400
+click @left Note 2
+wait 800
+
+step open Settings
+click Settings
+wait 800
+
+step Shortcuts page
+click Shortcuts
+wait 800
+click ← Back
+wait 600
+
+step Features Wiki pages
+click Features Wiki
+wait 800
+click @last ›
+wait 800
+click @last ›
+wait 800
+click ← Back
+wait 600
+
+step About page
+click About
+wait 800
+click ← Back
+wait 600
+
+step switch windows
+click Master Password
+wait 800
+click ← Back
+wait 600
+click Exchange
+wait 400
+click @last Contacts
+wait 800
+
+step Verify popup
+click @first Verify
+wait 800
+key Escape
+wait 800
+
+step close the window
+key Escape
+wait 800
+click @left Note 5
+wait 800
+
+# The workflow puts another application in front and brings this one back
+# while this step waits (it watches the trace for the step's name).
+step another application in front, then back
+wait 9000
+
+step minimise and restore
+minimize
+wait 1500
+restore
+wait 1500
+
+step idle 60 s
+wait 60000
+
+end

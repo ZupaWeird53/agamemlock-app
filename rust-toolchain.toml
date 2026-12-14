@@ -1,0 +1,35 @@
+# Pins the exact compiler that produced the shipped release binary.
+#
+# AgamemLock is meant to stay buildable for 10–20 years. A future `cargo build`
+# on a machine with a different global Rust install must not silently produce a
+# different binary from a different compiler: rustup reads this file and uses
+# the version named here regardless of what `rustup default` says.
+#
+# Changing `channel` is a deliberate, reviewed act. It invalidates the
+# assumption that the cryptographic Known-Answer Tests in `crypto::kdf` and
+# `crypto::cipher` were last verified against this toolchain, so a bump must be
+# accompanied by a full `cargo test` run confirming the KATs still pass.
+#
+# 1.94.1 → 1.95.0 on 2026-09-15, and not by choice: `eframe 0.36.2` and the
+# `egui 0.36.2` under it both declare `rust-version = "1.95"`, so the upgrade
+# that fixed keyboard shortcuts on non-Latin layouts could not be taken on 1.94.
+# 1.95.0 is the *minimum* that satisfies it — there is no 1.95.1, and nothing
+# here wants a newer compiler than the dependency set actually requires. The
+# `cargo test` run that bump requires was made: both KATs pass, and the suite is
+# green at the same count it was on 1.94.1.
+[toolchain]
+channel = "1.95.0"
+
+# `rustfmt` and `clippy` are required, not optional: CI runs `cargo fmt --check`
+# and `cargo clippy --all-targets -- -D warnings`, and a toolchain missing them
+# fails the job in a way that looks like a code problem rather than a setup one.
+components = ["rustfmt", "clippy"]
+
+# Both Windows targets the release pipeline produces. Declaring them here means
+# `rustup` installs the standard library for each as soon as the toolchain is
+# set up, so the ARM64 release job needs no separate `rustup target add` step.
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+
+# Refuse to build rather than silently falling back to a different toolchain if
+# the pinned one cannot be installed.
+profile = "minimal"

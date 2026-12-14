@@ -1,0 +1,69 @@
+# Every dependency is built from the `vendor/` directory in this repository,
+# never from the network.
+#
+# WHY
+#
+# AgamemLock is meant to still build in ten or twenty years. crates.io is not a
+# guaranteed-permanent service, individual crates get yanked, accounts get
+# deleted, and a registry that is reachable today may not be reachable — or may
+# not serve the same bytes — on the day someone needs to rebuild this binary to
+# recover a vault. `vendor/` is the full source of every transitive dependency,
+# committed alongside the code that uses it, so a checkout of this repository is
+# by itself sufficient to produce the shipped binary.
+#
+# It is also a supply-chain control. With source replacement in force, no build
+# of this project can pull a dependency that is not already in the repository
+# and visible in a diff. A compromised registry, a hijacked crate account, or a
+# typosquatted transitive dependency cannot enter a build that never asks the
+# network for anything.
+#
+# HOW TO BUILD
+#
+# Always pass `--frozen` (which is `--locked --offline` together):
+#
+#     cargo build --release --frozen
+#     cargo test --frozen
+#     cargo clippy --all-targets --frozen -- -D warnings
+#
+# `--locked` fails the build if Cargo.lock would have to change; `--offline`
+# forbids network access outright. Without them, cargo can still decide to
+# re-resolve and reach out. CI passes `--frozen` on every cargo invocation for
+# exactly this reason.
+#
+# HOW TO CHANGE A DEPENDENCY
+#
+# Vendoring is not a one-way door, but it does make dependency changes
+# deliberate — which is the point. To add, remove, or bump a crate:
+#
+#   1. Comment out the two `[source.*]` sections below (they are what makes
+#      cargo refuse to look at crates.io).
+#   2. Edit Cargo.toml and run `cargo build` so Cargo.lock is updated.
+#   3. Re-run `cargo vendor --versioned-dirs`, which rewrites `vendor/` to match
+#      the new Cargo.lock and deletes what is no longer needed.
+#   4. Restore the sections below and verify with
+#      `cargo build --release --frozen`.
+#   5. Review the `vendor/` diff. That diff is the actual third-party code being
+#      added to this product, and it is the last point at which anyone will see
+#      it before it is compiled into a binary that holds people's secrets.
+#   6. Run `cargo audit` before committing.
+#
+# `--versioned-dirs` in step 3 is not cosmetic: it puts the version in each
+# directory name, so a version bump shows up in the diff as a directory rename
+# rather than as thousands of unattributed line changes inside a same-named
+# directory.
+#
+# ONE LOCAL PATCH: `vendor/rfd-0.14.1`
+#
+# `rfd`'s Windows file dialogs are patched so that a picked or saved file is
+# never added to Windows' recent items (`FOS_DONTADDTORECENT`, finding `N1`,
+# 2026-12-14): `src/backend/win_cid/file_dialog/dialog_ffi.rs` and `com.rs`,
+# every change marked "AgamemLock patch (N1)", with the two files' hashes
+# updated in `vendor/rfd-0.14.1/.cargo-checksum.json`. `cargo vendor` in step 3
+# above overwrites it, so re-apply it after any re-vendoring;
+# `release::n1_file_dialogs_never_add_to_windows_recent_items` fails until you do.
+
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"

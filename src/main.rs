@@ -1,0 +1,674 @@
+//! AgamemLock — Secure Offline Encrypted Personal Vault
+//!
+//! Entry point: initialises the eframe application and hands off to the
+//! main App loop.
+
+// B3: suppress the black console window on Windows
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+#![deny(unsafe_code)]
+#![warn(clippy::all, clippy::pedantic)]
+#![allow(clippy::module_name_repetitions)]
+// Justified: `doc_markdown` wants backticks around every occurrence of the
+// product name and of type names used as prose ("AgamemLock", "OsRng",
+// "VirtualLock"). The doc comments here are explanatory prose aimed at a human
+// reader, and code-formatting a product name mid-sentence makes them harder to
+// read, not easier. Every genuine code reference already uses backticks.
+#![allow(clippy::doc_markdown)]
+
+mod app;
+mod backup;
+mod crypto;
+// Test-only, like `release` below. `docs` holds the invariants of the documents
+// a release ships with — that the root's reference is still one document, that
+// every subject it is responsible for is still in it, and that its exit-code
+// table still matches the decryptor. Documentation fails silently; these are
+// what make part of it fail loudly.
+#[cfg(test)]
+mod docs;
+mod i18n;
+mod jobs;
+mod notes;
+// The third-party notices the About page's Licences button pages through, and
+// the test-only generator that writes them (`LIC-01`, `LIC-02`).
+mod notices;
+mod platform;
+// Test-only. `release` holds the invariants of the packaging and release
+// pipeline — one source of truth for the version, no signing secret in CI, the
+// emergency decryptor present in every channel — which are as load-bearing as
+// anything in the other modules and which nothing else would notice breaking
+// until a release was already wrong. It compiles no production code, so it is
+// not declared outside `cfg(test)`.
+#[cfg(test)]
+mod release;
+mod security;
+mod ui;
+mod vault;
+
+/// Decodes the embedded window icon.
+///
+/// The PNG is compiled into the binary, so a decode failure means the build
+/// itself is broken rather than anything a user did — but a missing icon is
+/// still no reason to refuse to start a password vault, so failure downgrades
+/// to a blank icon instead of a panic.
+fn load_icon() -> Option<egui::IconData> {
+    let png_bytes = include_bytes!("../assets/icons/agamemlock_128.png");
+    let image = image::load_from_memory(png_bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    Some(egui::IconData {
+        rgba: image.into_raw(),
+        width,
+        height,
+    })
+}
+
+/// One entry of [`SELF_TEST_PRIMITIVES`]: what the primitive is called in the
+/// failure message, and the Known-Answer Test that checks it. Named only
+/// because `clippy::type_complexity` asks for the pair not to be written
+/// inline; the pair itself is the shape, and the shape is what `P-08` pins.
+type SelfTest = (&'static str, fn() -> bool);
+
+/// The six primitives the startup gate checks, in the order it reports them,
+/// each paired with the Known-Answer Test that checks it.
+///
+/// `P-08` — **a `const` so that the composition of the set can be pinned as a
+/// value.** This was an array built inside [`verify_crypto_or_exit`]'s own
+/// body, and that left the gate half-pinned in the worse half: every one of the
+/// six vectors underneath it has its own Known-Answer Test in its own module,
+/// and the *set* had none, so deleting the Ed25519 row left the whole suite
+/// green. That is `M-05` — a gate covering two of the six — available again
+/// with nothing able to see it, which is why the half that was pinned was not
+/// the half the finding was about. `tests::the_startup_gate_still_checks_all_six_primitives`
+/// reads this constant and holds its contents against the six names, so a row
+/// deleted here fails a test rather than quietly narrowing the gate.
+///
+/// The rejected alternative was a scanner counting array entries in this file's
+/// source text: it pins the text rather than the value, and the next thing to
+/// re-wrap these lines would have broken it. Moving the set out of the function
+/// body costs one production item and gives the pin a value to read.
+///
+/// A slice rather than `[_; 6]`, deliberately. With the length in the type a
+/// deleted row is a compile error in the test file, which goes red saying
+/// nothing about *which* primitive left; as a slice the length is data, and the
+/// pin's own message names what went.
+///
+/// Each function is the module's `selftest`, taken as a function pointer rather
+/// than called here — the calls are in [`verify_crypto_or_exit`], which is the
+/// only caller and the only place the gate's timing is decided (`R-06`).
+const SELF_TEST_PRIMITIVES: &[SelfTest] = &[
+    (
+        "Argon2id key derivation (crypto::kdf)",
+        crypto::kdf::selftest,
+    ),
+    (
+        "XChaCha20-Poly1305 encryption (crypto::cipher)",
+        crypto::cipher::selftest,
+    ),
+    (
+        "HMAC-SHA256, RFC 4231 (crypto::kdf)",
+        crypto::kdf::hmac_selftest,
+    ),
+    (
+        "HKDF-SHA256, RFC 5869 (crypto::kdf)",
+        crypto::kdf::hkdf_selftest,
+    ),
+    ("X25519, RFC 7748 (crypto::ecdh)", crypto::ecdh::selftest),
+    (
+        "Ed25519, RFC 8032 (crypto::identity)",
+        crypto::identity::selftest,
+    ),
+];
+
+/// Verifies that this binary's cryptography still produces the bytes the vault
+/// format was built on, and aborts the process if it does not.
+///
+/// AgamemLock builds every secret it holds out of six primitives from
+/// third-party crates. A dependency update that changed any of their outputs
+/// would not be caught by any round-trip test — the new build would encrypt,
+/// decrypt, sign and verify its own data perfectly while being unable to open a
+/// single vault written by the old one. The Known-Answer Tests in `crypto::kdf`,
+/// `crypto::cipher`, `crypto::ecdh` and `crypto::identity` compare against
+/// fixed vectors and catch exactly that.
+///
+/// `M-05` — **all six are covered, and four of the vectors are published
+/// ones.** The gate used to run two: Argon2id and XChaCha20-Poly1305. The four
+/// it did not run were the four on the paths that matter most for a file
+/// written elsewhere or long ago — HMAC-SHA256 is the header MAC key,
+/// HKDF-SHA256 is the mixing step for both second secrets, and X25519 and
+/// Ed25519 are the whole of the `.agasec` exchange. Those four come from
+/// RFC 4231, RFC 5869, RFC 7748 and RFC 8032 respectively, so they pin the
+/// *specification* rather than this project's reading of it. The two Argon2id
+/// vectors stay project-generated of necessity: no published suite carries a
+/// vector at a 256 MiB memory cost.
+///
+/// The four additions cost microseconds — four HMACs, two HKDF derivations, six
+/// curve operations and two signatures — so `R-06`, which is about the full
+/// Argon2id derivation on this path, is unaffected by them. They do mean the
+/// lock screen's notice must not name Argon2id alone: six primitives are being
+/// checked, and a sentence naming one of them would be describing a gate this
+/// product stopped having at `M-05`.
+///
+/// # Where this runs, and what it still gates (`R-06`)
+///
+/// It is called from `App::logic`, on the first pass after a frame carrying the
+/// lock screen's verifying notice has been laid out — **not** from `main`, where
+/// it used to be. The reason is in `app::Startup`: a full Argon2id derivation at
+/// production cost is ~0.6 s on a desk machine and several seconds on the
+/// weakest ARM64 tablet the Store reaches, and every one of those seconds used
+/// to be spent before `eframe::run_native` had a window on the screen.
+///
+/// **Nothing about the test itself changed.** Same six primitives, same vectors,
+/// same `exit(1)`, and still before any vault is opened: the two startup steps
+/// that read the vault file are in `App::finish_startup`, which this function's
+/// caller runs immediately after it and never before. `App::finish_startup`
+/// carries the enumeration of every path to vault content and which of them had
+/// to move for that to be true — it does **not** hold structurally, which is
+/// what `R-06`'s own option text got wrong.
+///
+/// A broken build therefore still cannot open a vault or write one. What it can
+/// now do that it could not before is put a window on the screen for the length
+/// of the test and then vanish; the diagnosis is on stderr either way, and the
+/// non-zero exit status is the signal that always survives.
+///
+/// Every self-test runs even when an earlier one has failed, so the message
+/// names every broken primitive rather than only the first one.
+pub(crate) fn verify_crypto_or_exit() {
+    // The set itself is [`SELF_TEST_PRIMITIVES`], which is what `P-08` pins.
+    // Every self-test still runs even when an earlier one has failed, so the
+    // message below names every broken primitive rather than only the first —
+    // the loop has no `break` and no `?`, and nothing is short-circuited.
+    //
+    // `Vec::new` allocates nothing until something is pushed, so a sound build
+    // reaches the `return` below having allocated no more than the array in
+    // this body did.
+    let mut failed: Vec<&str> = Vec::new();
+    for &(name, selftest) in SELF_TEST_PRIMITIVES {
+        if !selftest() {
+            failed.push(name);
+        }
+    }
+
+    if failed.is_empty() {
+        return;
+    }
+
+    // stderr, not a dialog: this path has to work before any windowing system
+    // is initialised, and on Windows the GUI subsystem gives this binary no
+    // console at all — the message is for whoever runs it from a terminal or
+    // captures its output. The non-zero exit status is the signal that always
+    // survives.
+    eprintln!("AgamemLock: CRYPTOGRAPHIC SELF-TEST FAILED");
+    eprintln!();
+    eprintln!("This binary does not reproduce the known-answer test vectors for:");
+    for name in &failed {
+        eprintln!("  - {name}");
+    }
+    eprintln!();
+    eprintln!("This build's cryptography does not match the cryptography that");
+    eprintln!("encrypted existing vaults. It could neither open them nor write a");
+    eprintln!("vault that a correct build could open, so it refuses to start.");
+    eprintln!();
+    eprintln!("DO NOT USE THIS BINARY. Your vault file has not been touched.");
+    eprintln!("Reinstall AgamemLock from the Microsoft Store, or rebuild from a");
+    eprintln!("clean checkout with the toolchain pinned in rust-toolchain.toml.");
+
+    // The GUI has no console (`windows_subsystem = "windows"`), so stderr
+    // reaches nobody there: without this box the window simply vanished. The
+    // box blocks until it is dismissed; the exit below is unconditional.
+    #[cfg(target_os = "windows")]
+    security::single_instance::show_error_box(i18n::t().selftest_failed);
+    std::process::exit(1);
+}
+
+/// The renderer, pinned: Direct3D 12 through a DXGI flip-model swap chain on
+/// the adapter Windows drives the display with, three buffers, vsync.
+///
+/// WHY IT IS PINNED (pre-release pass A, FLK-01 / FLK-02; ARCHITECTURE.md §12,
+/// "Frame stability"). `WgpuConfiguration::default()` does not choose Direct3D
+/// 12. Its setup (`egui_wgpu::WgpuSetupCreateNew::without_display_handle`)
+/// asks for `Backends::PRIMARY | GL` and `PowerPreference::HighPerformance`.
+/// wgpu-core's `Instance::request_adapter` lists every backend's adapters in
+/// the order Vulkan, Metal, Dx12, Gl, then stable-sorts them discrete GPU
+/// first and takes the head, so wherever the GPU driver provides Vulkan — the
+/// current NVIDIA, AMD and Intel drivers do — the window was presented by the
+/// GPU vendor's Vulkan driver, not by the DXGI swap chain this documentation
+/// and ARCHITECTURE.md described, and on the discrete GPU where there is one. On a laptop whose display hangs off the integrated GPU
+/// that means: every present is rendered on the discrete GPU, copied across
+/// adapters, and handed to DWM through the vendor's own Vulkan presentation
+/// layer, and the discrete GPU powers down between bursts of input and has to
+/// wake for the next click. None of that is the application's to control,
+/// and every one of the reported symptoms — a frame that blinks when the
+/// window's composition changes, a stall when a note is clicked after a pause
+/// — is what it looks like. The defaults also read `WGPU_BACKEND`,
+/// `WGPU_POWER_PREF`, `WGPU_DX12_*` and the validation variables from the
+/// environment, so the renderer was not even fixed per machine.
+///
+/// WHAT IS PINNED, field by field — nothing is read from the environment:
+///
+/// * `Backends::DX12` only. DXGI is Windows' own presentation path, the one
+///   DWM, the capture-exclusion affinity (`WDA_EXCLUDEFROMCAPTURE`) and the
+///   window transitions are built around. Every supported Windows (10/11,
+///   x86-64 and ARM64) has it, and it always has an adapter: when no GPU
+///   driver offers feature level 11_0, DXGI enumerates WARP, the software
+///   rasteriser, which wgpu keeps (`auxil::dxgi::factory::enumerate_adapters`).
+/// * `PowerPreference::None`: wgpu-core keeps the backend's enumeration
+///   order, and DXGI's `EnumAdapters1` lists first the adapter driving the
+///   primary display, honouring the per-application GPU choice in Windows
+///   Settings. So the frames are drawn where they are shown, with no
+///   cross-adapter copy and no discrete GPU to wake.
+/// * `Dx12SwapchainKind::DxgiFromHwnd`: a flip-model swap chain made from the
+///   window handle itself, not a DirectComposition visual layered over it.
+/// * `Dx12UseFrameLatencyWaitableObject::Wait`: the swap chain's latency
+///   waitable object paces acquisition, so the CPU never queues frames DWM
+///   has not taken.
+/// * `Dx12Compiler::Fxc`: built into Windows, so no `dxcompiler.dll` ships.
+/// * Instance flags: the shipped build's own value
+///   (`InstanceFlags::from_build_config()` without debug assertions). Debug
+///   builds add wgpu's validation, except the frame-trace build, whose CPU
+///   figures have to describe the renderer that ships.
+///
+/// THE SURFACE. `PresentMode::Fifo` — vsync, the one mode every surface
+/// supports, named rather than left to `AutoVsync` to resolve — and
+/// `desired_maximum_frame_latency: Some(2)`, three buffers. eframe's native
+/// default is `Some(1)`, which is not single-buffering: `wgpu-hal` turns a
+/// latency of N into N+1 buffers (DX12: `swap_chain_buffer =
+/// maximum_frame_latency + 1` and `IDXGISwapChain2::SetMaximumFrameLatency`).
+/// With two buffers, wgpu's own warning on the field applies: "the CPU and
+/// GPU cannot run in parallel", because a single refresh must cover both
+/// while DWM holds the other buffer. A 599x414 window of flat rectangles and
+/// text has no GPU work worth trading a frame of latency for.
+///
+/// `eframe` re-exports `egui_wgpu` and `wgpu`, so naming these costs no new
+/// dependency and no change to `vendor/`: the `dx12` feature is already on
+/// through eframe's defaults.
+fn wgpu_options() -> eframe::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew};
+    use eframe::wgpu;
+
+    let options = eframe::WgpuConfiguration {
+        surface: SURFACE,
+        wgpu_setup: WgpuSetup::CreateNew(WgpuSetupCreateNew {
+            instance_descriptor: wgpu::InstanceDescriptor {
+                backends: wgpu::Backends::DX12,
+                flags: instance_flags(),
+                backend_options: wgpu::BackendOptions {
+                    dx12: wgpu::Dx12BackendOptions {
+                        shader_compiler: wgpu::Dx12Compiler::Fxc,
+                        presentation_system: wgpu::Dx12SwapchainKind::DxgiFromHwnd,
+                        latency_waitable_object: wgpu::Dx12UseFrameLatencyWaitableObject::Wait,
+                        force_shader_model: wgpu::ForceShaderModelToken::default(),
+                        agility_sdk: None,
+                    },
+                    ..wgpu::BackendOptions::default()
+                },
+                memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+                display: None,
+            },
+            power_preference: wgpu::PowerPreference::None,
+            // eframe supplies the display handle; the device descriptor is
+            // egui-wgpu's own (default limits, 8192 px textures).
+            ..WgpuSetupCreateNew::without_display_handle()
+        }),
+        ..eframe::WgpuConfiguration::default()
+    };
+    // Development builds only: every non-success surface status is recorded
+    // before the default action is taken — see `ui::frame_trace`.
+    #[cfg(feature = "frame-trace")]
+    let options = ui::frame_trace::observe_surface(options);
+    options
+}
+
+/// See [`wgpu_options`], "THE SURFACE".
+const SURFACE: eframe::SurfaceConfig = eframe::SurfaceConfig {
+    present_mode: eframe::wgpu::PresentMode::Fifo,
+    desired_maximum_frame_latency: Some(2),
+};
+
+/// See [`wgpu_options`], "Instance flags".
+fn instance_flags() -> eframe::wgpu::InstanceFlags {
+    use eframe::wgpu::InstanceFlags;
+    if cfg!(debug_assertions) && !cfg!(feature = "frame-trace") {
+        InstanceFlags::debugging()
+    } else {
+        // `InstanceFlags::from_build_config()` without debug assertions.
+        InstanceFlags::VALIDATION_INDIRECT_CALL
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    // `PRIV-01`: before anything that could hold a secret or crash. Asks
+    // Windows Error Reporting to collect no heap for this process and, where a
+    // panic aborts (release), installs the hook that wipes secrets first and
+    // then hands the panic to the standard hook unchanged
+    // (`security::crash_guard`).
+    security::crash_guard::install();
+
+    // Parse the first CLI argument as a path to a .agasec file (file association).
+    let pending_file: Option<std::path::PathBuf> = std::env::args_os()
+        .nth(1)
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("agasec"));
+    #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
+    let has_file = pending_file.is_some();
+
+    // B11 / `P-03` / `R-06`: the single-instance check is the first action this
+    // process takes that costs anything or touches anything outside itself.
+    // A second launch shows an error box and exits.
+    //
+    // **The comment that used to be here said this "MUST be the very first
+    // action — before UI, before anything else", and the code disagreed with
+    // it**: `verify_crypto_or_exit()` ran above, so a double-click left two
+    // processes each allocating 256 MiB for an Argon2id derivation before one of
+    // them found out it was second. That was `P-03` — a reader fixing `R-06` had
+    // two contradictory statements in one file about what must come first — and
+    // `R-06` option A is what resolved it, by making the code true rather than
+    // the comment weaker. The self-test now runs from `App::logic`, behind the
+    // first painted frame, so there is nothing above this but the argument
+    // parse, which is needed to word the error box below.
+    //
+    // What is still *not* claimed: that this is the first action full stop.
+    // Reading `argv` precedes it, and on the failure path
+    // `show_already_running_error` needs that answer. What matters for `R-06` is
+    // that nothing expensive and nothing shared is reached before the mutex, and
+    // an `args_os().nth(1)` is neither.
+    //
+    // D-07: the name is derived from this user's SID and lives in `Global\`, so
+    // one user is one instance across every session they are signed into. Three
+    // answers, not two, and the third is the reason this is a `match` rather
+    // than an `if let`: a mutex that could NOT be created says nothing about
+    // whether this process is alone. The application starts anyway — the guard
+    // is an interface courtesy and the vault file lock is what protects the data
+    // — but it starts without the guarantee, and it must never record that
+    // state as if it had been the first instance. `acquire` has already said so
+    // on stderr by the time this runs.
+    #[cfg(target_os = "windows")]
+    let _guard: Option<security::single_instance::SingleInstanceGuard> = {
+        use security::single_instance::Acquisition;
+        match security::single_instance::acquire() {
+            Acquisition::FirstInstance(g) => Some(g),
+            Acquisition::AlreadyRunning => {
+                // The saved language is read here, on the way out, and not
+                // before the mutex: R-06 above.
+                i18n::set(i18n::pref::load());
+                security::single_instance::show_already_running_error(has_file);
+                std::process::exit(1);
+            }
+            Acquisition::Unavailable => None,
+        }
+    };
+
+    // The interface language, before anything is painted: the first frame —
+    // the unlock screen — is already in the saved language. A file read of a
+    // few bytes; a missing or unusable file is English, silently
+    // (`i18n::pref`).
+    i18n::set(i18n::pref::load());
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("AgamemLock")
+        .with_inner_size([599.0_f32, 414.0_f32])
+        // Fixed window: no resize, no maximise, and (with `resizable(false)`)
+        // no fullscreen toggle — every screen is laid out for exactly 599×414.
+        .with_resizable(false)
+        .with_maximize_button(false);
+    if let Some(icon) = load_icon() {
+        viewport = viewport.with_icon(icon);
+    }
+
+    let native_options = eframe::NativeOptions {
+        viewport,
+        // Open centred on the primary monitor rather than wherever the window
+        // manager happens to drop a 599x414 window — which on Windows is the
+        // top-left cascade position, and on a large display puts a small fixed
+        // window in the corner of the screen.
+        //
+        // This is the `ViewportBuilder` position API: the monitor's size is not
+        // known until the event loop exists, so eframe resolves the flag by
+        // calling `ViewportBuilder::with_position` with the centred coordinates
+        // once it has one. Setting a position here instead would have to guess
+        // the screen size.
+        centered: true,
+        wgpu_options: wgpu_options(),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "AgamemLock",
+        native_options,
+        // eframe 0.30 made the app creator fallible: it returns
+        // `Result<Box<dyn App>, _>` so an integration can report a set-up
+        // failure instead of panicking inside the event loop. `App::new` cannot
+        // fail — everything that can is already decided before this point, and
+        // the cryptographic self-test, which is the one thing here that exits
+        // the process outright, now runs from `App::logic` on the pass after the
+        // first frame (`R-06`, `app::Startup`) — so the constructor is simply
+        // wrapped in `Ok`.
+        //
+        // `PRIV-01`: the `App` is registered with the crash guard once it is in
+        // the `Box` eframe keeps for the life of the window, so the address the
+        // panic wipe reaches is the one it will keep. Converting `Box<App>` to
+        // `Box<dyn App>` moves no bytes.
+        Box::new(move |cc| {
+            let mut app = Box::new(app::App::new(cc, pending_file));
+            security::crash_guard::register_owner(&mut *app);
+            Ok(app)
+        }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    /// A failed self-test says so on screen before the process exits.
+    ///
+    /// The GUI is built for the Windows GUI subsystem, so the lines the gate
+    /// writes to stderr reach no one: before this, a failed known-answer test
+    /// made the window vanish without a word. The exit stays unconditional
+    /// (fail closed); what is pinned is that the box comes first, on Windows,
+    /// with the catalogue's text, and that every language has that text and
+    /// names where to reinstall from.
+    #[test]
+    fn a_failed_self_test_is_shown_before_the_exit() {
+        let source = include_str!("main.rs").replace("\r\n", "\n");
+        let body = source
+            .split_once("pub(crate) fn verify_crypto_or_exit() {")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map(|(body, _)| body)
+            .expect("verify_crypto_or_exit is here");
+        let shown = body
+            .find("show_error_box(i18n::t().selftest_failed)")
+            .expect("the self-test failure shows no message box");
+        let gated = body[..shown]
+            .trim_end()
+            .ends_with("#[cfg(target_os = \"windows\")]\n    security::single_instance::");
+        assert!(
+            gated,
+            "the box is not the Windows-only statement before the exit"
+        );
+        let exit = body.rfind("std::process::exit(1)").expect("the gate exits");
+        assert!(shown < exit, "the box comes after the exit");
+        for lang in crate::i18n::Lang::ALL {
+            let text = lang.catalogue().selftest_failed;
+            assert!(
+                text.contains("AgamemLock") && text.contains("Microsoft Store"),
+                "{}: {text:?}",
+                lang.code()
+            );
+        }
+    }
+
+    /// `P-08` — **the composition of the startup gate, held as a value.**
+    ///
+    /// Each of the six primitives has its own Known-Answer Test against its own
+    /// fixed vector, in its own module: `crypto::kdf` holds Argon2id, HMAC-SHA256
+    /// and HKDF-SHA256, `crypto::cipher` XChaCha20-Poly1305, `crypto::ecdh`
+    /// X25519 and `crypto::identity` Ed25519. Those pin that each primitive still
+    /// produces the bytes the vault format was built on. **None of them pins that
+    /// the gate still runs all six**, and that is the gap this test closes: with
+    /// the set written out inside [`super::verify_crypto_or_exit`]'s body,
+    /// deleting its Ed25519 row left every one of those vectors green and the
+    /// gate covering five — which is `M-05`, a gate covering two of six, with no
+    /// test able to see it.
+    ///
+    /// It reads [`super::SELF_TEST_PRIMITIVES`] as a **value**, which is the
+    /// whole point: a scanner over this file's source text would pin the
+    /// formatting of an array literal, and the first edit to re-wrap it would
+    /// either break the scan or pass while the set shrank.
+    ///
+    /// **The order is part of the assertion.** Not because the gate's result
+    /// depends on it — every self-test runs, and the set is checked as a whole —
+    /// but because the order is what the failure message prints, and `assert_eq!`
+    /// on the whole list names the row that moved or went for free.
+    ///
+    /// What this does **not** check is that each name sits beside the function it
+    /// names; nothing here can read a pairing. What it checks is that six named
+    /// primitives are in the gate, which is exactly what deleting one takes away.
+    #[test]
+    fn the_startup_gate_still_checks_all_six_primitives() {
+        let names: Vec<&str> = super::SELF_TEST_PRIMITIVES
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+
+        assert_eq!(
+            names,
+            [
+                "Argon2id key derivation (crypto::kdf)",
+                "XChaCha20-Poly1305 encryption (crypto::cipher)",
+                "HMAC-SHA256, RFC 4231 (crypto::kdf)",
+                "HKDF-SHA256, RFC 5869 (crypto::kdf)",
+                "X25519, RFC 7748 (crypto::ecdh)",
+                "Ed25519, RFC 8032 (crypto::identity)",
+            ],
+            "the startup cryptographic gate no longer checks the six primitives \
+             a vault's secrets are built out of. A primitive removed from \
+             `SELF_TEST_PRIMITIVES` is one a dependency update can silently \
+             change the output of: the new build would encrypt, decrypt, sign \
+             and verify its own data perfectly while being unable to open a \
+             single vault written by the old one, and every Known-Answer Test \
+             in `crypto::` would still be green, because each of those checks \
+             one primitive and none of them checks the set. If a primitive is \
+             genuinely no longer used, it comes out of `crypto::` and out of \
+             this list in the same commit, with the reason."
+        );
+    }
+
+    /// The surface this window is presented through is the three-buffer,
+    /// vsynced one — not the two-buffer chain `eframe::NativeOptions::default()`
+    /// asks for. See [`wgpu_options`].
+    ///
+    /// Updated intentionally in pre-release pass A: the present mode is now
+    /// named (`Fifo`) instead of `SurfaceConfig::HIGH_THROUGHPUT`'s
+    /// `AutoVsync`, which wgpu resolves to `Fifo` anyway — the renderer is
+    /// pinned field by field, so nothing about it is left to resolve.
+    #[test]
+    fn the_surface_is_configured_for_throughput_not_minimum_latency() {
+        let options = super::wgpu_options();
+
+        assert_eq!(options.surface.desired_maximum_frame_latency, Some(2));
+        // Still vsynced: the point is the length of the chain, not tearing.
+        assert_eq!(
+            options.surface.present_mode,
+            eframe::wgpu::PresentMode::Fifo
+        );
+        assert_eq!(
+            options.surface.desired_maximum_frame_latency,
+            eframe::SurfaceConfig::HIGH_THROUGHPUT.desired_maximum_frame_latency
+        );
+    }
+
+    /// …and the override is load-bearing: eframe's own default is the shorter
+    /// chain. If an upgrade ever changes that, this fails and the surface half
+    /// of [`wgpu_options`] can be reconsidered.
+    #[test]
+    fn the_eframe_default_is_the_two_buffer_chain_this_replaces() {
+        let stock = eframe::NativeOptions::default();
+
+        assert_eq!(
+            stock.wgpu_options.surface,
+            eframe::SurfaceConfig::LOW_LATENCY
+        );
+        assert_eq!(
+            stock.wgpu_options.surface.desired_maximum_frame_latency,
+            Some(1)
+        );
+    }
+
+    /// The renderer is Direct3D 12 and nothing else, on the adapter Windows
+    /// drives the display with, configured without reading the environment.
+    /// See [`wgpu_options`], "WHY IT IS PINNED".
+    #[test]
+    fn the_renderer_is_pinned_to_direct3d_12_on_the_display_adapter() {
+        use eframe::egui_wgpu::WgpuSetup;
+        use eframe::wgpu;
+
+        let WgpuSetup::CreateNew(setup) = super::wgpu_options().wgpu_setup else {
+            panic!("the renderer creates its own instance");
+        };
+        let desc = &setup.instance_descriptor;
+        assert_eq!(desc.backends, wgpu::Backends::DX12, "no Vulkan, no GL");
+        assert_eq!(setup.power_preference, wgpu::PowerPreference::None);
+        assert!(setup.native_adapter_selector.is_none());
+
+        let dx12 = &desc.backend_options.dx12;
+        assert!(matches!(dx12.shader_compiler, wgpu::Dx12Compiler::Fxc));
+        assert_eq!(
+            dx12.presentation_system,
+            wgpu::Dx12SwapchainKind::DxgiFromHwnd
+        );
+        assert!(matches!(
+            dx12.latency_waitable_object,
+            wgpu::Dx12UseFrameLatencyWaitableObject::Wait
+        ));
+        assert!(dx12.agility_sdk.is_none());
+        assert!(dx12.force_shader_model.get().is_none());
+
+        // The shipped flags carry no validation layer.
+        assert!(
+            !super::instance_flags().contains(wgpu::InstanceFlags::VALIDATION)
+                || (cfg!(debug_assertions) && !cfg!(feature = "frame-trace"))
+        );
+    }
+
+    /// …and it is pinned because eframe's default is not it: Vulkan comes
+    /// first among the backends it asks for and the discrete GPU first among
+    /// adapters. If an upgrade ever makes the default Direct3D 12 on the
+    /// display adapter, this fails and the pin can be reconsidered.
+    #[test]
+    fn the_eframe_default_would_pick_vulkan_on_the_discrete_gpu() {
+        use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew};
+        use eframe::wgpu;
+
+        // `without_display_handle` is what `WgpuConfiguration::default()` uses;
+        // compare its fixed parts only (both read the environment).
+        let WgpuSetup::CreateNew(stock) = eframe::WgpuConfiguration::default().wgpu_setup else {
+            panic!("eframe's default creates its own instance");
+        };
+        let fresh = WgpuSetupCreateNew::without_display_handle();
+        assert_eq!(
+            stock.instance_descriptor.backends,
+            fresh.instance_descriptor.backends
+        );
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            assert!(stock
+                .instance_descriptor
+                .backends
+                .contains(wgpu::Backends::VULKAN | wgpu::Backends::DX12));
+        }
+        if std::env::var_os("WGPU_POWER_PREF").is_none() {
+            assert_eq!(
+                stock.power_preference,
+                wgpu::PowerPreference::HighPerformance
+            );
+        }
+    }
+}
+
+// Test-only. The adversarial stress harness — crash consistency, job races,
+// hostile filesystems, counter damage and the allocation probe the decoder
+// properties measure with. Each surface's own module documentation says what it
+// covers. Like `docs` and `release`, it compiles no production code.
+//
+// Declared last, after every production item, on purpose: nothing above moves
+// by a line, so the panic locations compiled into a release binary are
+// unchanged and the release build can be compared byte for byte with the one
+// before this harness existed.
+#[cfg(test)]
+mod stress;

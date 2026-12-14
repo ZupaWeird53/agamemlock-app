@@ -1,0 +1,185 @@
+name: Store package (MSIX + WACK)
+
+# The Microsoft Store packages, built and certified by the Windows App
+# Certification Kit, on demand.
+#
+# Started deliberately, two ways, and never by a push or a schedule:
+#
+# * by hand (Actions -> "Store package (MSIX + WACK)" -> Run workflow), which
+#   GitHub offers only for a workflow on the default branch;
+# * by adding the label `store-package` to a pull request — the way to run it on
+#   a branch before it is merged. Any other label starts a run whose jobs are
+#   skipped (the `if:` below), which costs no runner minutes.
+#
+# It is the pre-submission check: what it
+# uploads is exactly what release.yml builds from a tag, plus the WACK report
+# Partner Center certification is measured against. It costs three Windows jobs.
+#
+# WHAT IS UPLOADED
+#
+# * `msix-x64`, `msix-arm64` — the UNSIGNED packages from
+#   packaging/msix/build-msix.ps1. Unsigned is what Partner Center wants: the
+#   Store signs every MSIX it distributes with a Microsoft certificate, so no
+#   code-signing certificate is involved anywhere in this channel.
+# * `wack-report` — the XML report from appcert.exe for the x64 package.
+#
+# WHY THE WACK JOB SIGNS A COPY
+#
+# WACK installs and launches the package it tests, and Windows installs only a
+# signed MSIX. So the job signs a COPY of the x64 package with an ephemeral
+# self-signed certificate whose subject is the manifest's Publisher, trusts it on
+# this throwaway runner only, and tests that copy. The certificate is created and
+# discarded inside the job; it is never stored, exported or uploaded, and no
+# secret is involved (release::no_workflow_references_a_signing_secret).
+#
+# WHY x64 ONLY
+#
+# WACK has to install the package, and an ARM64 package does not install on the
+# x64 `windows-latest` runner. The ARM64 package is built from the same manifest
+# by the same script; testing it would need the `windows-11-arm` runner.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  msix:
+    name: MSIX ${{ matrix.arch }}
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'store-package'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the build directory
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-
+
+      - name: Build the MSIX package
+        shell: pwsh
+        run: .\packaging\msix\build-msix.ps1 -Architecture ${{ matrix.arch }}
+
+      # The measured sizes the release guide quotes: each binary and the package.
+      - name: Record the sizes
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $triple = if ($env:ARCH -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+          $rows = @()
+          foreach ($f in @("target\$triple\release\agamemlock.exe", "target\$triple\release\agamemlock-decrypt.exe")) {
+            $rows += [pscustomobject]@{ File = $f; Bytes = (Get-Item $f).Length }
+          }
+          foreach ($m in Get-ChildItem dist\msix\*.msix) {
+            $rows += [pscustomobject]@{ File = $m.Name; Bytes = $m.Length }
+          }
+          $rows | Format-Table -AutoSize | Out-String | Write-Host
+          "### Sizes ($env:ARCH)" >> $env:GITHUB_STEP_SUMMARY
+          "| File | Bytes |" >> $env:GITHUB_STEP_SUMMARY
+          "|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($r in $rows) { "| $($r.File) | $($r.Bytes) |" >> $env:GITHUB_STEP_SUMMARY }
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ matrix.arch }}
+          path: dist/msix/*.msix
+          if-no-files-found: error
+          retention-days: 30
+
+  wack:
+    name: Windows App Certification Kit (x64)
+    needs: msix
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the x64 package
+        uses: actions/download-artifact@v4
+        with:
+          name: msix-x64
+          path: dist/msix
+
+      - name: Locate appcert.exe
+        id: kit
+        shell: pwsh
+        run: |
+          $default = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          $kit = if (Test-Path $default) { Get-Item $default } else {
+            Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits" -Recurse -Filter appcert.exe -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+          }
+          if (-not $kit) {
+            Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10" -ErrorAction SilentlyContinue | Select-Object Name | Out-String | Write-Host
+            throw "The Windows App Certification Kit (appcert.exe) is not installed on this runner image."
+          }
+          Write-Host "appcert: $($kit.FullName)"
+          echo "appcert=$($kit.FullName)" >> $env:GITHUB_OUTPUT
+
+      # A signed COPY for WACK to install; see the header for why. The
+      # certificate lives only on this runner and only for this job.
+      - name: Sign a copy for the test install
+        id: signed
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem dist\msix\*.msix | Select-Object -First 1
+          $copy = Join-Path $env:RUNNER_TEMP "wack-$($msix.Name)"
+          Copy-Item $msix.FullName $copy
+          $publisher = ([xml](Get-Content packaging\msix\AppxManifest.xml -Raw)).Package.Identity.Publisher
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher `
+            -KeyUsage DigitalSignature -FriendlyName "AgamemLock WACK run only" `
+            -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddDays(1) `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $cer = Join-Path $env:RUNNER_TEMP "wack.cer"
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found" }
+          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $copy
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          echo "package=$copy" >> $env:GITHUB_OUTPUT
+
+      - name: Run the certification kit
+        shell: pwsh
+        env:
+          APPCERT: ${{ steps.kit.outputs.appcert }}
+          PACKAGE: ${{ steps.signed.outputs.package }}
+        run: |
+          New-Item -ItemType Directory -Force -Path wack | Out-Null
+          $report = Join-Path (Resolve-Path wack).Path "wack-report.xml"
+          & $env:APPCERT reset
+          & $env:APPCERT test -appxpackagepath $env:PACKAGE -reportoutputpath $report
+          if (-not (Test-Path $report)) { throw "appcert.exe wrote no report (exit code $LASTEXITCODE)" }
+          $xml = [xml](Get-Content $report -Raw)
+          $overall = $xml.REPORT.OVERALL_RESULT
+          "### WACK: $overall" >> $env:GITHUB_STEP_SUMMARY
+          "| Test | Result |" >> $env:GITHUB_STEP_SUMMARY
+          "|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($t in $xml.SelectNodes("//TEST")) {
+            "| $($t.NAME) | $($t.RESULT.'#cdata-section' ?? $t.RESULT) |" >> $env:GITHUB_STEP_SUMMARY
+          }
+          Write-Host "Overall result: $overall"
+          if ($overall -ne "PASS") { throw "The Windows App Certification Kit reported $overall; see the report." }
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wack-report
+          path: wack/
+          if-no-files-found: warn
+          retention-days: 90

@@ -1,0 +1,284 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "agamemlock"
+version = "4.0.0"
+edition = "2021"
+authors = ["Roman Ivat <ivatroman@protonmail.com>"]
+description = "Encrypted offline notepad for Windows"
+license = "GPL-3.0-only"
+repository = "https://github.com/ZupaWeird53/agamemlock-app"
+rust-version = "1.95"
+
+[[bin]]
+name = "agamemlock"
+path = "src/main.rs"
+
+# Emergency command-line vault decryptor — the recovery path if the GUI binary
+# ever stops launching (a Windows update breaking the GPU rendering stack that
+# `eframe` needs, the Store listing going away, a future OS refusing the MSIX
+# package). It re-declares the crypto/notes/platform/vault modules by `#[path]`
+# (and the two `security` submodules the decode path needs) instead
+# of going through a shared library, so no UI crate is anywhere in its
+# dependency graph and no UI breakage can stop it compiling.
+#
+# The test target is deliberately left enabled, but CI does not run it whole.
+# Because this binary re-declares the shared modules, its harness contains their
+# unit tests as well as its own, and the overwhelming majority of it is
+# therefore tests the `agamemlock` target already ran — re-running them buys no
+# extra coverage.
+#
+# So CI runs `cargo test --bin agamemlock` for everything, then this target with
+# all five shared module prefixes skipped — crypto, notes, platform, security,
+# vault — which leaves the tests that belong to `src/bin/decrypt.rs` itself:
+# argument parsing, JSON escaping, UUID formatting, the payload version it
+# reads and the older ones it refuses, the tags its plain and JSON output
+# report, the exit code each failure category earns, and the check that no
+# error wording is duplicated in that binary. Building the harness at all is not
+# wasted: it is what proves the `#[path]` wiring and the `decrypt_security` shim
+# still compile against the shared sources. See .github/workflows/ci.yml.
+#
+# `test = false` would have been simpler and is wrong: it would leave those
+# tests compiled by nothing and run by nothing.
+#
+# WHAT DETERMINES THE NUMBERS, SINCE THEY ARE NOT WRITTEN HERE (`P-02`). Both
+# counts — the whole harness and what survives the skips — are whatever those
+# five `--skip` prefixes leave, and the CI run's own output is where to read
+# them; the suite baseline for a given commit is in ARCHITECTURE.md §15. Neither
+# is written down here, and neither is to be put back.
+#
+# This comment used to carry both as literals, and both were wrong by the time
+# anybody looked: a figure that moves with every test added anywhere in six
+# shared modules, and a platform-dependent one at that. The second was worse
+# than merely stale, because the comment asserted its own stability — nothing
+# behind a `cfg`, therefore the same on every platform. The reasoning was sound
+# and the premise had quietly stopped being true: #226 and #227 each added a
+# test to `decrypt.rs` itself. A number that claims to be checked is read as checked,
+# which makes it the more dangerous of the two to leave lying around. Neither is
+# restated here, deliberately, for the same reason `docs.rs` does not restate
+# the number it removed.
+#
+# Updating them was option B and is rejected, because it reproduces the failure
+# the next time a test is added. This is the decision `src/docs.rs` already
+# recorded for exactly this case — its own doc comment says a count was taken
+# out of a sentence and is not to be put back, "a claim nothing can keep
+# honest" — and all that was left was to apply it where the numbers still were.
+[[bin]]
+name = "agamemlock-decrypt"
+path = "src/bin/decrypt.rs"
+
+# `frame-trace` is a development diagnostic, never a product feature: the
+# per-frame trace in `src/ui/frame_trace.rs`, which the owner builds to record
+# what the window does on a real Windows machine. It is off by default, it
+# refuses to compile without debug assertions (so no `--release` build can
+# carry it), no release or MSIX workflow enables it
+# (`release::the_frame_trace_is_absent_from_every_release_artefact`), and it
+# adds no dependency. Build and run it with:
+#
+#     cargo build --frozen --features frame-trace
+#     set AGAMEMLOCK_FRAME_TRACE=C:\path\to\trace.txt
+#     target\debug\agamemlock.exe
+[features]
+default = []
+frame-trace = []
+# `PRIV-01`: the crash drill (`security::crash_drill`), which crashes the
+# application on purpose so a real Windows Error Reporting dump can be searched
+# for a known note's text (the manual WER check). Built by hand
+# and by nothing else:
+#   cargo build --frozen --profile frame-evidence --features crash-drill
+#   set AGAMEMLOCK_CRASH_DRILL=panic        (or worker-panic, abort, fault)
+#   target\frame-evidence\agamemlock.exe
+# Like the frame trace, it refuses to compile without debug assertions, so no
+# release build can carry it
+# (`release::the_crash_drill_is_absent_from_every_release_artefact`).
+crash-drill = []
+
+[dependencies]
+eframe = "0.36"
+egui = "0.36"
+chacha20poly1305 = "0.10"
+# `zeroize` is enabled deliberately, and `M-01` is why. Without it the crate
+# leaves its own working state in freed, pageable memory on every derivation.
+# With it, `argon2` wipes the 64-byte initial hash `H0` — the password-and-salt
+# pre-image every block is grown from — and, in `finalize`, the 1024-byte final
+# block and its byte rendering, which is the direct pre-image of the vault key.
+#
+# What it does NOT wipe, read off `vendor/argon2-0.5.3/src/lib.rs`: the
+# `vec![Block::default(); block_count]` that `hash_password_into` allocates.
+# `Block` gains a `Zeroize` impl under the feature and nothing calls it on that
+# vector, so the 256 MiB block array is still dropped with its bytes intact.
+# ARCHITECTURE.md §6.4 says so in those terms; this comment exists so the next
+# reader of this line does not conclude more from the feature than it gives.
+#
+# It adds no package: `zeroize` is already a direct dependency below and
+# already in `vendor/`. The only effect on `Cargo.lock` is that `zeroize`
+# joins `argon2`'s dependency list, and `vendor/` does not move at all.
+argon2 = { version = "0.5", features = ["zeroize"] }
+zeroize = { version = "1.7", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+bincode = "1"
+rand = { version = "0.8", features = ["getrandom"] }
+sha2 = "0.10"
+hmac = "0.12"
+uuid = { version = "1", features = ["v4"] }
+# `Utc::now()`, formatting, and `Local` — the note titlebar shows a note's
+# last-modified time in the user's own timezone, which is what `clock` provides.
+# `wasmbind` stays off: it pulls in js-sys / wasm-bindgen for a desktop binary.
+chrono = { version = "0.4", default-features = false, features = ["std", "now", "clock"] }
+arboard = "3"
+image = { version = "0.24", default-features = false, features = ["png"] }
+rfd = "0.14"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+hkdf = "0.12"
+bs58 = "0.5"
+hex = "0.4"
+# Reads the master password from the console with echo disabled, so it never
+# lands on screen, in shell history, or in a process argument list. Used only by
+# the `agamemlock-decrypt` binary; small, single-purpose, and widely audited.
+rpassword = "7"
+
+# Windows-only: screen-capture protection (winuser + processthreadsapi for
+# EnumWindows/GetCurrentProcessId), key memory locking (memoryapi —
+# VirtualLock/VirtualUnlock), and the single-instance mutex (synchapi,
+# handleapi, errhandlingapi, plus processthreadsapi and securitybaseapi to build
+# its name).
+#
+# `dwmapi` is `DwmSetWindowAttribute`, used once at start-up to turn off the
+# compositor's window transition animation — see `security::screenshot`. Every
+# entry here is a cfg gate over code already in `vendor/winapi-0.3.9/`, and
+# `winapi`'s own `dwmapi = []` feature pulls in no package, so adding it leaves
+# Cargo.lock untouched and `--frozen` still holds. It does make winapi's build
+# script emit `cargo:rustc-link-lib=dwmapi`, which is the point: without the
+# feature the symbol would not link.
+#
+# `winbase` is `GlobalAlloc`/`GlobalLock`/`GlobalUnlock`/`GlobalFree`, which is
+# what a clipboard block has to be made of: `SetClipboardData` takes an
+# `HGLOBAL` and nothing else. `M-03` needs it because the three registered
+# formats that keep a copy out of the `Win+V` history and off the cloud
+# clipboard have to be set in the same clipboard session as the content, and
+# `arboard` exposes no way to add a format to a write it makes — see
+# `security::clipboard`. Same class of change as `dwmapi` above and **not** a
+# new dependency: `winapi`'s own `winbase = []` feature list is empty, so it
+# pulls in no package and Cargo.lock does not move. What it does is make
+# winapi's build script link `kernel32`, where all four functions live.
+#
+# `wtsapi32` is `M-16` — the Windows session lock. It is enabled for what it
+# makes the build script do rather than for what it declares: winapi 0.3.9's
+# `um::wtsapi32` module contains one function (`WTSQueryUserToken`) and not the
+# two this needs, so `WTSRegisterSessionNotification` and its
+# `WTSUnRegisterSessionNotification` are declared from the Win32 headers in
+# `security::session_lock`, the same way `screenshot.rs` declares
+# `WDA_EXCLUDEFROMCAPTURE`. What the feature does is make winapi emit
+# `cargo:rustc-link-lib=wtsapi32`, without which neither symbol would link.
+# `winapi`'s own `wtsapi32 = []` feature list is empty, so **no package is
+# added, Cargo.lock does not move and `vendor/` does not change by a byte** —
+# the same accounting as `dwmapi`, `securitybaseapi` and `winbase` above, and
+# §13 is why each of them is spelled out rather than assumed.
+#
+# `securitybaseapi` is `GetTokenInformation` and `GetLengthSid`, which is how
+# `security::single_instance` reads the SID of the account this process runs as.
+# Since D-07 the mutex name is `Global\` plus the SHA-256 of that SID, so the
+# name cannot be a constant any more. This is the same class of change as
+# `dwmapi` above and not a new dependency: `winapi`'s own `securitybaseapi = []`
+# feature list is empty, so it pulls in no package and Cargo.lock does not move.
+# What it does do is make winapi's build script emit
+# `cargo:rustc-link-lib=advapi32`, where both functions live — that is the
+# point of enabling it. The SID is hashed rather than formatted precisely to
+# avoid needing two further features: `sddl` for `ConvertSidToStringSidA`, and
+# `winbase` for the `LocalFree` that would have to match it.
+[target.'cfg(target_os = "windows")'.dependencies]
+winapi = { version = "0.3", features = ["winuser", "memoryapi", "synchapi", "handleapi", "errhandlingapi", "processthreadsapi", "securitybaseapi", "fileapi", "winnt", "dwmapi", "winbase", "wtsapi32"] }
+# `Win32_Storage_Packaging_Appx` is `GetCurrentPackageFamilyName`, which is how
+# the vault directory is resolved when AgamemLock runs from the Microsoft
+# Store: a packaged app writes to its own LocalState folder, not to %APPDATA%.
+# Enabling a feature on an already-vendored crate adds no package to
+# Cargo.lock — these are cfg gates over generated bindings that are already
+# in `vendor/windows-0.57.0/` — so `--frozen` still holds.
+# `Win32_Security_Cryptography` is both the NCrypt surface `security::tpm`
+# needs and DPAPI (`CryptProtectData` / `CryptUnprotectData`), which protects
+# the machine-local Restore attempt counter.
+#
+# `Win32_System_Registry` is where that counter lives:
+# `HKCU\Software\AgamemLock\RestoreAttempts`. It is the one place attempt
+# state can be kept that a copy of a backup file does not carry with it, which
+# is the whole of what it is for — see `platform::machine_store`.
+#
+# `Win32_System_ErrorReporting` is `WerSetFlags` and
+# `WerRegisterExcludedMemoryBlock` / `WerUnregisterExcludedMemoryBlock`, which
+# keep the heap and every registered key buffer out of a Windows crash report
+# (`PRIV-01`, `security::crash_guard`). Same accounting as the features above:
+# cfg gates over bindings already in `vendor/windows-0.57.0/`, no package added,
+# Cargo.lock and `vendor/` unchanged. winapi 0.3.9's `werapi` lacks the two
+# exclusion functions, which is why this is the `windows` crate's feature.
+windows = { version = "0.57", features = [
+    "Win32_Security_Cryptography",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_ErrorReporting",
+    "Win32_System_Registry",
+] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# The release profile with debug assertions on: what the hand-run frame
+# evidence (ARCHITECTURE.md §12) builds the development frame trace with, so the CPU it measures is the optimised code's (an upper bound — debug
+# assertions only add work). The trace refuses to compile without debug
+# assertions, which is why this is not simply `--release`, and why the release
+# profile itself must never turn them on
+# (`release::the_frame_trace_is_absent_from_every_release_artefact`). Named by
+# the hand-run frame evidence and the hand-built crash drill (`crash-drill`
+# above), and nothing else; no artefact built with it is
+# uploaded or shipped.
+[profile.frame-evidence]
+inherits = "release"
+debug-assertions = true
+
+[build-dependencies]
+winres = "0.1"
+
+[dev-dependencies]
+proptest = "1"
+
+[profile.dev]
+opt-level = 0
+debug = true
+
+# Argon2id, and the BLAKE2b it is built from, compiled with optimisation even in
+# debug and test builds.
+#
+# WHY: `KdfParams::DEFAULT`'s memory cost is 256 MiB, and an unoptimised Argon2id
+# pays for every one of those bytes. Measured on one derivation: ~0.6 s at `opt-level = 3` against
+# ~11 s at `opt-level = 0`. The test suite derives keys in the hundreds — every
+# vault round-trip, every format test, every backup and restore test — so the
+# unoptimised build turned `cargo test` from four minutes into something that
+# would have threatened the 45-minute CI timeout, and made the suite unusable to
+# run by hand while working.
+#
+# This changes no behaviour and no output: Argon2id is a specification, and the
+# Known-Answer Test in `crypto::kdf` is what proves this build still produces the
+# bytes the vault format was verified against, at whatever optimisation level it
+# was compiled with. Only these two packages are overridden, so AgamemLock's own
+# code stays unoptimised and debuggable.
+#
+# No effect on `--frozen`: a profile override changes no dependency and no
+# Cargo.lock entry.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+# `cargo test` builds the test target under the `test` profile, which inherits
+# from `dev` but does not inherit its package overrides — so they are repeated.
+[profile.test.package.argon2]
+opt-level = 3
+
+[profile.test.package.blake2]
+opt-level = 3
