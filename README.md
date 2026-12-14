@@ -158,7 +158,7 @@ symbol the call sites are in; the last column links to the section of
 | Technology | Crate · version | Features | Purpose | Where | Explained in |
 |---|---|---|---|---|---|
 | UI framework | `eframe` 0.36.2, `egui` 0.36.2 | default | The single 599 × 414 viewport and every window inside it | `ui::*`, `main.rs` | §12 |
-| Serialisation | `serde` 1.0.229, `bincode` 1.3.3 | `derive` | The vault payload's on-disk byte layout | `vault::format` | §4 |
+| Serialisation | `serde` 1.0.230, `bincode` 1.3.3 | `derive` | The vault payload's on-disk byte layout | `vault::format` | §4 |
 | UUIDs | `uuid` 1.26.1 | `v4` | Vault identity and TPM key names | `vault::format`, `security::tpm` | §4 |
 | Time | `chrono` 0.4.45 | `std`, `now`, `clock` (no default) | Note timestamps in local time, backup filename dates, replay window | `notes::model`, `backup::*` | §5.5, §7.4 |
 | Clipboard | `arboard` 3.6.1 | default | The copy channel behind the 30-second auto-clear | `security::clipboard` | §6.5 |

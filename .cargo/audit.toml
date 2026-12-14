@@ -28,6 +28,28 @@
 # An entry with no such comment must be deleted, not trusted.
 #
 # ─────────────────────────────────────────────────────────────────────────────
+# REVIEWED 2026-12-14, and the outcome was a **bump, not an entry**, for the
+# reason the 2026-11-03 note below gives. The first CI run of the public
+# repository went red on `cargo audit`: four yanks, no advisory.
+# `serde`, `serde_core` and `serde_derive 1.0.229` were yanked (upstream
+# published `1.0.230` on 2026-12-08), and `owned_ttf_parser 0.25.1` was yanked
+# with `0.25.0` (`0.25.2`/`0.25.3` on 2026-12-11). `owned_ttf_parser 0.25.3`
+# makes `PreParsedSubtables::face` private behind `face()`/`into_face()`, which
+# `ab_glyph 0.2.32` read directly, so `ab_glyph` moved to `0.2.33`, published
+# the same day for exactly that.
+#
+# The `vendor/` diff was read. `serde_core`/`serde`: the `no_core_cstr`,
+# `no_std_atomic*` and `no_target_has_atomic` shims for compilers older than
+# this toolchain are removed; the impls they gated are the same ones this
+# toolchain already compiled, so the payload's bincode layout is unchanged
+# (the vault format tests, which decode fixed bytes, pass unchanged).
+# `serde_derive`: three lines. `owned_ttf_parser`/`ab_glyph`: the field became
+# a method and its caller followed. `owned_ttf_parser` and `ab_glyph` are in
+# neither shipped Windows binary (`sctk-adwaita`, Unix only).
+# The re-vendor left `vendor/rfd-0.14.1` and its N1 patch untouched
+# (`release::n1_file_dialogs_never_add_to_windows_recent_items`).
+#
+# ─────────────────────────────────────────────────────────────────────────────
 # REVIEWED 2026-11-03, and the outcome was again a **bump, not an entry** — the
 # register below is unchanged and there is no line here to look for. This is the
 # third time the `audit` job has gone red on an unchanged `Cargo.lock`, and the
