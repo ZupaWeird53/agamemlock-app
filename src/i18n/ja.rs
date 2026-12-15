@@ -467,7 +467,7 @@ pub static JA: Catalogue = Catalogue {
     wiki_4_8_label: "保管庫の情報",
     wiki_4_8_text: "使用量、保管庫 ID、作成日。フォルダーのパスをコピー。",
     wiki_4_9_label: "スクリーンショット防止",
-    wiki_4_9_text: "既定は無効。有効にするとキャプチャから除外します。",
+    wiki_4_9_text: "既定で有効。設定でオフにできます。キャプチャから除外。",
     wiki_5_title: "パスワード",
     wiki_5_1_label: "新しいパスワード",
     wiki_5_1_text: "A-Z・a-z・0-9・記号を含む12文字以上か、任意の20文字以上。",

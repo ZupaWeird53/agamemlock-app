@@ -2689,6 +2689,57 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
+    /// `N3` (2026-12-15): a vault made through Create new vault has
+    /// screen-capture protection **on** — in the session it opens into and in
+    /// the file it wrote — with nothing set by the user.
+    ///
+    /// Driven through the create screen's own button and the real
+    /// `Job::CreateVault`, then decoded from the disk, so what is pinned is the
+    /// default the one creation path writes, not a value set at display time.
+    #[test]
+    fn a_vault_made_through_create_has_capture_protection_on() {
+        let dir = crate::platform::redirect_vault_dir("create_capture_on");
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.startup = crate::app::Startup::Ready;
+        enter_create_mode(&mut app);
+        app.vault_name_input = "test-1".to_owned();
+        app.password_input = "Correct-Horse-9".to_owned();
+        app.create_password_confirm = "Correct-Horse-9".to_owned();
+        app.create_vault_confirmed = true;
+        let _ = create_frame(&ctx, &mut app, Vec::new());
+        let out = create_frame(&ctx, &mut app, Vec::new());
+        let button = painted_at(&out, crate::i18n::t().create_vault_button);
+        click_in_create(&ctx, &mut app, button.center());
+        assert!(app.pending.is_some(), "[Create vault] started no job");
+        app.settle_pending_job(&ctx);
+
+        assert_eq!(
+            app.screen,
+            crate::app::AppScreen::Main,
+            "{}",
+            app.create_password_error
+        );
+        assert!(
+            app.capture_protection_wanted(),
+            "a new vault opened with screen-capture protection off"
+        );
+        // Through the test-only `decode_for_stress`, as the stress harness
+        // reads a vault back: this file is not one of the authorized decode
+        // call sites (`security::attempts`), and a test is no reason to add it.
+        let bytes = std::fs::read(dir.join(crate::vault::storage::VAULT_FILE)).unwrap();
+        let Ok(crate::vault::storage::UnlockResult::Real { payload, .. }) =
+            crate::vault::storage::decode_for_stress(b"Correct-Horse-9", &bytes)
+        else {
+            panic!("the new vault on disk did not open")
+        };
+        assert!(
+            payload.screen_capture_protection,
+            "the new vault file holds protection off"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
     // ── Layout stability (Phase 3) ───────────────────────────────────────────
 
     /// The window the lock screen is laid out for.

@@ -1555,32 +1555,38 @@ fn capture_on_disk(dir: &std::path::Path) -> bool {
     payload.screen_capture_protection
 }
 
-/// `REL-04`: the setting starts off, Block Screen Capture turns it on through
-/// the real dialog, job and save, a wrong password changes nothing — not the
-/// setting, not a byte of the file, so nothing was charged — and Allow Screen
-/// Capture turns it off again. Each submit wipes the typed password.
+/// `REL-04`, `N3`: the setting starts **on** — the fixture vault is built by
+/// `VaultPayload::new`, as Create new vault builds one — Allow Screen Capture
+/// turns it off through the real dialog, job and save, a wrong password changes
+/// nothing — not the setting, not a byte of the file, so nothing was charged —
+/// and Block Screen Capture turns it on again. Each submit wipes the typed
+/// password.
+///
+/// Changed intentionally for `N3` (2026-12-15): until then the vault started
+/// off and the test went on, wrong password, off. The same three steps now run
+/// from the new default: off, wrong password, on.
 #[test]
 fn the_capture_setting_turns_on_and_off_through_the_password_dialog() {
     let (ctx, mut app, dir) = unlocked("s3_capture_toggle");
     assert!(
-        !app.capture_protection_wanted(),
-        "a new vault starts with protection on"
+        app.capture_protection_wanted(),
+        "a new vault starts with protection off"
     );
-    assert!(!capture_on_disk(&dir));
+    assert!(capture_on_disk(&dir));
 
-    // On.
-    cmd_capture_protection(&mut app, true);
-    assert_eq!(app.active_dialog, ActiveDialog::EnableCapture);
+    // Off.
+    cmd_capture_protection(&mut app, false);
+    assert_eq!(app.active_dialog, ActiveDialog::DisableCapture);
     pass_str().clone_into(&mut app.capture_dialog_password);
-    start_capture_job(&ctx, &mut app, true);
+    start_capture_job(&ctx, &mut app, false);
     assert!(
         app.capture_dialog_password.is_empty(),
         "the password outlived its submit"
     );
     app.settle_pending_job(&ctx);
-    assert!(app.capture_protection_wanted());
+    assert!(!app.capture_protection_wanted());
     assert!(
-        capture_on_disk(&dir),
+        !capture_on_disk(&dir),
         "the setting was not saved into the vault"
     );
     assert_eq!(
@@ -1588,25 +1594,25 @@ fn the_capture_setting_turns_on_and_off_through_the_password_dialog() {
         ActiveDialog::None,
         "the dialog stayed open"
     );
-    assert_eq!(app.status_message, crate::i18n::t().capture_state_on);
+    assert_eq!(app.status_message, crate::i18n::t().capture_state_off);
 
     // A wrong password: the dialog comes back with the TPM dialogs' sentence,
     // and the file — counter trailer included — is untouched.
     let before = std::fs::read(dir.join(VAULT_FILE)).unwrap();
-    cmd_capture_protection(&mut app, false);
-    assert_eq!(app.active_dialog, ActiveDialog::DisableCapture);
+    cmd_capture_protection(&mut app, true);
+    assert_eq!(app.active_dialog, ActiveDialog::EnableCapture);
     "Wrong-Passw0rd!xyz".clone_into(&mut app.capture_dialog_password);
-    start_capture_job(&ctx, &mut app, false);
+    start_capture_job(&ctx, &mut app, true);
     assert!(app.capture_dialog_password.is_empty());
     app.settle_pending_job(&ctx);
-    assert_eq!(app.active_dialog, ActiveDialog::DisableCapture);
+    assert_eq!(app.active_dialog, ActiveDialog::EnableCapture);
     assert_eq!(
         app.capture_dialog_error,
         crate::i18n::core_message(&crate::vault::error::UnlockFailure::Auth.prompt_message()),
         "a wrong password reads differently from the TPM dialogs"
     );
     assert!(
-        app.capture_protection_wanted(),
+        !app.capture_protection_wanted(),
         "a wrong password changed the setting"
     );
     assert_eq!(
@@ -1615,15 +1621,92 @@ fn the_capture_setting_turns_on_and_off_through_the_password_dialog() {
         "a wrong password wrote to the vault file"
     );
 
-    // Off.
+    // On again.
     pass_str().clone_into(&mut app.capture_dialog_password);
-    start_capture_job(&ctx, &mut app, false);
+    start_capture_job(&ctx, &mut app, true);
     app.settle_pending_job(&ctx);
-    assert!(!app.capture_protection_wanted());
-    assert!(!capture_on_disk(&dir));
+    assert!(app.capture_protection_wanted());
+    assert!(capture_on_disk(&dir));
     assert_eq!(app.active_dialog, ActiveDialog::None);
     assert!(app.capture_dialog_error.is_empty());
-    assert_eq!(app.status_message, crate::i18n::t().capture_state_off);
+    assert_eq!(app.status_message, crate::i18n::t().capture_state_on);
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// Turns the open vault's setting to `on` through the real Settings door,
+/// dialog, job and save, and checks it landed.
+fn set_capture_through_settings(ctx: &egui::Context, app: &mut crate::app::App, on: bool) {
+    cmd_capture_protection(app, on);
+    pass_str().clone_into(&mut app.capture_dialog_password);
+    start_capture_job(ctx, app, on);
+    app.settle_pending_job(ctx);
+    assert_eq!(app.capture_protection_wanted(), on);
+    assert_eq!(app.active_dialog, ActiveDialog::None);
+}
+
+/// `N3`: turning protection off in Settings is the vault's, not the session's —
+/// after a lock, a `Win+L` and a restart the vault opens with it off; and the
+/// same holds for turning it back on.
+///
+/// Each reopening goes through the lock screen's Open vault button and decodes
+/// the file on disk, so what is checked is what the vault holds, never a value
+/// left in memory. "A restart" is a new `App` — nothing of the old one survives
+/// it but the vault directory.
+#[test]
+fn the_capture_setting_persists_across_lock_win_l_and_restart() {
+    let (ctx, mut app, dir) = unlocked("s3_capture_persists");
+    assert!(
+        app.capture_protection_wanted(),
+        "a new vault starts with it off"
+    );
+
+    for on in [false, true] {
+        set_capture_through_settings(&ctx, &mut app, on);
+        assert_eq!(capture_on_disk(&dir), on);
+
+        // Lock (Ctrl+L, the top bar's Lock): the vault leaves memory entirely.
+        app.lock();
+        assert!(app.vault.is_none());
+        assert!(
+            !app.capture_protection_wanted(),
+            "nothing open, nothing wanted"
+        );
+        click_open_vault(&ctx, &mut app, pass_str());
+        assert_eq!(
+            app.screen,
+            crate::app::AppScreen::Main,
+            "{}",
+            app.lock_error
+        );
+        assert_eq!(app.capture_protection_wanted(), on, "after a lock");
+
+        // Win+L: the session-lock signal, routed as production routes it.
+        crate::security::session_lock::signal_session_lock_for_test();
+        assert!(app.lock_if_session_locked(), "Win+L did not lock the vault");
+        assert!(app.vault.is_none());
+        click_open_vault(&ctx, &mut app, pass_str());
+        assert_eq!(
+            app.screen,
+            crate::app::AppScreen::Main,
+            "{}",
+            app.lock_error
+        );
+        assert_eq!(app.capture_protection_wanted(), on, "after Win+L");
+
+        // Restart: a new process's App, the same vault directory.
+        app.lock();
+        drop(app);
+        app = crate::app::App::with_context(&ctx, None);
+        click_open_vault(&ctx, &mut app, pass_str());
+        assert_eq!(
+            app.screen,
+            crate::app::AppScreen::Main,
+            "{}",
+            app.lock_error
+        );
+        assert_eq!(app.capture_protection_wanted(), on, "after a restart");
+    }
 
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
@@ -1631,13 +1714,19 @@ fn the_capture_setting_turns_on_and_off_through_the_password_dialog() {
 /// `REL-04`: a save that does not land leaves the setting as it was — in the
 /// open payload and in the "not on disk" flag — and says so in the dialog,
 /// which stays open.
+///
+/// Changed intentionally for `N3` (2026-12-15): the vault now starts with
+/// protection on, so the change that fails to save is turning it **off** — the
+/// direction in which a lost save would matter most, since the window would be
+/// left capturable for a setting the file does not hold.
 #[test]
 fn a_capture_setting_that_cannot_be_saved_is_left_unchanged() {
     let (ctx, mut app, dir) = unlocked("s3_capture_unsaved");
+    assert!(app.capture_protection_wanted());
     let unsaved_before = app.unsaved_on_disk;
-    cmd_capture_protection(&mut app, true);
+    cmd_capture_protection(&mut app, false);
     pass_str().clone_into(&mut app.capture_dialog_password);
-    start_capture_job(&ctx, &mut app, true);
+    start_capture_job(&ctx, &mut app, false);
     // The job has its copy of the bytes; the save after it finds no file. The
     // session's file lock goes first — on Windows it is an exclusive share
     // mode and the file cannot be removed under it (the first CI run of this
@@ -1648,11 +1737,11 @@ fn a_capture_setting_that_cannot_be_saved_is_left_unchanged() {
     app.settle_pending_job(&ctx);
 
     assert!(
-        !app.capture_protection_wanted(),
+        app.capture_protection_wanted(),
         "a setting that reached no disk is in effect"
     );
     assert_eq!(app.unsaved_on_disk, unsaved_before);
-    assert_eq!(app.active_dialog, ActiveDialog::EnableCapture);
+    assert_eq!(app.active_dialog, ActiveDialog::DisableCapture);
     assert_eq!(app.capture_dialog_error, crate::i18n::t().capture_not_saved);
 
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());

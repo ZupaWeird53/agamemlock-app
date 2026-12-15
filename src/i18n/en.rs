@@ -853,7 +853,7 @@ catalogue! {
     wiki_4_8_label: Text = "Vault Info";
     wiki_4_8_text: Text = "Usage, vault ID, creation date; copies the folder path.";
     wiki_4_9_label: Text = "Screenshot prevention";
-    wiki_4_9_text: Text = "Off by default; when on, captures leave this window out.";
+    wiki_4_9_text: Text = "On by default, can be turned off in Settings; left out of captures.";
     wiki_5_title: Text = "Passwords";
     wiki_5_1_label: Text = "Every new password";
     wiki_5_1_text: Text = "12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything.";

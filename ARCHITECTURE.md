@@ -106,7 +106,7 @@ decryption implementation.
 | `security::attempts` | The failed-attempt throttle: trailer and machine-local record |
 | `security::tpm` | NCrypt hardware binding and the orphan-key sweep |
 | `security::wipe` | The panic wipe |
-| `security::clipboard`, `autolock`, `memlock`, `screenshot`, `session_lock`, `single_instance` | The session protections — always on, except screen-capture exclusion, which is a per-vault setting (§6.6) |
+| `security::clipboard`, `autolock`, `memlock`, `screenshot`, `session_lock`, `single_instance` | The session protections — always on, except screen-capture exclusion, which is a per-vault setting, on for every new vault (§6.6) |
 | `security::crash_guard` | Crash reports without secrets (`PRIV-01`): the panic-path wipe, WER exclusion of the key buffers, no heap in a report (§6.4); `security::crash_drill` is its development-only test crash |
 | `security::password` | The password policy |
 | `platform::windows`, `platform::machine_store` | Vault directory resolution, package detection, DPAPI + registry |
@@ -325,9 +325,11 @@ payload is read, not refused**, and needs no shape of its own: its bytes are
 exactly a version-7 payload without that last byte
 (`vault::format::tests::the_v6_prefix_of_a_current_payload_is_byte_identical`),
 so `deserialize_payload` appends one zero byte — *off* — and decodes it as
-version 7. Nothing earlier in the layout moved, which is what makes this safe
-where the versions below were not. The vault is written back as version 7 on
-its next save.
+version 7. That *off* is the value a file written before the setting stores,
+not the default for new vaults, which is on since `N3` (§6.6): an existing vault
+is not migrated. Nothing earlier in the layout moved, which is what makes this
+safe where the versions below were not. The vault is written back as version 7
+on its next save.
 
 **Versions 1–5 are refused, not read, and there is no migration.** Their
 read-only shapes and conversions were deleted rather than kept: every one of
@@ -987,9 +989,11 @@ check on Windows 11 (§15).
 
 ### 6.6 Screen-capture exclusion
 
-**Optional, per vault, and off by default** (`REL-04`, 2026-12-06; until then
-always on, UI pass 3 D13). Settings → **Block Screen Capture** turns it on and
-**Allow Screen Capture** turns it off; the row's tick box says which is in force.
+**Optional, per vault, and on by default for every new vault** (`N3`, the
+owner's decision of 2026-12-15; off by default from `REL-04`, 2026-12-06, until
+then, and always on before that, UI pass 3 D13). Settings → **Allow Screen
+Capture** turns it off and **Block Screen Capture** turns it back on; the row's
+tick box says which is in force.
 Both directions open a sub-window that asks for the master password and verify
 it exactly as the TPM dialogs do — `storage::verify_master_password`, the same
 decode, on a background job, nothing charged to the throttle, the typed password
@@ -1004,6 +1008,16 @@ the vault itself. A version-6 payload — every vault written before `REL-04` �
 reads as **off**. The setting is saved through `persist_vault` like the
 auto-lock; **a save that does not land changes nothing** — the payload and the
 "not on disk" flag are put back, and the dialog stays open and says so.
+
+**Where the default comes from.** `VaultPayload::new`, and nowhere else: it is
+the payload Create new vault writes (`jobs::create_vault`, §7.2), so a new
+vault's file holds *on* before its first unlock and the first frame that shows
+it is already excluded. Nothing applies the default at display time or to a
+payload that was decoded: **an existing vault keeps the value its payload
+stores, and a restored backup the value the backup carries** — a backup of a
+vault turned off restores off. There was no migration and there is no new file,
+registry value or format change: the field, its place in the payload and
+payload version 7 are as `REL-04` made them.
 
 **When it applies — `App::sync_capture_protection`**, called at the start of
 `App::logic` and again at the end of `App::ui`, after the screens and before the
@@ -1184,7 +1198,10 @@ other code is allowed to invent a second rule for it.
 
 Password chosen under the policy in §10 → fresh 32-byte salt and 24-byte nonce
 from `OsRng` → `encode_vault` → atomic save. No recovery code and no TPM
-binding; both are later choices.
+binding; both are later choices. The payload is `VaultPayload::new`, which
+carries every new-vault default — screen-capture protection **on** among them
+(`N3`, §6.6) — so the vault is excluded from capture from the first frame that
+shows it.
 
 The create screen is one step: the name, the password with its live checklist
 and strength meter, the confirmation, the standing warning (`create_warning`),
@@ -1535,7 +1552,7 @@ Attacker profiles used throughout:
 | TPM binding | **[O] [N]** holding the vault file *from another machine* — a location restriction only |
 | The attempt throttle (both counters) | **[U]** guessing *through the application*, on a machine the owner still controls |
 | The machine-local Restore record | **[U]** duplicating one backup on the same Windows account |
-| Auto-lock, clipboard clear, capture exclusion (optional, §6.6) | **[U]** opportunistic capture while the machine is in use |
+| Auto-lock, clipboard clear, capture exclusion (on by default, can be turned off, §6.6) | **[U]** opportunistic capture while the machine is in use |
 | `VirtualLock` on the session key | **[P]** reading the pagefile for the key |
 | Panic wipe | **[P] [A]** arriving after the owner has had a moment to act |
 
@@ -1610,9 +1627,12 @@ remembers the last folder it was used in, under the user's registry, as Windows'
 common dialogs do. The window title is "AgamemLock" and carries no vault name
 (`N2`). The interface is exposed to UI Automation for screen readers (`N4`), so
 another program running as the same user can read the open note's text — the
-same attacker who can read the process's memory. With screen-capture protection
-off, Windows Recall, where the user has turned it on, can store images of the
-window (`N3`).
+same attacker who can read the process's memory. Screen-capture protection is
+on by default for a new vault (`N3`), which asks Windows to leave the window out
+of what Windows Recall, where the user has turned Recall on, would store; that
+Recall honours the exclusion is not verified (§15). With protection turned off
+in Settings — or on a vault created before `N3` that never had it on — Recall
+can store images of the window.
 
 **Native file-picker dialogs are not screen-capture protected.** Exclusion is
 applied to the windows this process owns; the OS-owned pickers are created
@@ -1973,7 +1993,8 @@ measured at the full-area rectangle (the ignored
   the top: the Security rows — Auto-lock (selector and inline Save in the row),
   Master Password, TPM, Tag Names, Language (a picker that applies at once,
   "Languages" below), Screen Capture (`REL-04`: Block Screen Capture or Allow
-  Screen Capture with a tick box, built like the TPM row, §6.6), Backup vault,
+  Screen Capture with a tick box, built like the TPM row; on for a new vault
+  since `N3`, so a new vault shows Allow Screen Capture, ticked, §6.6), Backup vault,
   Restore vault, Delete leftover files;
   below a rule, the **help row** — Shortcuts, Features Wiki, About, each a
   page in this window with `← Back` and `✕`; below a rule, **Vault Info**, in
@@ -3026,9 +3047,20 @@ Stated so that nothing in this document implies it was observed:
   the vault opening anyway — and so is the `REL-04` wiring: applied in the pass
   that first shows the vault, released after two painted frames, never on the
   lock screen, and the warning only while it is on and refused (off Windows, a
-  test-only thread-local makes the platform call refuse). That Windows honours
-  `WDA_EXCLUDEFROMCAPTURE` and `WDA_NONE`, and a display that refuses them, are
-  manual checks.
+  test-only thread-local makes the platform call refuse). So is `N3`'s default:
+  a vault made through the create screen's button holds protection on in memory
+  and on disk (`ui::lock_screen::tests::a_vault_made_through_create_has_capture_protection_on`),
+  is excluded from its first frame and, refused, still opens with the notice
+  and the indicator (`app::tests::a_new_vault_*`); turning it off and on
+  survives a lock, `Win+L` and a restart
+  (`…::the_capture_setting_persists_across_lock_win_l_and_restart`); a restored
+  backup keeps the value it carries either way
+  (`backup::restore::tests::a_restored_backup_keeps_the_capture_setting_it_carries`);
+  and a version-6 payload still reads off
+  (`vault::format::tests::a_version_6_payload_reads_with_capture_protection_off`).
+  That Windows honours `WDA_EXCLUDEFROMCAPTURE` and `WDA_NONE`, a display that
+  refuses them, and whether Windows Recall honours the exclusion, are manual
+  checks.
 * **The clipboard exclusion formats** (`M-03`). That a copy reaches the function
   which sets them, their spelling and their place in the clipboard session are
   pinned; that Windows honours them, and the fallback when another process holds
@@ -3146,7 +3178,7 @@ at all.
 | `P-05` | Low, **closed** | `.agasec` is the only file association either manifest declares (§14) |
 | `N1` | Medium, **closed** (2026-12-14) | A file picked or saved in a native dialog is not added to Windows' recent items (`FOS_DONTADDTORECENT`, a patch to the vendored `rfd`); the dialog's own last-folder memory remains (§9) |
 | `N2` | Low, **closed** (2026-12-14) | The window title is "AgamemLock" alone; it carried the vault's name to the taskbar, Alt+Tab and screen shares |
-| `N3` | Medium | Screen-capture protection is off by default (`REL-04`), so on a Copilot+ PC with Windows Recall turned on, Recall can store images of open notes. Whether Recall honours `WDA_EXCLUDEFROMCAPTURE` when protection is on is not verified (§6.6). Open: the owner decides the default |
+| `N3` | Medium, **closed** (2026-12-15) | Screen-capture protection is **on by default for every new vault** (the owner's decision of 2026-12-15; `REL-04` had made it optional and off by default), so a new vault asks Windows to leave its window out of capture — Windows Recall included, where it honours the exclusion — from its first frame; it can be turned off in Settings. Existing vaults and restored backups keep their stored value, and a version-6 payload still reads as off. Whether Recall honours `WDA_EXCLUDEFROMCAPTURE` is not verified (§6.6, §15) |
 | `N4` | Low, **accepted** (2026-12-14) | The interface, note text included, is exposed to UI Automation for screen readers (egui's AccessKit); any program running as the same user can read it — the same attacker who can already read the process's memory (§9) |
 | `N5` | Low, **accepted** (2026-12-14) | A release binary carries the source paths of the machine that built it; Store packages are built by CI, so those are the runner's paths |
 
@@ -3210,12 +3242,15 @@ This list governs every listing, store page, release note and document.
   before it.** Market the Argon2id cost, never the throttle, in that context.
 * **"TPM binding adds a second factor at unlock."** It does not (`T-03`, §5.4).
   It is a *this-PC-only* restriction, which is what the enable dialog says.
-* **"Screen-capture protection is always on."** It is optional and off by
-  default (`REL-04`), best-effort, never covers native file pickers, and stops
-  no camera (§6.6). "When you turn it on, Windows leaves this window out of
-  screenshots, recordings and screen sharing while the vault is open, and you
-  are told if Windows refuses" is defensible; "always on", "screenshot-proof"
-  and "on by default" are not.
+* **"Screen-capture protection is always on."** It is on by default for a new
+  vault (`N3`) but can be turned off in Settings, an existing vault keeps its
+  own value, and it is best-effort, never covers native file pickers, and stops
+  no camera (§6.6). "On by default: while the vault is open, AgamemLock asks
+  Windows to leave this window out of screenshots, recordings and screen
+  sharing; you can turn it off in Settings, and you are told if Windows
+  refuses" is defensible; "always on", "screenshot-proof" and "Recall can never
+  see your notes" are not. "On by default" is defensible only of new vaults
+  (it was not until `N3`, 2026-12-15).
 * **"A backup is protected by your password."** Incomplete: a backup takes
   **two** secrets and neither opens it alone (§5.3).
 * **Outcomes stated as promises: "only you can open it", "only that contact

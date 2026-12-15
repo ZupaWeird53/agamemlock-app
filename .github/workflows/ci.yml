@@ -43,7 +43,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The build directory, and **only** the build directory.
       #
@@ -54,7 +54,7 @@ jobs:
       # that cannot have contents is pure overhead on both ends of every job,
       # and it also made the step's own name a false description of what it did.
       - name: Cache the build directory
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
@@ -140,7 +140,7 @@ jobs:
           echo "name=agamemlock-dev-$safe-${{ github.run_number }}" >> $env:GITHUB_OUTPUT
 
       - name: Upload the dev build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.devbuild.outputs.name }}
           path: |
@@ -207,7 +207,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The build directory, and **only** the build directory.
       #
@@ -218,7 +218,7 @@ jobs:
       # that cannot have contents is pure overhead on both ends of every job,
       # and it also made the step's own name a false description of what it did.
       - name: Cache the build directory
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
@@ -259,7 +259,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # `--locked` makes cargo-audit build from its own committed Cargo.lock, so
       # the tool is assembled from the dependency set its authors tested rather
@@ -317,7 +317,7 @@ jobs:
       # existing key is an error.
       - name: Restore cargo-audit
         id: audit-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cargo/bin/cargo-audit
           key: ${{ runner.os }}-cargo-audit-${{ steps.week.outputs.week }}
@@ -329,7 +329,7 @@ jobs:
 
       - name: Save cargo-audit
         if: steps.audit-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cargo/bin/cargo-audit
           key: ${{ runner.os }}-cargo-audit-${{ steps.week.outputs.week }}

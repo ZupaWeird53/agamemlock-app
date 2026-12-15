@@ -3202,7 +3202,11 @@ mod tests {
     /// under it, and the section gap went from 5 to 4 px so that every
     /// language still fits. "Restore new" was re-recorded on purpose on the
     /// same date, alone, for the `restore_understand` box (`L4`) under its
-    /// warning. Every other block is the recording it was.
+    /// warning. "Help Features 1" was re-recorded on purpose on 2026-12-15,
+    /// alone, and only its Screenshot prevention line changed: `N3` made
+    /// screen-capture protection on by default, and `wiki_4_9_text` now says
+    /// so and that Settings turns it off. Every other block is the recording
+    /// it was.
     ///
     /// Linux only: on Windows the system fallback font (`app::system_fallback_font`)
     /// gives the symbol glyphs other widths, so absolute positions differ from
@@ -3282,11 +3286,15 @@ mod tests {
                         .any(|d| row(d) && d.text() == Some(crate::i18n::t().settings_language)),
                     "{label}: no Language row between Tag Names and Backup vault"
                 );
+                // N3 (2026-12-15): the fixture is a new vault, so protection
+                // is on and the row offers Allow Screen Capture (it offered
+                // Block while a new vault started off). The row is left out of
+                // the comparison either way, as REL-04 made it.
                 assert!(
                     after
                         .iter()
                         .any(|d| row(d)
-                            && d.text() == Some(crate::i18n::t().settings_enable_capture)),
+                            && d.text() == Some(crate::i18n::t().settings_disable_capture)),
                     "{label}: no Screen Capture row between Tag Names and Backup vault"
                 );
                 after.retain(|d| !row(d));

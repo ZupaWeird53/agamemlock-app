@@ -532,6 +532,9 @@ impl Drop for Contact {
 /// [`crate::vault::format::deserialize_payload`] reads it as the current shape
 /// with that byte supplied as `false` — protection off, which is what a vault
 /// that never stored the setting has always meant to the user who chose it.
+/// That `false` is the stored value of a file written before the setting, not
+/// the default for new vaults, which is on since `N3` ([`VaultPayload::new`]);
+/// an existing vault is not migrated.
 pub const PAYLOAD_VERSION: u8 = 7;
 
 /// The layout before [`VaultPayload::screen_capture_protection`] existed:
@@ -610,8 +613,16 @@ pub struct VaultPayload {
     /// default names. Appended after `imported_message_ids`.
     pub section_names: SectionNames,
     /// Whether this application hides its window from screen capture while
-    /// this vault is open (`REL-04`, 2026-12-06). **Off** for every new vault;
-    /// turned on and off only from Settings, behind the master password.
+    /// this vault is open (`REL-04`, 2026-12-06). **On** for every new vault
+    /// since `N3` (the owner's decision of 2026-12-15; off from `REL-04` until
+    /// then) — set by [`VaultPayload::new`], the one constructor a new vault's
+    /// payload comes from — and turned off and on again only from Settings,
+    /// behind the master password.
+    ///
+    /// The default is a property of **new** vaults only. An existing vault
+    /// keeps the value its payload stores, and a restored backup the value the
+    /// backup carries: nothing migrates, and nothing applies the default to a
+    /// payload that was decoded rather than created.
     ///
     /// Stored here, inside the encrypted payload, like
     /// [`Self::autolock_minutes`] — never beside the vault, in the registry or
@@ -819,7 +830,10 @@ impl VaultPayload {
         self.modified_at = snapshot.payload_modified_at;
     }
 
-    /// Creates a new empty vault payload.
+    /// Creates a new empty vault payload — the payload of a vault made through
+    /// Create new vault, with every default a new vault starts with:
+    /// auto-lock 15 minutes, the default section names, and screen-capture
+    /// protection **on** (`N3`).
     pub fn new(now: i64) -> Self {
         VaultPayload {
             version: PAYLOAD_VERSION,
@@ -831,8 +845,12 @@ impl VaultPayload {
             contacts: Vec::new(),
             imported_message_ids: Vec::new(),
             section_names: SectionNames::default(),
-            // Off for every new vault (`REL-04`).
-            screen_capture_protection: false,
+            // On for every new vault (`N3`, 2026-12-15): the open vault is
+            // excluded from capture from its first frame unless the owner
+            // turns it off in Settings. This is the one place the default is
+            // decided — `jobs::create_vault` builds a new vault's payload here
+            // — so no display-time rule can disagree with what the file holds.
+            screen_capture_protection: true,
         }
     }
 

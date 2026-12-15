@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: «Типово вимкнено; коли ввімкнено, вікна немає в знімках.» After: «Типово ввімкнено; вимикається в Налаштуваннях. Не в знімках.» «Не в знімках» keeps the fact under the row's own label («Захист від знімків»); «вікна немає в знімках» did not fit one row beside the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: «Блокування захоплення екрана, типово ввімкнене: … AgamemLock просить Windows не показувати його вікно на знімках і в записах екрана та під час демонстрації екрана. Вимкнути його можна в Налаштуваннях. …»; and the product feature: «Блокування захоплення екрана, поки сховище відкрите: типово ввімкнене, вимикається в Налаштуваннях». No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
+
 **2026-12-08, Store listing — two disclaimers in the description (`DIS-01`, owner's decision (a)).** A new paragraph after the "not audited" one: the app is free and provided without support or any obligation to update it, and the user is responsible for the lawfulness of encryption software where they are. The English is the approved wording of the 2026-12-07 terms (sections 8 and 12), word for word; the translation uses this listing's own words for the app and the author. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
 
 **2026-12-08, catalogue — Get takes only `.agasec` (`IMP-01`).** The single-note `.agamemlock` import is gone, and with it 14 keys (the Import note window, its busy and wait lines, its status lines and two core messages). One new key, `status_get_vault_file`: the status line when a vault-format file is picked in Get. English: "This is a vault file, not an .agasec exchange file. To open a backup, use Restore vault." Translation: «Це файл сховища, а не файл обміну .agasec. Резервну копію відкриває «Відновити сховище».» `wiki_3_2_text` (the Features wiki's Get line) no longer names an `.agamemlock` note export: English "Opens an .agasec exchange file.", translation «Відкриває файл обміну .agasec.» Terms from this catalogue (`settings_restore`, `core_exchange_too_large`). Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -636,7 +638,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `wiki_4_8_label` | Vault Info | Про сховище |
 | `wiki_4_8_text` | Usage, vault ID, creation date; copies the folder path. | Заповненість, ID сховища, дата створення; копіює шлях до теки. |
 | `wiki_4_9_label` | Screenshot prevention | Захист від знімків |
-| `wiki_4_9_text` | Off by default; when on, captures leave this window out. | Типово вимкнено; коли ввімкнено, вікна немає в знімках. |
+| `wiki_4_9_text` | On by default, can be turned off in Settings; left out of captures. | Типово ввімкнено; вимикається в Налаштуваннях. Не в знімках. |
 | `wiki_5_title` | Passwords | Паролі |
 | `wiki_5_1_label` | Every new password | Кожен новий пароль |
 | `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything. | 12+ з A-Z, a-z, 0-9 і спецсимволом або 20+ будь-яких. |
@@ -872,7 +874,7 @@ What you can do:
 • Send one note to one contact as an encrypted .agasec file. It is encrypted for that contact alone and signed with your identity key. No shared password is needed, and AgamemLock does not send the file for you: you pass it on yourself.
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
-• Optionally block screen capture: while the vault is open, Windows leaves the AgamemLock window out of screenshots, screen recordings and screen sharing. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
+• Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
@@ -905,7 +907,7 @@ AgamemLock — офлайн-блокнот із шифруванням для Wi
 • Надіслати одну нотатку одному контакту як зашифрований файл .agasec. Файл зашифровано лише для цього контакту й підписано вашим ключем ідентичності. Спільний пароль не потрібен, і AgamemLock не надсилає файл за вас: ви передаєте його самі.
 • Створити резервну копію всього сховища. Копію зашифровано так, що для її відкриття потрібні і її пароль, і код відновлення, який показується під час її створення.
 • За бажанням прив’язати сховище до TPM 2.0 цього комп’ютера, щоб за задумом файл сховища не відкривався на іншому комп’ютері. Це обмежує, де відкривається сховище; це не другий фактор.
-• За бажанням блокувати захоплення екрана: поки сховище відкрите, Windows не показує вікно AgamemLock на знімках екрана, у записах екрана й під час його демонстрації. Це не зупинить камеру, спрямовану на екран, а деякі системи цього не дозволяють (віддалений робочий стіл, деякі віртуальні машини) — тоді застосунок про це повідомить.
+• Блокування захоплення екрана, типово ввімкнене: поки сховище відкрите, AgamemLock просить Windows не показувати його вікно на знімках і в записах екрана та під час демонстрації екрана. Вимкнути його можна в Налаштуваннях. Це не зупинить камеру, спрямовану на екран, а деякі системи цього не дозволяють (віддалений робочий стіл, деякі віртуальні машини) — тоді застосунок про це повідомить.
 • Сховище блокується само через заданий час після розблокування. AgamemLock просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища.
 • Екстрене знищення видаляє сховище та його копії з теки застосунку після двох підтверджень.
 
@@ -961,7 +963,7 @@ Up to 999 notes, search by title or content, seven coloured tags
 Send one note to one contact as a signed, encrypted .agasec file
 Vault backups encrypted with both a password and a recovery code
 Optional TPM 2.0 binding to this computer
-Optional screen-capture blocking while the vault is open
+Screen-capture blocking while the vault is open, on by default; can be turned off in Settings
 Auto-lock, and copied text cleared from the clipboard after 30 seconds
 Panic Wipe, after two confirmations
 English, Spanish, Ukrainian, German, Italian and Japanese
@@ -976,7 +978,7 @@ English, Spanish, Ukrainian, German, Italian and Japanese
 Надсилання однієї нотатки одному контакту як підписаного зашифрованого файлу .agasec
 Резервні копії, зашифровані паролем і кодом відновлення
 Необов’язкова прив’язка до TPM 2.0 цього комп’ютера
-Необов’язкове блокування захоплення екрана, поки сховище відкрите
+Блокування захоплення екрана, поки сховище відкрите: типово ввімкнене, вимикається в Налаштуваннях
 Автоблокування й очищення скопійованого тексту з буфера обміну через 30 секунд
 Екстрене знищення після двох підтверджень
 Англійська, іспанська, українська, німецька, італійська та японська

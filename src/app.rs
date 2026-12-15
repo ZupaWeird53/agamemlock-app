@@ -5036,19 +5036,97 @@ mod tests {
         );
     }
 
-    /// `REL-04`: a new vault — protection off — is never excluded, open or not.
+    /// `REL-04`: a vault with protection off is never excluded, open or not.
+    ///
+    /// Changed intentionally for `N3` (2026-12-15): this used to open
+    /// `VaultPayload::new` as "a new vault — protection off". A new vault now
+    /// starts with it on, so the vault here is one the owner turned off.
     #[test]
     #[cfg(not(target_os = "windows"))]
     fn a_vault_with_protection_off_is_never_excluded() {
         let ctx = test_context();
         let mut app = App::with_context(&ctx, None);
-        app.vault = Some(crate::notes::model::VaultPayload::new(0));
+        app.vault = Some(vault_with_capture(false));
         app.screen = AppScreen::Main;
         assert!(!app.capture_protection_wanted());
         for _ in 0..5 {
             capture_pass(&ctx, &mut app, |_| {});
             assert_eq!(app.capture_affinity, CaptureAffinity::Normal);
         }
+    }
+
+    /// `N3` (2026-12-15): a new vault — `VaultPayload::new`, exactly what
+    /// Create new vault writes — asks for protection with nothing set, and is
+    /// excluded in the very pass that first shows it, with the create screen
+    /// before it left capturable.
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn a_new_vault_is_excluded_from_its_first_frame() {
+        let ctx = test_context();
+        let mut app = App::with_context(&ctx, None);
+        app.lock_create_mode = true;
+        capture_pass(&ctx, &mut app, |_| {});
+        assert_eq!(
+            app.capture_affinity,
+            CaptureAffinity::Normal,
+            "the create screen is excluded from capture"
+        );
+
+        capture_pass(&ctx, &mut app, |app| {
+            app.lock_create_mode = false;
+            app.vault = Some(crate::notes::model::VaultPayload::new(0));
+            app.screen = AppScreen::Main;
+        });
+        assert!(app.capture_protection_wanted(), "a new vault asks for none");
+        assert_eq!(
+            app.capture_affinity,
+            CaptureAffinity::Excluded,
+            "the first frame showing a new vault was presented unprotected"
+        );
+    }
+
+    /// `N3`: when Windows refuses the exclusion for a new vault — remote
+    /// desktop, some virtual machines — the vault stays open and the user gets
+    /// the existing one-time notice and the persistent indicator, exactly as
+    /// for any vault with protection on (`M-04`).
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn a_new_vault_that_windows_refuses_still_opens_and_says_so() {
+        struct Refuse;
+        impl Drop for Refuse {
+            fn drop(&mut self) {
+                crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(false));
+            }
+        }
+        crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(true));
+        let _reset = Refuse;
+
+        let ctx = test_context();
+        let mut app = App::with_context(&ctx, None);
+        let mut vault = crate::notes::model::VaultPayload::new(0);
+        vault
+            .add_note([1u8; 16], "Note", "content", 0)
+            .expect("a note");
+        app.selected_note_id = Some(vault.notes[0].id);
+        app.vault = Some(vault);
+        app.screen = AppScreen::Main;
+        for _ in 0..crate::security::screenshot::FRAMES_BEFORE_WARNING + 2 {
+            capture_pass(&ctx, &mut app, |_| {});
+        }
+        assert_eq!(app.screen, AppScreen::Main, "the refusal shut the vault");
+        assert!(app.vault.is_some());
+        assert!(app.indicator_holds(Indicator::CaptureNotExcluded));
+        assert_eq!(
+            app.status_message,
+            crate::i18n::core_message(crate::security::screenshot::CAPTURE_WARNING)
+        );
+        // Said once: cleared, and a further run of refused frames says nothing.
+        app.status_message.clear();
+        for _ in 0..crate::security::screenshot::FRAMES_BEFORE_WARNING + 2 {
+            capture_pass(&ctx, &mut app, |_| {});
+        }
+        assert!(app.status_message.is_empty(), "{}", app.status_message);
+        assert!(app.indicator_holds(Indicator::CaptureNotExcluded));
     }
 
     /// `REL-04`: turning protection off, or locking, keeps the exclusion for
