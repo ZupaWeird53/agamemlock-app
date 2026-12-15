@@ -1463,9 +1463,8 @@ mod tests {
         let source = include_str!("kdf.rs");
 
         // `Drop` is the mechanism, and it is what the exit paths rely on.
-        // The end-of-line check, before the scans that depend on it, the way
-        // `docs::every_open_item_in_the_plan_is_decidable` does it — and it is
-        // not hypothetical here: the first version of `item_body` split on
+        // The end-of-line check, before the scans that depend on it — and it
+        // is not hypothetical here: the first version of `item_body` split on
         // `"\n}\n"` and failed on `windows-latest` for exactly this reason.
         let probe = concat!(
             "impl Drop for X {\n",

@@ -455,9 +455,8 @@ mod tests {
     /// the test never runs and nothing is demonstrated. The probe below is
     /// what makes the assertion trustworthy instead — it exercises the parser
     /// and the nightly predicate on strings, including a CRLF spelling, before
-    /// either is pointed at the file. Same convention as
-    /// `docs::every_open_item_in_the_plan_is_decidable`, which asserts its
-    /// line-ending handling before the scan that depends on it.
+    /// either is pointed at the file — line-ending handling asserted before
+    /// the scan that depends on it.
     ///
     /// The second half asserts the register still **states** the condition. An
     /// exemption is worth exactly as much as its stated reason, so a reason
