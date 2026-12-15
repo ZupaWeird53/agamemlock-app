@@ -1615,6 +1615,60 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `REL-04`, `N3`: a backup carries the vault's screen-capture setting both
+    /// ways, and a restore installs the value the backup carries — never the
+    /// new-vault default, and never the value of the vault it replaces.
+    ///
+    /// The backup is written and opened with both of its secrets, then restored
+    /// through the shipping re-encrypt path over a live vault holding the
+    /// opposite value. A backup of a new vault — `VaultPayload::new`, on since
+    /// `N3` — restores on; one whose owner turned it off restores off.
+    #[test]
+    fn a_restored_backup_keeps_the_capture_setting_it_carries() {
+        for on in [true, false] {
+            let dir = tmp_dir(&format!("restore_capture_{on}"));
+            let vault_data_dir = dir.join("vault");
+            std::fs::create_dir_all(&vault_data_dir).unwrap();
+
+            // The live vault the restore replaces holds the opposite value.
+            let mut current = VaultPayload::new(0);
+            current.screen_capture_protection = !on;
+            let current_bytes = encode_vault_with_password(
+                MASTER,
+                &current,
+                &EncodeOptions::plain(TEST_UUID, None),
+            )
+            .unwrap();
+            std::fs::write(vault_data_dir.join(VAULT_FILE), &current_bytes).unwrap();
+
+            // The backup: a new vault's payload, turned off where `on` says so.
+            let mut source = VaultPayload::new(1_700_000_000);
+            assert!(source.screen_capture_protection, "a new vault starts off");
+            source.screen_capture_protection = on;
+            let path = dir.join("backup.agamemlock");
+            let code = write_backup(
+                &path,
+                &source.clone_for_backup(),
+                TEST_UUID,
+                None,
+                BACKUP_PW,
+            );
+            let opened = open_backup(&path, BACKUP_PW, &code);
+            assert_eq!(opened.screen_capture_protection, on, "the backup lost it");
+
+            restore_with_reencrypt_inner(&vault_data_dir, &opened, TEST_UUID, None, NEW_MASTER)
+                .unwrap();
+            let live = std::fs::read(vault_data_dir.join(VAULT_FILE)).unwrap();
+            let restored = decode_vault_real(NEW_MASTER, &live).unwrap();
+            assert_eq!(
+                restored.screen_capture_protection, on,
+                "the restored vault does not hold the backup's value"
+            );
+
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
     #[test]
     fn reencrypt_restore_preserves_vault_uuid() {
         let dir = tmp_dir("reencrypt_uuid");

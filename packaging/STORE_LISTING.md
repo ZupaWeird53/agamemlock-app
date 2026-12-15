@@ -44,7 +44,7 @@ them). Sources, all on learn.microsoft.com, checked 2026-12-06:
 | Keywords | Up to 7, up to 40 characters each, "no more than 21 unique words across all keywords" | B | 7 per language, at most 13 words |
 | Copyright and trademark info | Up to 200 characters | B | **The copyright line and the licence**, in each language's usual words (Japanese listings conventionally keep the English one). No trademark claim and no trademark legend: AgamemLock is not a registered trademark |
 | Additional license terms | Up to 10,000 characters of plain text, or a URL | B | **The GPL notice below, the same English text in every language.** Filled in, it replaces the Microsoft Store Standard Application License Terms, which would otherwise apply and which a GPL-3.0 program does not need |
-| Screenshots | At least one, four recommended | A | Taken with screen-capture protection **off**: while it is on, Windows leaves the window out of the capture (ARCHITECTURE.md §6.6) |
+| Screenshots | At least one, four recommended | A | Taken with screen-capture protection **turned off in Settings** (Allow Screen Capture) on the vault used for them: a new vault has it on by default (`N3`), and while it is on, Windows is asked to leave the window out of the capture (ARCHITECTURE.md §6.6) |
 | Localization | "Make sure your product's metadata and descriptions are localized for each language you support" | C, 10.7 | Six listings |
 
 **Honest claims.** Every sentence is a fact the code establishes, from the same
@@ -58,7 +58,9 @@ the Panic Wipe's two confirmations (§6.7), and what the product is not (§1). T
 listings say what uninstalling deletes, because a Store customer cannot read the
 privacy text before they install. They do not mention the emergency decryptor
 (an owner-only tool, `REL-01`), and they do not call screen-capture blocking a
-guarantee. Where a sentence describes what the encryption is for — who can open
+guarantee: they say it is on by default and can be turned off in Settings (`N3`,
+2026-12-15 — what a new vault's payload holds, ARCHITECTURE.md §6.6), and that
+AgamemLock asks Windows to leave the window out. Where a sentence describes what the encryption is for — who can open
 a vault, a backup or an `.agasec` file — it says so as design ("by design", "is
 encrypted for"), not as a promise of an outcome: the product has not been
 independently audited, and the listings say that too. They also carry the two
@@ -135,7 +137,7 @@ What you can do:
 • Send one note to one contact as an encrypted .agasec file. It is encrypted for that contact alone and signed with your identity key. No shared password is needed, and AgamemLock does not send the file for you: you pass it on yourself.
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
-• Optionally block screen capture: while the vault is open, Windows leaves the AgamemLock window out of screenshots, screen recordings and screen sharing. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
+• Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
@@ -163,7 +165,7 @@ Up to 999 notes, search by title or content, seven coloured tags
 Send one note to one contact as a signed, encrypted .agasec file
 Vault backups encrypted with both a password and a recovery code
 Optional TPM 2.0 binding to this computer
-Optional screen-capture blocking while the vault is open
+Screen-capture blocking while the vault is open, on by default; can be turned off in Settings
 Auto-lock, and copied text cleared from the clipboard after 30 seconds
 Panic Wipe, after two confirmations
 English, Spanish, Ukrainian, German, Italian and Japanese
@@ -209,7 +211,7 @@ Qué puedes hacer:
 • Enviar una nota a un contacto como archivo .agasec cifrado. Va cifrado solo para ese contacto y firmado con tu clave de identidad. No hace falta una contraseña compartida, y AgamemLock no envía el archivo por ti: se lo haces llegar tú.
 • Hacer una copia de seguridad de toda la bóveda. Una copia está cifrada de modo que abrirla requiere tanto su contraseña como el código de recuperación que se muestra al crearla.
 • Vincular, si quieres, la bóveda al TPM 2.0 de este equipo, para que, por diseño, el archivo de la bóveda no se abra en otro equipo. Limita dónde se abre la bóveda; no es un segundo factor.
-• Bloquear, si quieres, la captura de pantalla: mientras la bóveda está abierta, Windows deja la ventana de AgamemLock fuera de las capturas, las grabaciones y la pantalla compartida. No sirve contra una cámara que apunte a la pantalla, y algunos sistemas lo rechazan (escritorio remoto, algunas máquinas virtuales); en ese caso la app te lo indica.
+• Bloqueo de la captura de pantalla, activado por defecto: mientras la bóveda está abierta, AgamemLock pide a Windows que deje su ventana fuera de las capturas, las grabaciones y la pantalla compartida. Puedes desactivarlo en Configuración. No sirve contra una cámara que apunte a la pantalla, y algunos sistemas lo rechazan (escritorio remoto, algunas máquinas virtuales); en ese caso la app te lo indica.
 • La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda.
 • El Borrado de pánico elimina la bóveda y sus copias de la carpeta de la app tras dos confirmaciones.
 
@@ -237,7 +239,7 @@ Hasta 999 notas, búsqueda por título o contenido, siete etiquetas de colores
 Envía una nota a un contacto como archivo .agasec cifrado y firmado
 Copias de seguridad cifradas con una contraseña y un código de recuperación
 Vinculación opcional al TPM 2.0 de este equipo
-Bloqueo opcional de la captura de pantalla mientras la bóveda está abierta
+Bloqueo de la captura de pantalla mientras la bóveda está abierta, activado por defecto; se puede desactivar en Configuración
 Bloqueo automático, y el texto copiado se borra del portapapeles a los 30 segundos
 Borrado de pánico, tras dos confirmaciones
 Inglés, español, ucraniano, alemán, italiano y japonés
@@ -283,7 +285,7 @@ AgamemLock — офлайн-блокнот із шифруванням для Wi
 • Надіслати одну нотатку одному контакту як зашифрований файл .agasec. Файл зашифровано лише для цього контакту й підписано вашим ключем ідентичності. Спільний пароль не потрібен, і AgamemLock не надсилає файл за вас: ви передаєте його самі.
 • Створити резервну копію всього сховища. Копію зашифровано так, що для її відкриття потрібні і її пароль, і код відновлення, який показується під час її створення.
 • За бажанням прив’язати сховище до TPM 2.0 цього комп’ютера, щоб за задумом файл сховища не відкривався на іншому комп’ютері. Це обмежує, де відкривається сховище; це не другий фактор.
-• За бажанням блокувати захоплення екрана: поки сховище відкрите, Windows не показує вікно AgamemLock на знімках екрана, у записах екрана й під час його демонстрації. Це не зупинить камеру, спрямовану на екран, а деякі системи цього не дозволяють (віддалений робочий стіл, деякі віртуальні машини) — тоді застосунок про це повідомить.
+• Блокування захоплення екрана, типово ввімкнене: поки сховище відкрите, AgamemLock просить Windows не показувати його вікно на знімках і в записах екрана та під час демонстрації екрана. Вимкнути його можна в Налаштуваннях. Це не зупинить камеру, спрямовану на екран, а деякі системи цього не дозволяють (віддалений робочий стіл, деякі віртуальні машини) — тоді застосунок про це повідомить.
 • Сховище блокується само через заданий час після розблокування. AgamemLock просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища.
 • Екстрене знищення видаляє сховище та його копії з теки застосунку після двох підтверджень.
 
@@ -311,7 +313,7 @@ AgamemLock — вільне програмне забезпечення з ві�
 Надсилання однієї нотатки одному контакту як підписаного зашифрованого файлу .agasec
 Резервні копії, зашифровані паролем і кодом відновлення
 Необов’язкова прив’язка до TPM 2.0 цього комп’ютера
-Необов’язкове блокування захоплення екрана, поки сховище відкрите
+Блокування захоплення екрана, поки сховище відкрите: типово ввімкнене, вимикається в Налаштуваннях
 Автоблокування й очищення скопійованого тексту з буфера обміну через 30 секунд
 Екстрене знищення після двох підтверджень
 Англійська, іспанська, українська, німецька, італійська та японська
@@ -357,7 +359,7 @@ Was Sie tun können:
 • Eine Notiz als verschlüsselte .agasec-Datei an einen Kontakt senden. Sie ist nur für diesen Kontakt verschlüsselt und mit Ihrem Identitätsschlüssel signiert. Ein gemeinsames Passwort ist nicht nötig, und AgamemLock verschickt die Datei nicht für Sie: Sie geben sie selbst weiter.
 • Den ganzen Tresor sichern. Eine Sicherung ist so verschlüsselt, dass zum Öffnen sowohl ihr Passwort als auch der Wiederherstellungscode nötig sind, der beim Erstellen angezeigt wird.
 • Den Tresor auf Wunsch an das TPM 2.0 dieses Computers binden, damit sich die Tresordatei konstruktionsbedingt auf keinem anderen Computer öffnet. Das beschränkt, wo sich der Tresor öffnet; es ist kein zweiter Faktor.
-• Bildschirmaufnahmen auf Wunsch blockieren: Solange der Tresor geöffnet ist, lässt Windows das AgamemLock-Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe aus. Eine auf den Bildschirm gerichtete Kamera hält das nicht auf, und manche Systeme lehnen es ab (Remotedesktop, manche virtuellen Maschinen); die App zeigt das dann an.
+• Blockieren von Bildschirmaufnahmen, standardmäßig aktiviert: Solange der Tresor geöffnet ist, bittet AgamemLock Windows, sein Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe auszulassen. Sie können es in den Einstellungen ausschalten. Eine auf den Bildschirm gerichtete Kamera hält das nicht auf, und manche Systeme lehnen es ab (Remotedesktop, manche virtuellen Maschinen); die App zeigt das dann an.
 • Der Tresor sperrt sich eine festgelegte Zeit nach dem Entsperren selbst. AgamemLock bittet Windows, kopierten Text aus dem Zwischenablageverlauf herauszuhalten, und löscht ihn nach 30 Sekunden oder beim Sperren des Tresors.
 • Die Notlöschung entfernt den Tresor und seine Kopien nach zwei Bestätigungen aus dem Ordner der App.
 
@@ -385,7 +387,7 @@ Bis zu 999 Notizen, Suche nach Titel oder Inhalt, sieben farbige Tags
 Eine Notiz als signierte, verschlüsselte .agasec-Datei an einen Kontakt senden
 Sicherungen, verschlüsselt mit Passwort und Wiederherstellungscode
 Optionale Bindung an das TPM 2.0 dieses Computers
-Optionales Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist
+Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist: standardmäßig aktiviert, in den Einstellungen abschaltbar
 Automatische Sperre; kopierter Text wird nach 30 Sekunden aus der Zwischenablage gelöscht
 Notlöschung nach zwei Bestätigungen
 Englisch, Spanisch, Ukrainisch, Deutsch, Italienisch und Japanisch
@@ -431,7 +433,7 @@ Cosa puoi fare:
 • Inviare una nota a un contatto come file .agasec cifrato. È cifrato solo per quel contatto e firmato con la tua chiave di identità. Non serve una password condivisa, e AgamemLock non invia il file al posto tuo: sei tu a consegnarlo.
 • Eseguire il backup dell’intera cassaforte. Un backup è cifrato in modo che per aprirlo servano sia la sua password sia il codice di recupero mostrato quando lo crei.
 • Se vuoi, legare la cassaforte al TPM 2.0 di questo computer, così il file della cassaforte, per come è progettato, non si apre su un altro computer. Limita dove si apre la cassaforte; non è un secondo fattore.
-• Se vuoi, bloccare l’acquisizione dello schermo: mentre la cassaforte è aperta, Windows esclude la finestra di AgamemLock da screenshot, registrazioni e condivisione dello schermo. Non può fermare una fotocamera puntata sullo schermo, e alcuni sistemi lo rifiutano (desktop remoto, alcune macchine virtuali); in quel caso l’app te lo segnala.
+• Blocco dell’acquisizione dello schermo, attivo di default: mentre la cassaforte è aperta, AgamemLock chiede a Windows di escludere la sua finestra da screenshot, registrazioni e condivisione dello schermo. Puoi disattivarlo in Impostazioni. Non può fermare una fotocamera puntata sullo schermo, e alcuni sistemi lo rifiutano (desktop remoto, alcune macchine virtuali); in quel caso l’app te lo segnala.
 • La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte.
 • La Cancellazione d’emergenza elimina la cassaforte e le sue copie dalla cartella dell’app dopo due conferme.
 
@@ -459,7 +461,7 @@ Fino a 999 note, ricerca per titolo o contenuto, sette etichette colorate
 Invio di una nota a un contatto come file .agasec cifrato e firmato
 Backup cifrati con una password e un codice di recupero
 Legame facoltativo al TPM 2.0 di questo computer
-Blocco facoltativo dell’acquisizione dello schermo mentre la cassaforte è aperta
+Blocco dell’acquisizione dello schermo mentre la cassaforte è aperta: attivo di default, disattivabile in Impostazioni
 Blocco automatico, e testo copiato cancellato dagli appunti dopo 30 secondi
 Cancellazione d’emergenza, dopo due conferme
 Inglese, spagnolo, ucraino, tedesco, italiano e giapponese
@@ -505,7 +507,7 @@ AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウ
 • 1 件のノートを暗号化された .agasec ファイルとして 1 人の連絡先に送信できます。ファイルはその連絡先のためだけに暗号化され、あなたの ID 鍵で署名されます。共有パスワードは不要です。AgamemLock がファイルを送るわけではなく、ファイルはご自身で渡します。
 • 保管庫全体をバックアップできます。バックアップは、開くのにそのパスワードと作成時に表示される回復コードの両方が必要になるよう暗号化されます。
 • 必要に応じて、保管庫をこのコンピューターの TPM 2.0 に結び付け、保管庫ファイルが設計上、他のコンピューターで開かないようにできます。これは保管庫を開ける場所を制限するもので、2 つ目の認証要素ではありません。
-• 必要に応じて画面キャプチャをブロックできます。保管庫が開いている間、Windows は AgamemLock のウィンドウをスクリーンショット、画面録画、画面共有から除外します。画面に向けたカメラは防げず、一部の環境（リモート デスクトップ、一部の仮想マシン）では利用できません。その場合はアプリが通知します。
+• 画面キャプチャのブロックは既定で有効です。保管庫が開いている間、AgamemLock は自分のウィンドウをスクリーンショット、画面録画、画面共有から除外するよう Windows に求めます。設定でオフにできます。画面に向けたカメラは防げず、一部の環境（リモート デスクトップ、一部の仮想マシン）では利用できません。その場合はアプリが通知します。
 • 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock はコピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します。
 • 緊急消去は、2 回の確認の後、保管庫とそのコピーをアプリのフォルダーから削除します。
 
@@ -533,7 +535,7 @@ AgamemLock は GNU General Public License バージョン 3 に基づく、フ�
 署名付きの暗号化 .agasec ファイルで、1 件のノートを 1 人の連絡先に送信
 パスワードと回復コードで暗号化されたバックアップ
 このコンピューターの TPM 2.0 への結び付け（任意）
-保管庫が開いている間の画面キャプチャのブロック（任意）
+保管庫が開いている間の画面キャプチャのブロック（既定で有効、設定でオフにできます）
 自動ロックと、コピーしたテキストの 30 秒後のクリップボードからの消去
 2 回の確認による緊急消去
 英語、スペイン語、ウクライナ語、ドイツ語、イタリア語、日本語

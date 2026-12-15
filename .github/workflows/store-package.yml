@@ -57,10 +57,10 @@ jobs:
       matrix:
         arch: [x64, arm64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache the build directory
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target
           key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
@@ -92,7 +92,7 @@ jobs:
           foreach ($r in $rows) { "| $($r.File) | $($r.Bytes) |" >> $env:GITHUB_STEP_SUMMARY }
 
       - name: Upload the package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: msix-${{ matrix.arch }}
           path: dist/msix/*.msix
@@ -105,10 +105,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the x64 package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: msix-x64
           path: dist/msix
@@ -177,7 +177,7 @@ jobs:
 
       - name: Upload the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wack-report
           path: wack/

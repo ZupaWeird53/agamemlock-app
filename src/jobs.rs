@@ -644,6 +644,9 @@ fn create_vault(
     vault_uuid: [u8; 16],
     created_at: i64,
 ) -> Result<Opened, String> {
+    // Every new-vault default comes from `VaultPayload::new`, screen-capture
+    // protection on included (`N3`): the file written below holds it, so the
+    // vault is excluded from capture from its first frame.
     let payload = VaultPayload::new(created_at);
     let key = SessionKey::fresh(password.as_bytes())?;
     // A new vault has no optional protection; the binding is turned on later,

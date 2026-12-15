@@ -51,7 +51,7 @@ jobs:
     outputs:
       VERSION: ${{ steps.check.outputs.VERSION }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The tag must be v<the version in Cargo.toml>
         id: check
@@ -122,10 +122,10 @@ jobs:
           - arch: arm64
             triple: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache the build directory
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target
           key: ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
@@ -174,7 +174,7 @@ jobs:
           Get-ChildItem dist\upload | Select-Object Name, Length
 
       - name: Upload the executables
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: exe-${{ matrix.arch }}
           path: dist/upload/*
@@ -194,10 +194,10 @@ jobs:
       matrix:
         arch: [x64, arm64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache the build directory
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target
           key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
@@ -209,7 +209,7 @@ jobs:
         run: .\packaging\msix\build-msix.ps1 -Architecture ${{ matrix.arch }}
 
       - name: Upload the MSIX package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: msix-${{ matrix.arch }}
           path: dist/msix/*.msix
@@ -223,10 +223,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the executables and the MSIX packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist/
           merge-multiple: true
@@ -270,7 +270,7 @@ jobs:
 
       # DRAFT, always: a build record for the owner, never published.
       - name: Create draft release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: "AgamemLock v${{ needs.verify-tag.outputs.VERSION }} (build record)"
           body_path: release_notes.md

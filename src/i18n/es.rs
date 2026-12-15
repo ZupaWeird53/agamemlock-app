@@ -465,7 +465,7 @@ pub static ES: Catalogue = Catalogue {
     wiki_4_8_label: "Información de la bóveda",
     wiki_4_8_text: "Uso, ID, fecha de creación; copia la ruta de la carpeta.",
     wiki_4_9_label: "Sin capturas",
-    wiki_4_9_text: "Desactivado por defecto; si se activa, oculta la ventana en las capturas.",
+    wiki_4_9_text: "Activo por defecto; se desactiva en Configuración. Fuera de las capturas.",
     wiki_5_title: "Contraseñas",
     wiki_5_1_label: "Toda contraseña nueva",
     wiki_5_1_text: "12+ con A-Z, a-z, 0-9 y un símbolo, o 20+ de lo que sea.",

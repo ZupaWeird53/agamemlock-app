@@ -467,7 +467,7 @@ pub static DE: Catalogue = Catalogue {
     wiki_4_8_label: "Tresor-Info",
     wiki_4_8_text: "Belegung, ID, Erstelldatum; kopiert den Ordnerpfad.",
     wiki_4_9_label: "Aufnahmeschutz",
-    wiki_4_9_text: "Standardmäßig aus; wenn an, fehlt das Fenster in Aufnahmen.",
+    wiki_4_9_text: "Standardmäßig an; in Einstellungen abschaltbar. Fehlt in Aufnahmen.",
     wiki_5_title: "Passwörter",
     wiki_5_1_label: "Jedes neue Passwort",
     wiki_5_1_text: "12+ mit A-Z, a-z, 0-9 und Symbol oder 20+ beliebige.",

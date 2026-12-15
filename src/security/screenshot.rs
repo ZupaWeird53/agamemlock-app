@@ -7,8 +7,9 @@
 //!          again, `SetWindowDisplayAffinity(WDA_NONE)`.
 //!
 //! **Optional since `REL-04` (2026-12-06).** Whether it is wanted is the open
-//! vault's own setting (`VaultPayload::screen_capture_protection`, off for a new
-//! vault), and `App::sync_capture_protection` decides when to ask for which
+//! vault's own setting (`VaultPayload::screen_capture_protection`, on for a new
+//! vault since `N3`, 2026-12-15, and turned off in Settings), and
+//! `App::sync_capture_protection` decides when to ask for which
 //! affinity: with no vault open there is nothing to protect and the window is
 //! left capturable.
 //!

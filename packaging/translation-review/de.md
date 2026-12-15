@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: «Standardmäßig aus; wenn an, fehlt das Fenster in Aufnahmen.» After: «Standardmäßig an; in Einstellungen abschaltbar. Fehlt in Aufnahmen.» «Fehlt in Aufnahmen» keeps the fact under the row's own label («Aufnahmeschutz»); «fehlt das Fenster in Aufnahmen» did not fit one row beside the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: «Blockieren von Bildschirmaufnahmen, standardmäßig aktiviert: … bittet AgamemLock Windows, sein Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe auszulassen. Sie können es in den Einstellungen ausschalten. …»; and the product feature: «Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist: standardmäßig aktiviert, in den Einstellungen abschaltbar». No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
+
 **2026-12-08, Store listing — two disclaimers in the description (`DIS-01`, owner's decision (a)).** A new paragraph after the "not audited" one: the app is free and provided without support or any obligation to update it, and the user is responsible for the lawfulness of encryption software where they are. The English is the approved wording of the 2026-12-07 terms (sections 8 and 12), word for word; the translation uses this listing's own words for the app and the author. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
 
 **2026-12-08, catalogue — Get takes only `.agasec` (`IMP-01`).** The single-note `.agamemlock` import is gone, and with it 14 keys (the Import note window, its busy and wait lines, its status lines and two core messages). One new key, `status_get_vault_file`: the status line when a vault-format file is picked in Get. English: "This is a vault file, not an .agasec exchange file. To open a backup, use Restore vault." Translation: «Das ist eine Tresordatei, keine .agasec-Austauschdatei. Eine Sicherung öffnet „Tresor wiederherstellen“.» `wiki_3_2_text` (the Features wiki's Get line) no longer names an `.agamemlock` note export: English "Opens an .agasec exchange file.", translation «Öffnet eine .agasec-Austauschdatei.» Terms from this catalogue (`settings_restore`, `core_exchange_too_large`). Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -635,7 +637,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `wiki_4_8_label` | Vault Info | Tresor-Info |
 | `wiki_4_8_text` | Usage, vault ID, creation date; copies the folder path. | Belegung, ID, Erstelldatum; kopiert den Ordnerpfad. |
 | `wiki_4_9_label` | Screenshot prevention | Aufnahmeschutz |
-| `wiki_4_9_text` | Off by default; when on, captures leave this window out. | Standardmäßig aus; wenn an, fehlt das Fenster in Aufnahmen. |
+| `wiki_4_9_text` | On by default, can be turned off in Settings; left out of captures. | Standardmäßig an; in Einstellungen abschaltbar. Fehlt in Aufnahmen. |
 | `wiki_5_title` | Passwords | Passwörter |
 | `wiki_5_1_label` | Every new password | Jedes neue Passwort |
 | `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything. | 12+ mit A-Z, a-z, 0-9 und Symbol oder 20+ beliebige. |
@@ -871,7 +873,7 @@ What you can do:
 • Send one note to one contact as an encrypted .agasec file. It is encrypted for that contact alone and signed with your identity key. No shared password is needed, and AgamemLock does not send the file for you: you pass it on yourself.
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
-• Optionally block screen capture: while the vault is open, Windows leaves the AgamemLock window out of screenshots, screen recordings and screen sharing. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
+• Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
@@ -904,7 +906,7 @@ Was Sie tun können:
 • Eine Notiz als verschlüsselte .agasec-Datei an einen Kontakt senden. Sie ist nur für diesen Kontakt verschlüsselt und mit Ihrem Identitätsschlüssel signiert. Ein gemeinsames Passwort ist nicht nötig, und AgamemLock verschickt die Datei nicht für Sie: Sie geben sie selbst weiter.
 • Den ganzen Tresor sichern. Eine Sicherung ist so verschlüsselt, dass zum Öffnen sowohl ihr Passwort als auch der Wiederherstellungscode nötig sind, der beim Erstellen angezeigt wird.
 • Den Tresor auf Wunsch an das TPM 2.0 dieses Computers binden, damit sich die Tresordatei konstruktionsbedingt auf keinem anderen Computer öffnet. Das beschränkt, wo sich der Tresor öffnet; es ist kein zweiter Faktor.
-• Bildschirmaufnahmen auf Wunsch blockieren: Solange der Tresor geöffnet ist, lässt Windows das AgamemLock-Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe aus. Eine auf den Bildschirm gerichtete Kamera hält das nicht auf, und manche Systeme lehnen es ab (Remotedesktop, manche virtuellen Maschinen); die App zeigt das dann an.
+• Blockieren von Bildschirmaufnahmen, standardmäßig aktiviert: Solange der Tresor geöffnet ist, bittet AgamemLock Windows, sein Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe auszulassen. Sie können es in den Einstellungen ausschalten. Eine auf den Bildschirm gerichtete Kamera hält das nicht auf, und manche Systeme lehnen es ab (Remotedesktop, manche virtuellen Maschinen); die App zeigt das dann an.
 • Der Tresor sperrt sich eine festgelegte Zeit nach dem Entsperren selbst. AgamemLock bittet Windows, kopierten Text aus dem Zwischenablageverlauf herauszuhalten, und löscht ihn nach 30 Sekunden oder beim Sperren des Tresors.
 • Die Notlöschung entfernt den Tresor und seine Kopien nach zwei Bestätigungen aus dem Ordner der App.
 
@@ -960,7 +962,7 @@ Up to 999 notes, search by title or content, seven coloured tags
 Send one note to one contact as a signed, encrypted .agasec file
 Vault backups encrypted with both a password and a recovery code
 Optional TPM 2.0 binding to this computer
-Optional screen-capture blocking while the vault is open
+Screen-capture blocking while the vault is open, on by default; can be turned off in Settings
 Auto-lock, and copied text cleared from the clipboard after 30 seconds
 Panic Wipe, after two confirmations
 English, Spanish, Ukrainian, German, Italian and Japanese
@@ -975,7 +977,7 @@ Bis zu 999 Notizen, Suche nach Titel oder Inhalt, sieben farbige Tags
 Eine Notiz als signierte, verschlüsselte .agasec-Datei an einen Kontakt senden
 Sicherungen, verschlüsselt mit Passwort und Wiederherstellungscode
 Optionale Bindung an das TPM 2.0 dieses Computers
-Optionales Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist
+Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist: standardmäßig aktiviert, in den Einstellungen abschaltbar
 Automatische Sperre; kopierter Text wird nach 30 Sekunden aus der Zwischenablage gelöscht
 Notlöschung nach zwei Bestätigungen
 Englisch, Spanisch, Ukrainisch, Deutsch, Italienisch und Japanisch

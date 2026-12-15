@@ -1523,10 +1523,19 @@ mod tests {
     }
 
     /// `REL-04`: the setting round-trips in both states, and a new vault has it
-    /// off.
+    /// **on** (`N3`, 2026-12-15).
+    ///
+    /// Changed intentionally for `N3`: until then this test was
+    /// `the_capture_setting_round_trips_and_starts_off` and pinned the
+    /// `REL-04` default, off. The round trip itself is unchanged.
     #[test]
-    fn the_capture_setting_round_trips_and_starts_off() {
-        assert!(!VaultPayload::new(0).screen_capture_protection);
+    fn the_capture_setting_round_trips_and_starts_on() {
+        assert!(VaultPayload::new(0).screen_capture_protection);
+        // …and the byte on disk says so: a new vault's payload ends in `1`.
+        assert_eq!(
+            serialize_payload(&VaultPayload::new(0)).unwrap().last(),
+            Some(&1)
+        );
         for on in [false, true] {
             let mut payload = fixture_current(30);
             payload.screen_capture_protection = on;
@@ -1540,6 +1549,12 @@ mod tests {
     /// `REL-04`: a vault written before the setting existed — payload version 6,
     /// which is version 7 without its last byte — opens with every note intact
     /// and protection **off**.
+    ///
+    /// `N3` (2026-12-15) left this as it is, on purpose: off is the value a
+    /// pre-setting file stores, not the default for new vaults, and existing
+    /// vaults are not migrated. The fixture below starts from a new vault's
+    /// payload — protection on — so this also shows the new-vault default does
+    /// not leak into the decoder.
     ///
     /// The version-6 bytes are made the way the previous build made them: the
     /// current encoding of the same payload with the appended byte removed and
@@ -1585,6 +1600,8 @@ mod tests {
     fn the_v6_prefix_of_a_current_payload_is_byte_identical() {
         let mut off = fixture_current(15);
         off.record_imported_message_id([3u8; 16], 1_700_000_300);
+        // Set explicitly since `N3`: a new vault's payload starts with it on.
+        off.screen_capture_protection = false;
         let mut on = fixture_current(15);
         on.record_imported_message_id([3u8; 16], 1_700_000_300);
         on.screen_capture_protection = true;
@@ -1737,10 +1754,12 @@ mod tests {
         for _ in 0..6 {
             tail.extend_from_slice(&0u64.to_le_bytes());
         }
-        // screen_capture_protection: one bool byte, off by default. Updated on
-        // purpose for REL-04 (payload v7): the capture setting is now the last
-        // field, so the section names end one byte before the payload does.
-        tail.push(0);
+        // screen_capture_protection: one bool byte. Updated on purpose for
+        // REL-04 (payload v7): the capture setting is now the last field, so
+        // the section names end one byte before the payload does. Updated on
+        // purpose again for N3 (2026-12-15): a new vault's payload has it on,
+        // so the byte is 1 (it was 0 while the default was off).
+        tail.push(1);
         assert!(
             bytes.ends_with(&tail),
             "the payload no longer ends as pinned"

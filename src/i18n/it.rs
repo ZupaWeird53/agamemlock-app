@@ -466,7 +466,7 @@ pub static IT: Catalogue = Catalogue {
     wiki_4_8_label: "Info cassaforte",
     wiki_4_8_text: "Uso, ID, data di creazione; copia il percorso della cartella.",
     wiki_4_9_label: "Blocco acquisizioni",
-    wiki_4_9_text: "Spento di default; se attivo, esclude la finestra dalle acquisizioni.",
+    wiki_4_9_text: "Attivo di default; si spegne in Impostazioni. Fuori dalle acquisizioni.",
     wiki_5_title: "Password",
     wiki_5_1_label: "Ogni nuova password",
     wiki_5_1_text: "12+ con A-Z, a-z, 0-9 e un simbolo, o 20+ qualsiasi.",
