@@ -1106,8 +1106,9 @@ fn show_create_mode(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut crate::app
     ui.add_space(ROW_GAP);
 
     // F6: Acknowledgement checkbox — disclaimer 1 (2026-12-07): "I understand
-    // that nobody, not even the author, can recover this vault without the
-    // master password." The one acknowledgement on this screen, reworded
+    // that nobody can recover this vault without the master password." ("not
+    // even the author" left the box on 2026-12-17, the owner's decision: the
+    // warning directly above still says it.) The one acknowledgement on this screen, reworded
     // rather than doubled (the owner's decision of that date: a second box
     // does not fit the 414 px). It is the Delete-leftover-files pattern —
     // [Create vault] is disabled until it is ticked, and it starts unticked on
@@ -2598,8 +2599,8 @@ mod tests {
     }
 
     /// Disclaimer 1: [Create vault] does nothing until the acknowledgement —
-    /// "nobody, not even the author, can recover this vault without the master
-    /// password" — is ticked by hand; the box starts unticked on every entry
+    /// "nobody can recover this vault without the master password" — is ticked
+    /// by hand; the box starts unticked on every entry
     /// to create mode and on the way out of it; and it is kept nowhere but in
     /// `App::create_vault_confirmed`, so nothing that is written to disk can
     /// carry it into another visit.
@@ -2629,7 +2630,7 @@ mod tests {
         let _ = create_frame(&ctx, &mut app, Vec::new());
         let out = create_frame(&ctx, &mut app, Vec::new());
         let label = crate::i18n::t().create_understand;
-        assert!(label.contains("not even the author"), "{label}");
+        assert!(label.contains("nobody can recover this vault"), "{label}");
         let button = painted_at(&out, crate::i18n::t().create_vault_button);
         assert_eq!(
             fill_around(&out, button),

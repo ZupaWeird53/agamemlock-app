@@ -1367,10 +1367,25 @@ fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
     // What the decisions of 2026-12-07 made those keys say (`WARN-01`,
     // `WARN-02`, disclaimer 1), in English; every translation was checked
     // against these sentences (`packaging/translation-review/<code>.md`).
+    //
+    // `create_understand` left this list on 2026-12-17, the owner's decision:
+    // the box under `create_warning` no longer repeats "not even the author",
+    // which the warning directly above it still says. What the box must still
+    // say is checked below.
     let en = crate::i18n::en_catalogue();
+    assert!(
+        en.create_understand
+            .contains("nobody can recover this vault"),
+        "`create_understand` no longer says that nobody can recover the vault: {}",
+        en.create_understand
+    );
+    assert!(
+        !en.create_understand.contains(" us."),
+        "`create_understand` speaks as \"us\": {}",
+        en.create_understand
+    );
     for (key, text) in [
         ("create_warning", en.create_warning),
-        ("create_understand", en.create_understand),
         ("change_pw_warning", en.change_pw_warning),
         ("recovery_code_intro", en.recovery_code_intro),
     ] {

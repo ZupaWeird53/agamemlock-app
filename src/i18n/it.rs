@@ -60,7 +60,7 @@ pub static IT: Catalogue = Catalogue {
     create_password_hint: "Nuova password",
     create_confirm_hint: "Conferma password",
     create_warning: "⚠ La password NON si può recuperare. Annotala in un posto sicuro. Senza di essa nessuno, nemmeno l'autore, può aprire la cassaforte.",
-    create_understand: "Ho capito che nessuno, nemmeno l'autore, può recuperare questa cassaforte senza la password principale.",
+    create_understand: "Ho capito che nessuno può recuperare questa cassaforte senza la password principale.",
     create_vault_button: "Crea cassaforte",
     create_back_to_sign_in: "← Torna all'accesso",
     create_name_required: "Il nome della cassaforte è obbligatorio",

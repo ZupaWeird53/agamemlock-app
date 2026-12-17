@@ -225,7 +225,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `create_password_hint` | New password | Nuova password |
 | `create_confirm_hint` | Confirm password | Conferma password |
 | `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ La password NON si può recuperare. Annotala in un posto sicuro. Senza di essa nessuno, nemmeno l'autore, può aprire la cassaforte. |
-| `create_understand` | I understand that nobody, not even the author, can recover this vault without the master password. | Ho capito che nessuno, nemmeno l'autore, può recuperare questa cassaforte senza la password principale. |
+| `create_understand` | I understand that nobody can recover this vault without the master password. | Ho capito che nessuno può recuperare questa cassaforte senza la password principale. |
 | `create_vault_button` | Create vault | Crea cassaforte |
 | `create_back_to_sign_in` | ← Back to sign in | ← Torna all'accesso |
 | `create_name_required` | Vault name is required | Il nome della cassaforte è obbligatorio |

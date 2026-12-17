@@ -205,7 +205,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `create_password_hint` | New password | 新しいパスワード |
 | `create_confirm_hint` | Confirm password | パスワードの確認 |
 | `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ パスワードは復元できません。安全な場所に書き留めてください。パスワードがなければ、作者を含め誰も保管庫を開けません。 |
-| `create_understand` | I understand that nobody, not even the author, can recover this vault without the master password. | マスターパスワードがなければ、作者を含め誰もこの保管庫を復元できないことを理解しました。 |
+| `create_understand` | I understand that nobody can recover this vault without the master password. | マスターパスワードがなければ、誰もこの保管庫を復元できないことを理解しました。 |
 | `create_vault_button` | Create vault | 保管庫を作成 |
 | `create_back_to_sign_in` | ← Back to sign in | ← サインインに戻る |
 | `create_name_required` | Vault name is required | 保管庫名が必要です |

@@ -125,7 +125,7 @@ catalogue! {
     /// (disclaimer 1, 2026-12-07): ticked by hand on every visit, never stored.
     /// `lock_screen::tests::the_create_acknowledgement_gates_creation_and_is_never_kept`
     /// holds the behaviour.
-    create_understand: Text = "I understand that nobody, not even the author, can recover this vault without the master password.";
+    create_understand: Text = "I understand that nobody can recover this vault without the master password.";
     create_vault_button: Text = "Create vault";
     create_back_to_sign_in: Text = "\u{2190} Back to sign in";
     create_name_required: Text = "Vault name is required";

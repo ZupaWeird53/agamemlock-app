@@ -64,7 +64,7 @@ pub static JA: Catalogue = Catalogue {
     create_password_hint: "新しいパスワード",
     create_confirm_hint: "パスワードの確認",
     create_warning: "⚠ パスワードは復元できません。安全な場所に書き留めてください。パスワードがなければ、作者を含め誰も保管庫を開けません。",
-    create_understand: "マスターパスワードがなければ、作者を含め誰もこの保管庫を復元できないことを理解しました。",
+    create_understand: "マスターパスワードがなければ、誰もこの保管庫を復元できないことを理解しました。",
     create_vault_button: "保管庫を作成",
     create_back_to_sign_in: "← サインインに戻る",
     create_name_required: "保管庫名が必要です",

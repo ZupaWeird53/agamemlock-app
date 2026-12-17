@@ -243,7 +243,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `create_password_hint` | New password | Neues Passwort |
 | `create_confirm_hint` | Confirm password | Passwort bestätigen |
 | `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ Ihr Passwort ist NICHT wiederherstellbar. Notieren Sie es an einem sicheren Ort. Ohne das Passwort kann niemand, auch nicht der Autor, den Tresor öffnen. |
-| `create_understand` | I understand that nobody, not even the author, can recover this vault without the master password. | Ich verstehe, dass niemand, auch nicht der Autor, den Tresor ohne Master-Passwort wiederherstellen kann. |
+| `create_understand` | I understand that nobody can recover this vault without the master password. | Ich verstehe, dass niemand den Tresor ohne Master-Passwort wiederherstellen kann. |
 | `create_vault_button` | Create vault | Tresor erstellen |
 | `create_back_to_sign_in` | ← Back to sign in | ← Zurück zur Anmeldung |
 | `create_name_required` | Vault name is required | Tresorname erforderlich |

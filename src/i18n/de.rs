@@ -61,7 +61,7 @@ pub static DE: Catalogue = Catalogue {
     create_password_hint: "Neues Passwort",
     create_confirm_hint: "Passwort bestätigen",
     create_warning: "⚠ Ihr Passwort ist NICHT wiederherstellbar. Notieren Sie es an einem sicheren Ort. Ohne das Passwort kann niemand, auch nicht der Autor, den Tresor öffnen.",
-    create_understand: "Ich verstehe, dass niemand, auch nicht der Autor, den Tresor ohne Master-Passwort wiederherstellen kann.",
+    create_understand: "Ich verstehe, dass niemand den Tresor ohne Master-Passwort wiederherstellen kann.",
     create_vault_button: "Tresor erstellen",
     create_back_to_sign_in: "← Zurück zur Anmeldung",
     create_name_required: "Tresorname erforderlich",

@@ -244,7 +244,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `create_password_hint` | New password | Новий пароль |
 | `create_confirm_hint` | Confirm password | Підтвердіть пароль |
 | `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ Ваш пароль НЕМОЖЛИВО відновити. Запишіть його в безпечному місці. Без нього ніхто, навіть автор, не відкриє сховище. |
-| `create_understand` | I understand that nobody, not even the author, can recover this vault without the master password. | Я розумію, що без головного пароля ніхто, навіть автор, не зможе відновити це сховище. |
+| `create_understand` | I understand that nobody can recover this vault without the master password. | Я розумію, що без головного пароля ніхто не зможе відновити це сховище. |
 | `create_vault_button` | Create vault | Створити сховище |
 | `create_back_to_sign_in` | ← Back to sign in | ← Назад до входу |
 | `create_name_required` | Vault name is required | Потрібна назва сховища |

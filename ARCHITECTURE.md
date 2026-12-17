@@ -1207,8 +1207,9 @@ The create screen is one step: the name, the password with its live checklist
 and strength meter, the confirmation, the standing warning (`create_warning`),
 the acknowledgement box and [Create vault], which stays disabled until the name
 is set, the password meets the policy, the confirmation matches **and the box is
-ticked**. The box says "I understand that nobody, not even the author, can
-recover this vault without the master password." It starts unticked every time
+ticked**. The box says "I understand that nobody can recover this vault without
+the master password." ("Not even the author" is said once, by the warning
+above it: the box stopped repeating it on 2026-12-17.) It starts unticked every time
 create mode is entered and is never stored (§8, "Warnings before data loss").
 Every line that is only there some of the time has a reserved slot, so nothing
 moves as the screen is filled in, and the whole screen fits 414 px with no
@@ -1498,7 +1499,7 @@ sentences in `backup_uninstall_warning`.
 
 | Loss | Screen (function) | Keys |
 |---|---|---|
-| Nobody can open the vault without the master password | Lock screen, *Create new vault* (`lock_screen::show_create_mode`) | `create_warning` ("… Nobody, not even the author, can open the vault without it."), `create_understand` — the box that must be ticked: "I understand that nobody, not even the author, can recover this vault without the master password." |
+| Nobody can open the vault without the master password | Lock screen, *Create new vault* (`lock_screen::show_create_mode`) | `create_warning` ("… Nobody, not even the author, can open the vault without it."), `create_understand` — the box that must be ticked: "I understand that nobody can recover this vault without the master password." |
 | | *Change Password* (`dialogs::show_change_password_dialog`) | `change_pw_warning` — the same two facts as `create_warning` |
 | | *Restore*, last step (`dialogs::show_restore_new_password_dialog`) | `restore_new_pw_warning`, `restore_understand` — the box that must be ticked (`L4`) |
 | | Help → *About* (`info_screen`) | `about_1_text` ("nobody … not you, not the author") |

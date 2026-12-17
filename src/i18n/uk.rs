@@ -60,7 +60,7 @@ pub static UK: Catalogue = Catalogue {
     create_password_hint: "Новий пароль",
     create_confirm_hint: "Підтвердіть пароль",
     create_warning: "⚠ Ваш пароль НЕМОЖЛИВО відновити. Запишіть його в безпечному місці. Без нього ніхто, навіть автор, не відкриє сховище.",
-    create_understand: "Я розумію, що без головного пароля ніхто, навіть автор, не зможе відновити це сховище.",
+    create_understand: "Я розумію, що без головного пароля ніхто не зможе відновити це сховище.",
     create_vault_button: "Створити сховище",
     create_back_to_sign_in: "← Назад до входу",
     create_name_required: "Потрібна назва сховища",

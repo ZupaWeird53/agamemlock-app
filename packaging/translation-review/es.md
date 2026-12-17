@@ -234,7 +234,7 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `create_password_hint` | New password | Contraseña nueva |
 | `create_confirm_hint` | Confirm password | Confirmar contraseña |
 | `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ Tu contraseña NO se puede recuperar. Anótala en un lugar seguro. Sin ella nadie, ni siquiera el autor, puede abrir la bóveda. |
-| `create_understand` | I understand that nobody, not even the author, can recover this vault without the master password. | Entiendo que nadie, ni siquiera el autor, puede recuperar esta bóveda sin la contraseña maestra. |
+| `create_understand` | I understand that nobody can recover this vault without the master password. | Entiendo que nadie puede recuperar esta bóveda sin la contraseña maestra. |
 | `create_vault_button` | Create vault | Crear bóveda |
 | `create_back_to_sign_in` | ← Back to sign in | ← Volver al inicio de sesión |
 | `create_name_required` | Vault name is required | El nombre de la bóveda es obligatorio |

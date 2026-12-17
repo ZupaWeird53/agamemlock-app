@@ -59,7 +59,7 @@ pub static ES: Catalogue = Catalogue {
     create_password_hint: "Contraseña nueva",
     create_confirm_hint: "Confirmar contraseña",
     create_warning: "⚠ Tu contraseña NO se puede recuperar. Anótala en un lugar seguro. Sin ella nadie, ni siquiera el autor, puede abrir la bóveda.",
-    create_understand: "Entiendo que nadie, ni siquiera el autor, puede recuperar esta bóveda sin la contraseña maestra.",
+    create_understand: "Entiendo que nadie puede recuperar esta bóveda sin la contraseña maestra.",
     create_vault_button: "Crear bóveda",
     create_back_to_sign_in: "← Volver al inicio de sesión",
     create_name_required: "El nombre de la bóveda es obligatorio",
