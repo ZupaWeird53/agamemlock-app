@@ -777,7 +777,7 @@ fn the_japanese_face_comes_after_every_bundled_face() {
         build_font_definitions, JAPANESE_FONT, JAPANESE_FONT_MEDIUM, SYSTEM_FALLBACK_FONT,
     };
     let stand_in = PLEX_SANS.to_vec();
-    let fonts = build_font_definitions(Some(stand_in));
+    let fonts = build_font_definitions(Some(stand_in), true);
     for (family, faces) in &fonts.families {
         let medium =
             *family == eframe::egui::FontFamily::Name(crate::ui::theme::FONT_MEDIUM.into());

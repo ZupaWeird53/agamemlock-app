@@ -204,7 +204,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `create_name_hint` | Vault name (a–z, A–Z, 0–9, hyphen) | 保管庫名（英字、数字、ハイフン） |
 | `create_password_hint` | New password | 新しいパスワード |
 | `create_confirm_hint` | Confirm password | パスワードの確認 |
-| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ パスワードは復元できません。安全な場所に書き留めてください。パスワードがなければ、作者を含め誰も保管庫を開けません。 |
+| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it. | ⚠ パスワードは復元できません。安全な場所に書き留めてください。パスワードがなければ、誰も保管庫を開けません。 |
 | `create_understand` | I understand that nobody can recover this vault without the master password. | マスターパスワードがなければ、誰もこの保管庫を復元できないことを理解しました。 |
 | `create_vault_button` | Create vault | 保管庫を作成 |
 | `create_back_to_sign_in` | ← Back to sign in | ← サインインに戻る |
@@ -230,7 +230,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `wipe_name` | Wipe | 消去 |
 | `delete_confirm_label` | Yes, I understand — this vault will be permanently deleted and cannot be recovered. | はい、理解しました。この保管庫は完全に削除され、復元できません。 |
 | `change_password_title` | Change Master Password | マスターパスワードの変更 |
-| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it. | ⚠ 新しいパスワードは復元できません。安全な場所に書き留めてください。パスワードがなければ、作者を含め誰も保管庫を開けません。 |
+| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it. | ⚠ 新しいパスワードは復元できません。安全な場所に書き留めてください。パスワードがなければ、誰も保管庫を開けません。 |
 | `new_note_empty_title` | Enter a title first. | 先にタイトルを入力してください。 |
 | `wipe_title` | ⚠ Panic Wipe | ⚠ 緊急消去 |
 | `wipe_final_title` | ⚠ Final Confirmation | ⚠ 最終確認 |
@@ -241,13 +241,13 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `restore_new_password_title` | Set new vault password | 保管庫の新しいパスワード |
 | `restore_new_pw_intro` | Set the password this device opens the vault with. Reusing the old one is fine. | このデバイスで保管庫を開くパスワードを設定します。以前のままでも可。 |
 | `restore_new_pw_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  このパスワードは復元できません。書き留めてください。 |
-| `restore_understand` | I understand that nobody, not even the author, can recover this password. | 作者を含め誰もこのパスワードを復元できないことを理解しました。 |
+| `restore_understand` | I understand that nobody can recover this password. | 誰もこのパスワードを復元できないことを理解しました。 |
 | `backup_password_title` | Back up vault | 保管庫のバックアップ |
 | `backup_intro` | A backup opens on any computer, so it has no hardware protection: someone with a copy still needs its own password and the recovery code shown next. Reusing your master password is allowed, but anyone who learns it could open your vault as well. | バックアップはどのコンピューターでも開けるため、ハードウェアによる保護はありません。コピーを持つ人には、その専用パスワードと、次に表示される回復コードが必要です。マスターパスワードの再利用もできますが、それを知った人はあなたの保管庫も開けることになります。 |
 | `backup_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  このパスワードは復元できません。書き留めてください。 |
 | `backup_continue_label` | Choose location… | 保存先を選択… |
 | `recovery_code_title` | Backup recovery code | バックアップの回復コード |
-| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it — not even the author. | バックアップは、そのパスワードとこのコードの両方で暗号化されています。どちらかを失うと、誰にも開けません。作者にもです。 |
+| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it. | バックアップは、そのパスワードとこのコードの両方で暗号化されています。どちらかを失うと、誰にも開けません。 |
 | `backup_uninstall_warning` | Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else. | AgamemLock をアンインストールすると保管庫も削除されます。かけがえのないデータを保管庫だけに置かず、バックアップを別の場所に保管してください。 |
 | `recovery_code_keep_apart` | Keep the code away from the backup file: stored together, the code protects nothing. | コードはバックアップファイルと別の場所に保管してください。一緒に置くと、コードは何も守りません。 |
 | `recovery_code_ack` | I have saved this recovery code somewhere safe, away from the backup file. | 回復コードを、バックアップファイルとは別の安全な場所に保存しました。 |

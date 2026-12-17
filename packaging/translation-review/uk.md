@@ -243,7 +243,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `create_name_hint` | Vault name (a–z, A–Z, 0–9, hyphen) | Назва (a–z, A–Z, 0–9, дефіс) |
 | `create_password_hint` | New password | Новий пароль |
 | `create_confirm_hint` | Confirm password | Підтвердіть пароль |
-| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ Ваш пароль НЕМОЖЛИВО відновити. Запишіть його в безпечному місці. Без нього ніхто, навіть автор, не відкриє сховище. |
+| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it. | ⚠ Ваш пароль НЕМОЖЛИВО відновити. Запишіть його в безпечному місці. Без нього ніхто не відкриє сховище. |
 | `create_understand` | I understand that nobody can recover this vault without the master password. | Я розумію, що без головного пароля ніхто не зможе відновити це сховище. |
 | `create_vault_button` | Create vault | Створити сховище |
 | `create_back_to_sign_in` | ← Back to sign in | ← Назад до входу |
@@ -269,7 +269,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `wipe_name` | Wipe | Знищити |
 | `delete_confirm_label` | Yes, I understand — this vault will be permanently deleted and cannot be recovered. | Так, я розумію: це сховище буде видалено назавжди, і його неможливо відновити. |
 | `change_password_title` | Change Master Password | Зміна головного пароля |
-| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it. | ⚠ Новий пароль неможливо відновити. Запишіть його в безпечному місці. Без нього ніхто, навіть автор, не відкриє сховище. |
+| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it. | ⚠ Новий пароль неможливо відновити. Запишіть його в безпечному місці. Без нього ніхто не відкриє сховище. |
 | `new_note_empty_title` | Enter a title first. | Спершу введіть назву. |
 | `wipe_title` | ⚠ Panic Wipe | ⚠ Екстрене знищення |
 | `wipe_final_title` | ⚠ Final Confirmation | ⚠ Остаточне підтвердження |
@@ -280,13 +280,13 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `restore_new_password_title` | Set new vault password | Новий пароль сховища |
 | `restore_new_pw_intro` | Set the password this device opens the vault with. Reusing the old one is fine. | Задайте пароль сховища на цьому пристрої. Можна залишити старий. |
 | `restore_new_pw_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Цей пароль неможливо відновити. Запишіть його. |
-| `restore_understand` | I understand that nobody, not even the author, can recover this password. | Я розумію, що ніхто, навіть автор, не зможе відновити цей пароль. |
+| `restore_understand` | I understand that nobody can recover this password. | Я розумію, що ніхто не зможе відновити цей пароль. |
 | `backup_password_title` | Back up vault | Резервна копія сховища |
 | `backup_intro` | A backup opens on any computer, so it has no hardware protection: someone with a copy still needs its own password and the recovery code shown next. Reusing your master password is allowed, but anyone who learns it could open your vault as well. | Резервна копія відкривається на будь-якому комп’ютері, тож апаратного захисту не має: тому, хто має копію, потрібні її власний пароль і код відновлення, показаний далі. Можна використати головний пароль, але тоді кожен, хто його дізнається, зможе відкрити й ваше сховище. |
 | `backup_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Цей пароль неможливо відновити. Запишіть його. |
 | `backup_continue_label` | Choose location… | Вибрати місце… |
 | `recovery_code_title` | Backup recovery code | Код відновлення копії |
-| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it — not even the author. | Копію зашифровано її паролем і цим кодом. Втратите хоч одне з двох — і ніхто її не відкриє, навіть автор. |
+| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it. | Копію зашифровано її паролем і цим кодом. Втратите хоч одне з двох — і ніхто її не відкриє. |
 | `backup_uninstall_warning` | Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else. | Видалення AgamemLock видаляє сховище, тож воно не має бути єдиною копією даних, які не замінити: зберігайте резервну копію в іншому місці. |
 | `recovery_code_keep_apart` | Keep the code away from the backup file: stored together, the code protects nothing. | Зберігайте код окремо від файлу копії: разом із ним код нічого не захищає. |
 | `recovery_code_ack` | I have saved this recovery code somewhere safe, away from the backup file. | Код відновлення збережено в безпечному місці, окремо від файлу копії. |

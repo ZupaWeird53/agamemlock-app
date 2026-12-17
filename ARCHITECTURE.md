@@ -1499,12 +1499,12 @@ sentences in `backup_uninstall_warning`.
 
 | Loss | Screen (function) | Keys |
 |---|---|---|
-| Nobody can open the vault without the master password | Lock screen, *Create new vault* (`lock_screen::show_create_mode`) | `create_warning` ("… Nobody, not even the author, can open the vault without it."), `create_understand` — the box that must be ticked: "I understand that nobody can recover this vault without the master password." |
+| Nobody can open the vault without the master password (the five keys stopped adding "not even the author" on 2026-12-17, the owner's decision; About and the Store listing still say "not you, not the author") | Lock screen, *Create new vault* (`lock_screen::show_create_mode`) | `create_warning` ("… Nobody can open the vault without it."), `create_understand` — the box that must be ticked: "I understand that nobody can recover this vault without the master password." |
 | | *Change Password* (`dialogs::show_change_password_dialog`) | `change_pw_warning` — the same two facts as `create_warning` |
 | | *Restore*, last step (`dialogs::show_restore_new_password_dialog`) | `restore_new_pw_warning`, `restore_understand` — the box that must be ticked (`L4`) |
 | | Help → *About* (`info_screen`) | `about_1_text` ("nobody … not you, not the author") |
 | A backup needs both its password and its recovery code | *Back up vault*, password step (`dialogs::show_backup_password_dialog`) | `backup_intro` |
-| | *Back up vault*, recovery-code step (`dialogs::show_backup_recovery_code_dialog`) | `recovery_code_intro` ("… not even the author"), `recovery_code_keep_apart`, `recovery_code_ack` |
+| | *Back up vault*, recovery-code step (`dialogs::show_backup_recovery_code_dialog`) | `recovery_code_intro` ("… nobody can open it"), `recovery_code_keep_apart`, `recovery_code_ack` |
 | TPM binding ties the vault to this machine and account | *Enable TPM Protection*, before the password is asked (`dialogs::enable_tpm_step`) | `tpm_binds`, `tpm_must_disable`, `tpm_cleared`, `tpm_backup_first`, `tpm_account`, `tpm_backups_unaffected` |
 | | *Disable TPM Protection*, while bound (`dialogs::show_disable_tpm_dialog`) | `tpm_unrecoverable_warning` |
 | Uninstalling deletes the vault | *Back up vault*, recovery-code step (`dialogs::show_backup_recovery_code_dialog`) | `backup_uninstall_warning`: "Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else." (`WARN-01`). `tpm_unrecoverable_warning` names uninstalling as a reason to disable TPM first; the Store listing and the privacy text say it before installation |
@@ -1523,7 +1523,7 @@ still says "Write it down in a safe place."
 
 **Restore's last step carries the same box** (`L4`, 2026-12-14), because a
 restore also sets a new master password: `restore_understand` ("I understand
-that nobody, not even the author, can recover this password.") under
+that nobody can recover this password.") under
 `restore_new_pw_warning`. [Restore] is disabled until it is ticked; it is held
 in `App::restore_new_pw_confirmed` only, unticked whenever the step opens, is
 left or completes, and written nowhere
@@ -2476,6 +2476,31 @@ carries every Latin and Cyrillic character es, uk, de and it paint
 font's `cmap` table directly: egui's `has_glyph` answers "no" for a face that
 is its family's only member and also its replacement-character face.
 
+**The fonts follow the interface language** (2026-12-17, the fix for specks
+drawn over the text after leaving Japanese). That order holds **for the
+Japanese interface**; every other interface installs the regular Japanese face
+in the proportional family only, for the one thing it still writes in
+Japanese — 日本語 in the language pickers
+(`every_language_name_is_drawable_in_every_interface`) — so no medium or
+monospace run can reach a Japanese glyph. `app::sync_fonts` runs before every
+screen is drawn: when the language has crossed into or out of Japanese since
+the fonts were installed, it installs the other set and discards the pass.
+Different definitions make egui drop its fonts and glyph atlas at the start of
+the next pass, which reaches the GPU as **one whole new texture**, so the frame
+the change is drawn in already uses a clean one
+(`moving_into_or_out_of_japanese_starts_a_new_font_texture`). What it answers:
+on the owner's laptop, after Japanese → English on the lock screen, small black
+and grey specks and dashes sat over the English text there and in the vault
+window after signing in. egui's atlas was checked against a texture rebuilt
+from exactly the uploads an integration applies, at 100, 125, 150 and 200 %
+scale through EN → JA → EN → UK → JA → EN, and the two were identical texel for
+texel — the same check is in that test — so the fault is in the texture on the
+GPU, which nothing here can observe. Whether the specks are gone is a manual
+check on Windows. A side of it: Japanese typed into a note was only ever
+drawn where the subset happens to carry its characters, and outside the
+Japanese interface it is now drawn only in proportional text — the note
+editor (monospace) shows the replacement box for it there.
+
 ### Languages
 
 **One catalogue per language, compiled in** (`i18n`). Every string the window
@@ -2500,7 +2525,7 @@ of the terms every screen must say the same way (vault, backup, recovery code,
 master password, TPM, contact, fingerprint, auto-lock, …). A security or
 honest-claims sentence keeps its exact meaning — "only full-disk encryption
 keeps old copies unreadable", "a this-PC restriction, not a second factor",
-"neither opens it alone", "not even the author". A translation too long for its slot is given a **shorter
+"neither opens it alone", "nobody can open it". A translation too long for its slot is given a **shorter
 wording that keeps every fact**, never `…`, never a smaller font. Where no such
 wording fits, the older, shorter string stays and is recorded as a conflict
 in the review file's *Slot conflicts*. Its meaning is not shortened away and

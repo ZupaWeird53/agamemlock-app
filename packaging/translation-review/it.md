@@ -224,7 +224,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `create_name_hint` | Vault name (a–z, A–Z, 0–9, hyphen) | Nome (a–z, A–Z, 0–9, trattino) |
 | `create_password_hint` | New password | Nuova password |
 | `create_confirm_hint` | Confirm password | Conferma password |
-| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ La password NON si può recuperare. Annotala in un posto sicuro. Senza di essa nessuno, nemmeno l'autore, può aprire la cassaforte. |
+| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it. | ⚠ La password NON si può recuperare. Annotala in un posto sicuro. Senza di essa nessuno può aprire la cassaforte. |
 | `create_understand` | I understand that nobody can recover this vault without the master password. | Ho capito che nessuno può recuperare questa cassaforte senza la password principale. |
 | `create_vault_button` | Create vault | Crea cassaforte |
 | `create_back_to_sign_in` | ← Back to sign in | ← Torna all'accesso |
@@ -250,7 +250,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `wipe_name` | Wipe | Cancella |
 | `delete_confirm_label` | Yes, I understand — this vault will be permanently deleted and cannot be recovered. | Sì, ho capito: questa cassaforte verrà eliminata per sempre e non potrà essere recuperata. |
 | `change_password_title` | Change Master Password | Cambia password principale |
-| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it. | ⚠ La nuova password non si può recuperare. Annotala in un posto sicuro. Senza di essa nessuno, nemmeno l'autore, può aprire la cassaforte. |
+| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it. | ⚠ La nuova password non si può recuperare. Annotala in un posto sicuro. Senza di essa nessuno può aprire la cassaforte. |
 | `new_note_empty_title` | Enter a title first. | Inserisci prima un titolo. |
 | `wipe_title` | ⚠ Panic Wipe | ⚠ Cancellazione d'emergenza |
 | `wipe_final_title` | ⚠ Final Confirmation | ⚠ Conferma finale |
@@ -261,13 +261,13 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `restore_new_password_title` | Set new vault password | Nuova password della cassaforte |
 | `restore_new_pw_intro` | Set the password this device opens the vault with. Reusing the old one is fine. | Scegli la password della cassaforte su questo dispositivo. Puoi riusare la vecchia. |
 | `restore_new_pw_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Questa password non si può recuperare. Annotala. |
-| `restore_understand` | I understand that nobody, not even the author, can recover this password. | Capisco che nessuno, nemmeno l’autore, può recuperare questa password. |
+| `restore_understand` | I understand that nobody can recover this password. | Capisco che nessuno può recuperare questa password. |
 | `backup_password_title` | Back up vault | Backup della cassaforte |
 | `backup_intro` | A backup opens on any computer, so it has no hardware protection: someone with a copy still needs its own password and the recovery code shown next. Reusing your master password is allowed, but anyone who learns it could open your vault as well. | Un backup si apre su qualsiasi computer, quindi non ha protezione hardware: chi ne ha una copia deve comunque avere la password del backup e il codice di recupero mostrato dopo. Puoi riusare la password principale, ma chi la scopre potrebbe aprire anche la tua cassaforte. |
 | `backup_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Questa password non si può recuperare. Annotala. |
 | `backup_continue_label` | Choose location… | Scegli posizione… |
 | `recovery_code_title` | Backup recovery code | Codice di recupero del backup |
-| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it — not even the author. | Il backup è cifrato con la sua password e questo codice. Se perdi uno dei due, nessuno potrà aprirlo, nemmeno l'autore. |
+| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it. | Il backup è cifrato con la sua password e questo codice. Se perdi uno dei due, nessuno potrà aprirlo. |
 | `backup_uninstall_warning` | Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else. | Disinstallare AgamemLock elimina la cassaforte, che quindi non dovrebbe essere l'unica copia di dati insostituibili: conserva un backup altrove. |
 | `recovery_code_keep_apart` | Keep the code away from the backup file: stored together, the code protects nothing. | Tieni il codice lontano dal file di backup: conservati insieme, il codice non protegge nulla. |
 | `recovery_code_ack` | I have saved this recovery code somewhere safe, away from the backup file. | Ho salvato questo codice in un posto sicuro, lontano dal file di backup. |

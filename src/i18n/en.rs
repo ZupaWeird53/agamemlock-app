@@ -118,9 +118,9 @@ catalogue! {
     create_password_hint: Text = "New password";
     create_confirm_hint: Text = "Confirm password";
     /// SECURITY: the master password has no recovery; this must keep saying so,
-    /// and that nobody, the author included, can open the vault without it
-    /// (`WARN-02`, decided 2026-12-07).
-    create_warning: Text = "\u{26A0} Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it.";
+    /// and that nobody can open the vault without it (`WARN-02`, decided
+    /// 2026-12-07; "not even the author" taken out on 2026-12-17).
+    create_warning: Text = "\u{26A0} Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it.";
     /// The acknowledgement the create screen's [Create vault] waits for
     /// (disclaimer 1, 2026-12-07): ticked by hand on every visit, never stored.
     /// `lock_screen::tests::the_create_acknowledgement_gates_creation_and_is_never_kept`
@@ -178,7 +178,7 @@ catalogue! {
     change_password_title: Text = "Change Master Password";
     /// The warning under the confirmation field: the same two facts as
     /// `create_warning` (`WARN-02`).
-    change_pw_warning: Text = "\u{26A0} The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it.";
+    change_pw_warning: Text = "\u{26A0} The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it.";
     /// The inline error [Create] or Enter shows over an empty or whitespace-only
     /// title. The dialog stays open, the field keeps the focus, and typing clears
     /// it.
@@ -206,7 +206,7 @@ catalogue! {
     /// The acknowledgement on Restore's last step (`L4`, 2026-12-14): the
     /// restore sets a new master password, so it carries the create screen's
     /// box — unticked on every entry, kept nowhere, gating [Restore].
-    restore_understand: Text = "I understand that nobody, not even the author, can recover this password.";
+    restore_understand: Text = "I understand that nobody can recover this password.";
     /// The title of the backup flow's first window.
     backup_password_title: Text = "Back up vault";
     /// The paragraph Back up vault opens with: where the file opens, what it opens
@@ -225,9 +225,9 @@ catalogue! {
     backup_continue_label: Text = "Choose location\u{2026}";
     /// The title of the recovery-code window.
     recovery_code_title: Text = "Backup recovery code";
-    /// What screen 2 says above the code. "The author", not "us": the product
-    /// is one individual's (`WARN-02`).
-    recovery_code_intro: Text = "The backup is encrypted with its password and this code. Lose either and nobody can open it \u{2014} not even the author.";
+    /// What screen 2 says above the code. Never "us": the product is one
+    /// individual's (`WARN-02`).
+    recovery_code_intro: Text = "The backup is encrypted with its password and this code. Lose either and nobody can open it.";
     /// What screen 2 says under the intro (`WARN-01`, disclaimer 3,
     /// 2026-12-07): the only place in the app that says uninstalling deletes
     /// the vault. On the recovery-code step because the password step has no

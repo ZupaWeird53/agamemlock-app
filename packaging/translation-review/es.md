@@ -233,7 +233,7 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `create_name_hint` | Vault name (a–z, A–Z, 0–9, hyphen) | Nombre (a–z, A–Z, 0–9, guion) |
 | `create_password_hint` | New password | Contraseña nueva |
 | `create_confirm_hint` | Confirm password | Confirmar contraseña |
-| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ Tu contraseña NO se puede recuperar. Anótala en un lugar seguro. Sin ella nadie, ni siquiera el autor, puede abrir la bóveda. |
+| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it. | ⚠ Tu contraseña NO se puede recuperar. Anótala en un lugar seguro. Sin ella nadie puede abrir la bóveda. |
 | `create_understand` | I understand that nobody can recover this vault without the master password. | Entiendo que nadie puede recuperar esta bóveda sin la contraseña maestra. |
 | `create_vault_button` | Create vault | Crear bóveda |
 | `create_back_to_sign_in` | ← Back to sign in | ← Volver al inicio de sesión |
@@ -259,7 +259,7 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `wipe_name` | Wipe | Borrar |
 | `delete_confirm_label` | Yes, I understand — this vault will be permanently deleted and cannot be recovered. | Sí, entiendo que esta bóveda se eliminará para siempre y no se podrá recuperar. |
 | `change_password_title` | Change Master Password | Cambiar contraseña maestra |
-| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it. | ⚠ La contraseña nueva no se puede recuperar. Anótala en un lugar seguro. Sin ella nadie, ni siquiera el autor, puede abrir la bóveda. |
+| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it. | ⚠ La contraseña nueva no se puede recuperar. Anótala en un lugar seguro. Sin ella nadie puede abrir la bóveda. |
 | `new_note_empty_title` | Enter a title first. | Escribe primero un título. |
 | `wipe_title` | ⚠ Panic Wipe | ⚠ Borrado de pánico |
 | `wipe_final_title` | ⚠ Final Confirmation | ⚠ Confirmación final |
@@ -270,13 +270,13 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `restore_new_password_title` | Set new vault password | Nueva contraseña de la bóveda |
 | `restore_new_pw_intro` | Set the password this device opens the vault with. Reusing the old one is fine. | Elige la contraseña de la bóveda en este equipo. Puedes reutilizar la anterior. |
 | `restore_new_pw_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Esta contraseña no se puede recuperar. Anótala. |
-| `restore_understand` | I understand that nobody, not even the author, can recover this password. | Entiendo que nadie, ni siquiera el autor, puede recuperar esta contraseña. |
+| `restore_understand` | I understand that nobody can recover this password. | Entiendo que nadie puede recuperar esta contraseña. |
 | `backup_password_title` | Back up vault | Copia de seguridad |
 | `backup_intro` | A backup opens on any computer, so it has no hardware protection: someone with a copy still needs its own password and the recovery code shown next. Reusing your master password is allowed, but anyone who learns it could open your vault as well. | Una copia se abre en cualquier equipo, así que no tiene protección por hardware: quien tenga una copia necesita su propia contraseña y el código de recuperación que verás a continuación. Puedes reutilizar tu contraseña maestra, pero quien la conozca también podría abrir tu bóveda. |
 | `backup_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Esta contraseña no se puede recuperar. Anótala. |
 | `backup_continue_label` | Choose location… | Elegir ubicación… |
 | `recovery_code_title` | Backup recovery code | Código de recuperación de la copia |
-| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it — not even the author. | La copia se cifra con su contraseña y este código. Si pierdes cualquiera de los dos, nadie podrá abrirla, ni siquiera el autor. |
+| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it. | La copia se cifra con su contraseña y este código. Si pierdes cualquiera de los dos, nadie podrá abrirla. |
 | `backup_uninstall_warning` | Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else. | Al desinstalar AgamemLock se elimina la bóveda, así que no debe ser la única copia de datos que no puedas reemplazar: guarda una copia en otro lugar. |
 | `recovery_code_keep_apart` | Keep the code away from the backup file: stored together, the code protects nothing. | Guarda el código lejos del archivo de copia: si están juntos, el código no protege nada. |
 | `recovery_code_ack` | I have saved this recovery code somewhere safe, away from the backup file. | He guardado el código en un lugar seguro, lejos del archivo de copia. |

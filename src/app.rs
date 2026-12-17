@@ -955,8 +955,8 @@ pub struct App {
     pub restore_new_pw_confirm: String,
     /// Error shown inside the new-password dialog.
     pub restore_new_pw_error: String,
-    /// Restore's acknowledgement box (`L4`): nobody, not even the author, can
-    /// recover the new password. Unticked whenever the step opens or is left,
+    /// Restore's acknowledgement box (`L4`): nobody can recover the new
+    /// password. Unticked whenever the step opens or is left,
     /// held here only, written nowhere; [Restore] is disabled until it is ticked.
     pub restore_new_pw_confirmed: bool,
     /// Password the next backup will be encrypted under (sensitive — zeroized
@@ -1222,8 +1222,49 @@ pub(crate) fn system_fallback_font() -> Option<Vec<u8>> {
 /// Split out of [`App::new`] so it can be exercised without a window: the
 /// top bar asks for the medium cut by family name, and an unregistered family
 /// is a panic inside egui's layout, not a fallback.
+///
+/// Built for the interface language in use (see [`build_font_definitions`])
+/// and recorded on `ctx`, so [`sync_fonts`] can tell when a language change
+/// needs them rebuilt.
 pub(crate) fn install_fonts(ctx: &egui::Context) {
-    ctx.set_fonts(build_font_definitions(system_fallback_font()));
+    let japanese = crate::i18n::current() == crate::i18n::Lang::Ja;
+    ctx.set_fonts(build_font_definitions(system_fallback_font(), japanese));
+    ctx.data_mut(|d| d.insert_temp(fonts_installed_for(), japanese));
+}
+
+/// Where [`install_fonts`] records whether the installed fonts are the
+/// Japanese interface's.
+fn fonts_installed_for() -> egui::Id {
+    egui::Id::new("agamemlock_fonts_installed_for_japanese")
+}
+
+/// Rebuilds the fonts when the interface language has moved into or out of
+/// Japanese since they were installed, and has the pass drawn again with them.
+///
+/// BUG FIX (2026-12-17, the owner's laptop): after the language was switched
+/// from Japanese to any other on the lock screen, small black and grey specks
+/// and dashes were drawn over the text — on the lock screen, and in the vault
+/// window after signing in. Japanese puts several hundred new glyphs into
+/// egui's glyph atlas at every size it is drawn in, and the atlas grows and
+/// is uploaded to the GPU piece by piece; the text drawn afterwards sampled
+/// pieces of that texture that did not hold what the atlas held. The atlas as egui builds it was checked against a copy
+/// rebuilt from exactly the texture uploads an integration applies, at 100,
+/// 125, 150 and 200 % scale, and the two were identical: what went wrong was in
+/// the texture on the GPU, which no test here can see.
+///
+/// The cure does not depend on finding that fault. Different font definitions
+/// make egui drop its fonts and atlas at the start of the next pass and build
+/// new ones, which reach the GPU as one whole new texture; so the language
+/// that is left takes its atlas with it, and the one that is entered starts
+/// from a clean texture. The discard has the pass that noticed the change drawn
+/// again at once with the new fonts, so no frame is presented with the old.
+pub(crate) fn sync_fonts(ctx: &egui::Context) {
+    let japanese = crate::i18n::current() == crate::i18n::Lang::Ja;
+    let installed: Option<bool> = ctx.data(|d| d.get_temp(fonts_installed_for()));
+    if installed != Some(japanese) {
+        install_fonts(ctx);
+        ctx.request_discard("the interface language changed the installed fonts");
+    }
 }
 
 /// Builds the application's [`egui::FontDefinitions`].
@@ -1238,7 +1279,20 @@ pub(crate) fn install_fonts(ctx: &egui::Context) {
 /// a codepoint no font in the family carries lays out as the replacement box —
 /// which has a width, so the geometry test that only checked "the glyph laid out
 /// to something" passed on an empty button.
-pub(crate) fn build_font_definitions(fallback: Option<Vec<u8>>) -> egui::FontDefinitions {
+///
+/// `japanese` is whether the set is the Japanese interface's.
+///
+/// The Japanese faces are in every family only for the Japanese interface.
+/// Every other interface has the regular face in the proportional family alone,
+/// for the one thing it still writes in Japanese — the language's own name,
+/// 日本語, in the language pickers — and nothing in a medium or monospace run
+/// can reach a Japanese glyph. The two sets differ on purpose: a language
+/// change across them is what makes egui rebuild its glyph atlas
+/// ([`sync_fonts`]).
+pub(crate) fn build_font_definitions(
+    fallback: Option<Vec<u8>>,
+    japanese: bool,
+) -> egui::FontDefinitions {
     // ── Load and register IBM Plex Sans + IBM Plex Mono ──────────────────
     let plex_sans_regular = include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf");
     let plex_sans_medium = include_bytes!("../assets/fonts/IBMPlexSans-Medium.ttf");
@@ -1318,7 +1372,10 @@ pub(crate) fn build_font_definitions(fallback: Option<Vec<u8>>) -> egui::FontDef
     // codepoint nothing before it can draw: no other text changes shape because
     // it is installed (`the_japanese_face_draws_nothing_another_language_uses`).
     // Regular in the proportional and monospace families, Medium in the medium
-    // family, so a hovered Japanese label grows heavier like a Latin one.
+    // family, so a hovered Japanese label grows heavier like a Latin one — for
+    // the Japanese interface. Any other has the regular face in the
+    // proportional family only, for the name 日本語 in the language pickers
+    // (`build_font_definitions`).
     fonts.font_data.insert(
         JAPANESE_FONT.to_owned(),
         std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
@@ -1332,6 +1389,9 @@ pub(crate) fn build_font_definitions(fallback: Option<Vec<u8>>) -> egui::FontDef
         ))),
     );
     for (family, faces) in &mut fonts.families {
+        if !japanese && *family != egui::FontFamily::Proportional {
+            continue;
+        }
         let medium = *family == egui::FontFamily::Name(crate::ui::theme::FONT_MEDIUM.into());
         faces.push(
             if medium {
@@ -3330,6 +3390,8 @@ impl App {
         // Before anything is drawn: a screen must never render a state the
         // outcome that has just landed is about to replace.
         let ctx = ui.ctx().clone();
+        // The fonts of the language in use — see `sync_fonts`.
+        sync_fonts(&ctx);
         self.poll_pending_job(&ctx);
 
         // I1: whether the open window's `✕` is lit this pass, and one frame at
@@ -3864,7 +3926,7 @@ mod tests {
     #[test]
     fn the_system_fallback_face_is_appended_to_every_family() {
         let stand_in = include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf").to_vec();
-        let fonts = build_font_definitions(Some(stand_in));
+        let fonts = build_font_definitions(Some(stand_in), true);
 
         assert!(fonts.font_data.contains_key(SYSTEM_FALLBACK_FONT));
         for (family, faces) in &fonts.families {
@@ -3888,13 +3950,165 @@ mod tests {
     /// face at runtime instead of compiling one in.
     #[test]
     fn no_system_font_leaves_the_bundled_families_alone() {
-        let fonts = build_font_definitions(None);
+        let fonts = build_font_definitions(None, true);
         assert!(!fonts.font_data.contains_key(SYSTEM_FALLBACK_FONT));
         for faces in fonts.families.values() {
             assert!(faces.iter().all(|name| name != SYSTEM_FALLBACK_FONT));
         }
     }
 
+    /// The Japanese faces are in every family for the Japanese interface only;
+    /// any other has the regular face in the proportional family alone, for the
+    /// name 日本語 in the language pickers (`build_font_definitions`).
+    #[test]
+    fn the_japanese_faces_reach_every_family_only_in_the_japanese_interface() {
+        let japanese = build_font_definitions(None, true);
+        for (family, faces) in &japanese.families {
+            assert!(
+                faces
+                    .iter()
+                    .any(|f| f == JAPANESE_FONT || f == JAPANESE_FONT_MEDIUM),
+                "{family:?} has no Japanese face in the Japanese interface"
+            );
+        }
+        let other = build_font_definitions(None, false);
+        for (family, faces) in &other.families {
+            let has = faces
+                .iter()
+                .any(|f| f == JAPANESE_FONT || f == JAPANESE_FONT_MEDIUM);
+            assert_eq!(
+                has,
+                *family == egui::FontFamily::Proportional,
+                "{family:?}: {faces:?}"
+            );
+        }
+        // The two must differ, or a language change across them would not make
+        // egui rebuild its glyph atlas (`sync_fonts`).
+        assert!(japanese != other);
+    }
+
+    /// Every language's own name, as the pickers write it, is drawable in every
+    /// interface — 日本語 included where the Japanese faces are reduced to the
+    /// proportional family.
+    #[test]
+    fn every_language_name_is_drawable_in_every_interface() {
+        for interface in crate::i18n::Lang::ALL {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(build_font_definitions(
+                None,
+                interface == crate::i18n::Lang::Ja,
+            ));
+            let _ = settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
+            for lang in crate::i18n::Lang::ALL {
+                let name = lang.native_name();
+                assert!(
+                    ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(12.0), name)),
+                    "{name} is not drawable in the {interface:?} interface"
+                );
+            }
+        }
+    }
+
+    /// The fix for the specks drawn over the text after leaving Japanese
+    /// (`sync_fonts`): a language change into or out of Japanese installs that
+    /// interface's fonts and hands the GPU one whole new font texture, in the
+    /// very frame the change is drawn in; a change between two other languages
+    /// keeps the fonts it has (a whole upload can still happen there — egui
+    /// grows its atlas by sending it whole — so only the fonts are compared);
+    /// and through all of it the texture rebuilt from the uploads, exactly as
+    /// an integration applies them, is egui's atlas texel for texel.
+    #[test]
+    fn moving_into_or_out_of_japanese_starts_a_new_font_texture() {
+        use egui::epaint::{ImageData, TextureId};
+        let ctx = test_context();
+        let dir = crate::platform::redirect_vault_dir("japanese_font_texture");
+        crate::i18n::set(crate::i18n::Lang::En);
+        let mut app = App::with_context(&ctx, None);
+        app.startup = Startup::Ready;
+        let mut gpu: Option<egui::ColorImage> = None;
+        // One frame; whether the font texture was replaced whole in it.
+        let mut frame = |app: &mut App| -> bool {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::Vec2::new(599.0, 414.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| app.show_current_screen(ui));
+            let mut whole = false;
+            for d in out
+                .textures_delta
+                .set
+                .get(&TextureId::default())
+                .into_iter()
+                .flatten()
+            {
+                let ImageData::Color(img) = &d.image;
+                match d.pos {
+                    None => {
+                        whole = true;
+                        gpu = Some((**img).clone());
+                    }
+                    Some([x, y]) => {
+                        let tex = gpu.as_mut().expect("a partial upload before a whole one");
+                        for row in 0..img.size[1] {
+                            for col in 0..img.size[0] {
+                                tex[(x + col, y + row)] = img[(col, row)];
+                            }
+                        }
+                    }
+                }
+            }
+            out.textures_delta.clear();
+            // A closure, not the method path clippy suggests: `FontsView` has a
+            // lifetime of its own, and the path does not satisfy `fonts`' bound.
+            #[allow(clippy::redundant_closure_for_method_calls)]
+            let atlas = ctx.fonts(|f| f.image());
+            let tex = gpu.as_ref().expect("no font texture uploaded");
+            assert_eq!(
+                tex.size, atlas.size,
+                "the GPU texture is not the atlas's size"
+            );
+            assert!(
+                tex.pixels == atlas.pixels,
+                "the GPU texture is not the atlas"
+            );
+            whole
+        };
+        assert!(
+            frame(&mut app),
+            "the first frame uploaded no whole font texture"
+        );
+        let _ = frame(&mut app);
+        for (lang, rebuilt) in [
+            (crate::i18n::Lang::Ja, true),
+            (crate::i18n::Lang::Ja, false),
+            (crate::i18n::Lang::En, true),
+            (crate::i18n::Lang::Uk, false),
+            (crate::i18n::Lang::Ja, true),
+            (crate::i18n::Lang::Uk, true),
+            (crate::i18n::Lang::De, false),
+        ] {
+            let before = ctx.fonts(|f| f.definitions().clone());
+            crate::i18n::set(lang);
+            let whole = frame(&mut app);
+            let after = ctx.fonts(|f| f.definitions().clone());
+            assert!(
+                after == build_font_definitions(None, lang == crate::i18n::Lang::Ja),
+                "{lang:?}: the frame was drawn with another interface's fonts"
+            );
+            if rebuilt {
+                assert!(before != after, "{lang:?}: the fonts were not rebuilt");
+                assert!(whole, "{lang:?}: no whole new font texture was uploaded");
+            } else {
+                assert!(before == after, "{lang:?}: the fonts were rebuilt");
+            }
+            let _ = frame(&mut app);
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+        let _ = std::fs::remove_dir_all(dir.parent().expect("a parent"));
+    }
     /// The candidate list is Windows-only and symbol-font-first.
     #[test]
     fn the_fallback_candidates_are_windows_system_fonts() {

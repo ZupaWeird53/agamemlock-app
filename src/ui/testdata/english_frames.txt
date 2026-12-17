@@ -773,7 +773,7 @@ Change pw|text|297.00,230.00,368.28,246.00|#0D_0D_0D_FF|••••••••
 Change pw|rect|571.00,229.00,593.00,247.00|#FF_FF_FF_FF|#CC_CC_CC_FF
 Change pw|text|576.59,230.00,587.41,246.00|#0D_0D_0D_FF|👁
 Change pw|text|157.00,251.00,519.81,267.00|#0D_0D_0D_FF|Recommended: a passphrase of 16+ characters you can remember.
-Change pw|text|157.00,270.00,559.84,302.00|#0D_0D_0D_FF|⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it.
+Change pw|text|157.00,270.00,559.84,302.00|#0D_0D_0D_FF|⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it.
 Change pw|text|157.00,305.00,591.84,353.00|#0D_0D_0D_FF|This file is not a readable AgamemLock vault. It may be damaged, incomplete, or not an AgamemLock file at all. All three fields were cleared — please retype them.
 Change pw|rect|489.00,359.00,593.00,381.00|#0B_0F_1A_FF|#CC_CC_CC_FF
 Change pw|text|493.30,362.00,588.70,378.00|#0D_0D_0D_FF|Change Password
@@ -1001,7 +1001,7 @@ Recovery code|line|581.00,36.00,589.00,44.00|#55_55_55_FF
 Recovery code|line|581.00,36.00,589.00,44.00|#55_55_55_FF
 Recovery code|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
 Recovery code|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
-Recovery code|text|157.00,76.00,550.84,108.00|#0D_0D_0D_FF|The backup is encrypted with its password and this code. Lose either and nobody can open it — not even the author.
+Recovery code|text|157.00,76.00,550.84,108.00|#0D_0D_0D_FF|The backup is encrypted with its password and this code. Lose either and nobody can open it.
 Recovery code|text|157.00,111.00,581.84,143.00|#0D_0D_0D_FF|Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else.
 Recovery code|text|157.00,150.00|random
 Recovery code|rect|157.00,195.00,241.00,217.00|#FF_FF_FF_FF|#CC_CC_CC_FF
@@ -1125,8 +1125,8 @@ Restore new|text|297.00,245.00,368.28,261.00|#0D_0D_0D_FF|•••••••�
 Restore new|rect|571.00,244.00,593.00,262.00|#FF_FF_FF_FF|#CC_CC_CC_FF
 Restore new|text|576.59,245.00,587.41,261.00|#0D_0D_0D_FF|👁
 Restore new|text|157.00,266.00,445.88,282.00|#0D_0D_0D_FF|⚠  This password cannot be recovered. Write it down.
-Restore new|rect|157.00,285.00,570.62,303.00|#00_00_00_00|#00_00_00_00
-Restore new|text|175.00,286.00,570.62,302.00|#0D_0D_0D_FF|I understand that nobody, not even the author, can recover this password.
+Restore new|rect|157.00,285.00,457.94,303.00|#00_00_00_00|#00_00_00_00
+Restore new|text|175.00,286.00,457.94,302.00|#0D_0D_0D_FF|I understand that nobody can recover this password.
 Restore new|rect|157.00,287.00,171.00,301.00|#FF_FF_FF_FF|#CC_CC_CC_FF
 Restore new|text|157.00,306.00,567.84,338.00|#0D_0D_0D_FF|Restore error: The process cannot access the file because it is being used by another process.
 Restore new|rect|509.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
@@ -1419,88 +1419,88 @@ unlock, loudest|text|168.48,328.00,281.52,344.00|#0D_0D_0D_FF|Restore from Backu
 unlock, loudest|rect|304.00,323.00,442.00,349.00|#F4_F4_F4_FF|#CC_CC_CC_FF
 unlock, loudest|text|326.48,328.00,419.52,344.00|#0D_0D_0D_FF|Create New Vault
 create|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
-create|rect|282.00,6.00,316.00,40.00|#FF_FF_FF_FF|#00_00_00_00
-create|text|266.00,45.00,332.25,65.00|#0D_0D_0D_FF|New vault
-create|rect|156.00,81.00,442.00,105.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create|text|160.00,83.00,399.41,103.00|#B4_B4_B4_FF|Vault name (a–z, A–Z, 0–9, hyphen)
-create|text|160.00,83.00,160.00,103.00|#0D_0D_0D_FF|
-create|rect|156.00,110.00,412.00,134.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create|text|160.00,112.00,258.88,132.00|#B4_B4_B4_FF|New password
-create|text|160.00,112.00,160.00,132.00|#0D_0D_0D_FF|
-create|rect|420.00,113.00,442.00,131.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create|text|426.05,115.00,435.95,129.00|#0D_0D_0D_FF|👁
-create|text|158.00,137.00,161.97,150.00|#0D_0D_0D_FF|•
-create|text|172.97,137.00,386.47,150.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
-create|text|158.00,150.00,161.97,163.00|#0D_0D_0D_FF|•
-create|text|172.97,150.00,292.09,163.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
-create|text|158.00,163.00,161.97,176.00|#0D_0D_0D_FF|•
-create|text|172.97,163.00,288.78,176.00|#0D_0D_0D_FF|One lowercase letter (a-z)
-create|text|158.00,176.00,161.97,189.00|#0D_0D_0D_FF|•
-create|text|172.97,176.00,238.22,189.00|#0D_0D_0D_FF|One digit (0-9)
-create|text|158.00,189.00,161.97,202.00|#0D_0D_0D_FF|•
-create|text|172.97,189.00,311.19,202.00|#0D_0D_0D_FF|One special character  (!@# ...)
-create|text|158.00,202.00,161.97,215.00|#0D_0D_0D_FF|•
-create|text|172.97,202.00,303.94,215.00|#0D_0D_0D_FF|No character 3 times in a row
-create|text|46.02,215.00,552.73,228.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
-create|rect|156.00,249.00,412.00,273.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create|text|160.00,251.00,281.94,271.00|#B4_B4_B4_FF|Confirm password
-create|text|160.00,251.00,160.00,271.00|#0D_0D_0D_FF|
-create|rect|420.00,252.00,442.00,270.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create|text|426.05,254.00,435.95,268.00|#0D_0D_0D_FF|👁
-create|text|8.00,289.00,590.88,317.00|#0D_0D_0D_FF|⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it.
-create|rect|36.00,322.00,561.72,340.00|#00_00_00_00|#00_00_00_00
-create|text|54.00,323.50,561.72,338.50|#0D_0D_0D_FF|I understand that nobody, not even the author, can recover this vault without the master password.
-create|rect|36.00,324.00,50.00,338.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create|rect|189.00,356.00,409.00,386.00|#AA_AA_AA_FF|#00_00_00_00
-create|text|261.19,362.00,336.81,380.00|#FF_FF_FF_FF|Create vault
-create|rect|187.25,391.00,277.72,409.00|#00_00_00_00|#00_00_00_00
-create|text|187.25,392.00,277.72,408.00|#0D_0D_0D_FF|← Back to sign in
-create|rect|297.72,391.00,410.75,409.00|#00_00_00_00|#00_00_00_00
-create|text|297.72,392.00,410.75,408.00|#0D_0D_0D_FF|Restore from Backup
+create|rect|282.00,13.00,316.00,47.00|#FF_FF_FF_FF|#00_00_00_00
+create|text|266.00,52.00,332.25,72.00|#0D_0D_0D_FF|New vault
+create|rect|156.00,88.00,442.00,112.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|160.00,90.00,399.41,110.00|#B4_B4_B4_FF|Vault name (a–z, A–Z, 0–9, hyphen)
+create|text|160.00,90.00,160.00,110.00|#0D_0D_0D_FF|
+create|rect|156.00,117.00,412.00,141.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|160.00,119.00,258.88,139.00|#B4_B4_B4_FF|New password
+create|text|160.00,119.00,160.00,139.00|#0D_0D_0D_FF|
+create|rect|420.00,120.00,442.00,138.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|426.05,122.00,435.95,136.00|#0D_0D_0D_FF|👁
+create|text|158.00,144.00,161.97,157.00|#0D_0D_0D_FF|•
+create|text|172.97,144.00,386.47,157.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+create|text|158.00,157.00,161.97,170.00|#0D_0D_0D_FF|•
+create|text|172.97,157.00,292.09,170.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+create|text|158.00,170.00,161.97,183.00|#0D_0D_0D_FF|•
+create|text|172.97,170.00,288.78,183.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+create|text|158.00,183.00,161.97,196.00|#0D_0D_0D_FF|•
+create|text|172.97,183.00,238.22,196.00|#0D_0D_0D_FF|One digit (0-9)
+create|text|158.00,196.00,161.97,209.00|#0D_0D_0D_FF|•
+create|text|172.97,196.00,311.19,209.00|#0D_0D_0D_FF|One special character  (!@# ...)
+create|text|158.00,209.00,161.97,222.00|#0D_0D_0D_FF|•
+create|text|172.97,209.00,303.94,222.00|#0D_0D_0D_FF|No character 3 times in a row
+create|text|46.02,222.00,552.73,235.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+create|rect|156.00,256.00,412.00,280.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|160.00,258.00,281.94,278.00|#B4_B4_B4_FF|Confirm password
+create|text|160.00,258.00,160.00,278.00|#0D_0D_0D_FF|
+create|rect|420.00,259.00,442.00,277.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|426.05,261.00,435.95,275.00|#0D_0D_0D_FF|👁
+create|text|33.00,296.00,565.00,310.00|#0D_0D_0D_FF|⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it.
+create|rect|90.00,315.00,507.72,333.00|#00_00_00_00|#00_00_00_00
+create|text|108.00,316.50,507.72,331.50|#0D_0D_0D_FF|I understand that nobody can recover this vault without the master password.
+create|rect|90.00,317.00,104.00,331.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|rect|189.00,349.00,409.00,379.00|#AA_AA_AA_FF|#00_00_00_00
+create|text|261.19,355.00,336.81,373.00|#FF_FF_FF_FF|Create vault
+create|rect|187.25,384.00,277.72,402.00|#00_00_00_00|#00_00_00_00
+create|text|187.25,385.00,277.72,401.00|#0D_0D_0D_FF|← Back to sign in
+create|rect|297.72,384.00,410.75,402.00|#00_00_00_00|#00_00_00_00
+create|text|297.72,385.00,410.75,401.00|#0D_0D_0D_FF|Restore from Backup
 create, loudest|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
-create, loudest|rect|282.00,6.00,316.00,40.00|#FF_FF_FF_FF|#00_00_00_00
-create, loudest|text|266.00,45.00,332.25,65.00|#0D_0D_0D_FF|New vault
-create, loudest|rect|156.00,81.00,442.00,105.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create, loudest|text|160.00,83.00,399.41,103.00|#B4_B4_B4_FF|Vault name (a–z, A–Z, 0–9, hyphen)
-create, loudest|text|160.00,83.00,160.00,103.00|#0D_0D_0D_FF|
-create, loudest|rect|156.00,110.00,412.00,134.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create, loudest|text|160.00,112.00,249.09,132.00|#0D_0D_0D_FF|•••••••••••••••
-create, loudest|rect|420.00,113.00,442.00,131.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create, loudest|text|426.05,115.00,435.95,129.00|#0D_0D_0D_FF|👁
-create, loudest|text|158.00,137.00,167.12,150.00|#0D_0D_0D_FF|✓
-create, loudest|text|178.12,137.00,391.62,150.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
-create, loudest|text|158.00,150.00,167.12,163.00|#0D_0D_0D_FF|✓
-create, loudest|text|178.12,150.00,297.25,163.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
-create, loudest|text|158.00,163.00,167.12,176.00|#0D_0D_0D_FF|✓
-create, loudest|text|178.12,163.00,293.94,176.00|#0D_0D_0D_FF|One lowercase letter (a-z)
-create, loudest|text|158.00,176.00,167.12,189.00|#0D_0D_0D_FF|✓
-create, loudest|text|178.12,176.00,243.38,189.00|#0D_0D_0D_FF|One digit (0-9)
-create, loudest|text|158.00,189.00,167.12,202.00|#0D_0D_0D_FF|✓
-create, loudest|text|178.12,189.00,316.34,202.00|#0D_0D_0D_FF|One special character  (!@# ...)
-create, loudest|text|158.00,202.00,167.12,215.00|#0D_0D_0D_FF|✓
-create, loudest|text|178.12,202.00,309.09,215.00|#0D_0D_0D_FF|No character 3 times in a row
-create, loudest|text|46.02,215.00,552.73,228.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
-create, loudest|rect|156.00,233.00,192.00,239.00|#CC_AA_00_FF|#00_00_00_00
-create, loudest|rect|204.00,233.00,240.00,239.00|#CC_AA_00_FF|#00_00_00_00
-create, loudest|rect|252.00,233.00,288.00,239.00|#CC_AA_00_FF|#00_00_00_00
-create, loudest|rect|300.00,233.00,336.00,239.00|#DD_DD_DD_FF|#00_00_00_00
-create, loudest|text|352.00,228.00,380.75,244.00|#0D_0D_0D_FF|Good
-create, loudest|rect|156.00,249.00,412.00,273.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create, loudest|text|160.00,251.00,281.94,271.00|#B4_B4_B4_FF|Confirm password
-create, loudest|text|160.00,251.00,160.00,271.00|#0D_0D_0D_FF|
-create, loudest|rect|420.00,252.00,442.00,270.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create, loudest|text|426.05,254.00,435.95,268.00|#0D_0D_0D_FF|👁
-create, loudest|text|8.00,289.00,590.88,317.00|#0D_0D_0D_FF|⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it.
-create, loudest|rect|36.00,322.00,561.72,340.00|#00_00_00_00|#00_00_00_00
-create, loudest|text|54.00,323.50,561.72,338.50|#0D_0D_0D_FF|I understand that nobody, not even the author, can recover this vault without the master password.
-create, loudest|rect|36.00,324.00,50.00,338.00|#FF_FF_FF_FF|#CC_CC_CC_FF
-create, loudest|text|153.02,340.00,445.05,356.00|#0D_0D_0D_FF|Vault name: letters, digits, hyphen only (max 20 chars)
-create, loudest|rect|189.00,356.00,409.00,386.00|#AA_AA_AA_FF|#00_00_00_00
-create, loudest|text|261.19,362.00,336.81,380.00|#FF_FF_FF_FF|Create vault
-create, loudest|rect|187.25,391.00,277.72,409.00|#00_00_00_00|#00_00_00_00
-create, loudest|text|187.25,392.00,277.72,408.00|#0D_0D_0D_FF|← Back to sign in
-create, loudest|rect|297.72,391.00,410.75,409.00|#00_00_00_00|#00_00_00_00
-create, loudest|text|297.72,392.00,410.75,408.00|#0D_0D_0D_FF|Restore from Backup
+create, loudest|rect|282.00,13.00,316.00,47.00|#FF_FF_FF_FF|#00_00_00_00
+create, loudest|text|266.00,52.00,332.25,72.00|#0D_0D_0D_FF|New vault
+create, loudest|rect|156.00,88.00,442.00,112.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|160.00,90.00,399.41,110.00|#B4_B4_B4_FF|Vault name (a–z, A–Z, 0–9, hyphen)
+create, loudest|text|160.00,90.00,160.00,110.00|#0D_0D_0D_FF|
+create, loudest|rect|156.00,117.00,412.00,141.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|160.00,119.00,249.09,139.00|#0D_0D_0D_FF|•••••••••••••••
+create, loudest|rect|420.00,120.00,442.00,138.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|426.05,122.00,435.95,136.00|#0D_0D_0D_FF|👁
+create, loudest|text|158.00,144.00,167.12,157.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,144.00,391.62,157.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+create, loudest|text|158.00,157.00,167.12,170.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,157.00,297.25,170.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+create, loudest|text|158.00,170.00,167.12,183.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,170.00,293.94,183.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+create, loudest|text|158.00,183.00,167.12,196.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,183.00,243.38,196.00|#0D_0D_0D_FF|One digit (0-9)
+create, loudest|text|158.00,196.00,167.12,209.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,196.00,316.34,209.00|#0D_0D_0D_FF|One special character  (!@# ...)
+create, loudest|text|158.00,209.00,167.12,222.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,209.00,309.09,222.00|#0D_0D_0D_FF|No character 3 times in a row
+create, loudest|text|46.02,222.00,552.73,235.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+create, loudest|rect|156.00,240.00,192.00,246.00|#CC_AA_00_FF|#00_00_00_00
+create, loudest|rect|204.00,240.00,240.00,246.00|#CC_AA_00_FF|#00_00_00_00
+create, loudest|rect|252.00,240.00,288.00,246.00|#CC_AA_00_FF|#00_00_00_00
+create, loudest|rect|300.00,240.00,336.00,246.00|#DD_DD_DD_FF|#00_00_00_00
+create, loudest|text|352.00,235.00,380.75,251.00|#0D_0D_0D_FF|Good
+create, loudest|rect|156.00,256.00,412.00,280.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|160.00,258.00,281.94,278.00|#B4_B4_B4_FF|Confirm password
+create, loudest|text|160.00,258.00,160.00,278.00|#0D_0D_0D_FF|
+create, loudest|rect|420.00,259.00,442.00,277.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|426.05,261.00,435.95,275.00|#0D_0D_0D_FF|👁
+create, loudest|text|33.00,296.00,565.00,310.00|#0D_0D_0D_FF|⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it.
+create, loudest|rect|90.00,315.00,507.72,333.00|#00_00_00_00|#00_00_00_00
+create, loudest|text|108.00,316.50,507.72,331.50|#0D_0D_0D_FF|I understand that nobody can recover this vault without the master password.
+create, loudest|rect|90.00,317.00,104.00,331.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|153.02,333.00,445.05,349.00|#0D_0D_0D_FF|Vault name: letters, digits, hyphen only (max 20 chars)
+create, loudest|rect|189.00,349.00,409.00,379.00|#AA_AA_AA_FF|#00_00_00_00
+create, loudest|text|261.19,355.00,336.81,373.00|#FF_FF_FF_FF|Create vault
+create, loudest|rect|187.25,384.00,277.72,402.00|#00_00_00_00|#00_00_00_00
+create, loudest|text|187.25,385.00,277.72,401.00|#0D_0D_0D_FF|← Back to sign in
+create, loudest|rect|297.72,384.00,410.75,402.00|#00_00_00_00|#00_00_00_00
+create, loudest|text|297.72,385.00,410.75,401.00|#0D_0D_0D_FF|Restore from Backup
 Replace vault|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
 Replace vault|rect|276.00,66.00,322.00,112.00|#FF_FF_FF_FF|#00_00_00_00
 Replace vault|rect|156.00,193.00,412.00,217.00|#80_80_80_80|#5F_5F_5F_80
