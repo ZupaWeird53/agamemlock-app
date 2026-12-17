@@ -1803,6 +1803,21 @@ mod tests {
         });
         let (_, _, out, rect) = lay_out(&s);
         let texts = window_texts(&out, rect);
+        // The menu only: everything above the Vault Info heading. The block
+        // under it has a "TPM Protection" label of its own, and the TPM row
+        // reads "TPM Protection" only on a machine with no TPM — the CI
+        // runners — and "Enable TPM" or "Disable TPM" on one that has a chip,
+        // because the Settings window asks the real hardware. Searching the
+        // whole window found the block's label as a tenth row on such a
+        // machine (first seen on the owner's laptop, Intel PTT, 2026-12-17).
+        let vault_info = texts
+            .iter()
+            .find(|(t, _)| t == crate::i18n::t().vault_info_heading)
+            .map_or(f32::INFINITY, |(_, r)| r.top());
+        let menu: Vec<&(String, Rect)> = texts
+            .iter()
+            .filter(|(_, r)| r.bottom() <= vault_info)
+            .collect();
         let rows: Vec<f32> = [
             "Auto-lock timeout:",
             "Master Password",
@@ -1818,7 +1833,7 @@ mod tests {
             crate::i18n::t().delete_leftovers_label,
         ]
         .iter()
-        .filter_map(|label| texts.iter().find(|(t, _)| t == label))
+        .filter_map(|label| menu.iter().find(|(t, _)| t == label))
         .map(|(_, r)| r.center().y)
         .collect();
         // Seven rows since pre-release pass A (1.2): the wipe row is gone, and
