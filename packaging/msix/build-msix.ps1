@@ -267,13 +267,23 @@ try {
             -NotAfter (Get-Date).AddDays(1) `
             -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
 
-        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\' } |
-            Sort-Object FullName -Descending | Select-Object -First 1
-        if (-not $signtool) { throw "signtool.exe not found; install the Windows SDK signing tools." }
+        # Every x64 signtool the SDK has, newest SDK version first — sorted by
+        # version, not by name — and the first that signs is the one used.
+        # Not simply the newest: on the owner's machine (2026-12-17) the
+        # 10.0.28000.0 signtool answered "This file format cannot be signed
+        # because it is not recognized" for this very package, and the
+        # 10.0.26100.0 one beside it signed it at once.
+        $signtools = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending
+        if (-not $signtools) { throw "signtool.exe not found; install the Windows SDK signing tools." }
 
-        & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $Msix
-        if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+        $signed = $false
+        foreach ($signtool in $signtools) {
+            & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $Msix
+            if ($LASTEXITCODE -eq 0) { $signed = $true; break }
+            Write-Host "    $($signtool.FullName) did not sign it; trying the next SDK version" -ForegroundColor DarkYellow
+        }
+        if (-not $signed) { throw "signtool failed with every installed SDK version" }
 
         Write-Host "    OK: signed with $($cert.Thumbprint)" -ForegroundColor Green
         Write-Host ""

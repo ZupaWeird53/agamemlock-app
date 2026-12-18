@@ -242,8 +242,8 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `create_name_hint` | Vault name (a–z, A–Z, 0–9, hyphen) | Tresorname (a–z, A–Z, 0–9, Bindestrich) |
 | `create_password_hint` | New password | Neues Passwort |
 | `create_confirm_hint` | Confirm password | Passwort bestätigen |
-| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody, not even the author, can open the vault without it. | ⚠ Ihr Passwort ist NICHT wiederherstellbar. Notieren Sie es an einem sicheren Ort. Ohne das Passwort kann niemand, auch nicht der Autor, den Tresor öffnen. |
-| `create_understand` | I understand that nobody, not even the author, can recover this vault without the master password. | Ich verstehe, dass niemand, auch nicht der Autor, den Tresor ohne Master-Passwort wiederherstellen kann. |
+| `create_warning` | ⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it. | ⚠ Ihr Passwort ist NICHT wiederherstellbar. Notieren Sie es an einem sicheren Ort. Ohne es öffnet niemand den Tresor. |
+| `create_understand` | I understand that nobody can recover this vault without the master password. | Ich verstehe, dass niemand den Tresor ohne Master-Passwort wiederherstellen kann. |
 | `create_vault_button` | Create vault | Tresor erstellen |
 | `create_back_to_sign_in` | ← Back to sign in | ← Zurück zur Anmeldung |
 | `create_name_required` | Vault name is required | Tresorname erforderlich |
@@ -268,7 +268,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `wipe_name` | Wipe | Notlöschung |
 | `delete_confirm_label` | Yes, I understand — this vault will be permanently deleted and cannot be recovered. | Ja, ich verstehe: Dieser Tresor wird endgültig gelöscht und ist nicht wiederherstellbar. |
 | `change_password_title` | Change Master Password | Master-Passwort ändern |
-| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody, not even the author, can open the vault without it. | ⚠ Das neue Passwort ist nicht wiederherstellbar; notieren Sie es an einem sicheren Ort. Ohne es öffnet niemand den Tresor, auch nicht der Autor. |
+| `change_pw_warning` | ⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it. | ⚠ Das neue Passwort ist nicht wiederherstellbar; notieren Sie es an einem sicheren Ort. Ohne es öffnet niemand den Tresor. |
 | `new_note_empty_title` | Enter a title first. | Geben Sie zuerst einen Titel ein. |
 | `wipe_title` | ⚠ Panic Wipe | ⚠ Notlöschung |
 | `wipe_final_title` | ⚠ Final Confirmation | ⚠ Letzte Bestätigung |
@@ -279,13 +279,13 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `restore_new_password_title` | Set new vault password | Neues Tresorpasswort festlegen |
 | `restore_new_pw_intro` | Set the password this device opens the vault with. Reusing the old one is fine. | Das Passwort, mit dem dieses Gerät den Tresor öffnet. Das alte ist erlaubt. |
 | `restore_new_pw_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Dieses Passwort ist nicht wiederherstellbar. Notieren Sie es. |
-| `restore_understand` | I understand that nobody, not even the author, can recover this password. | Ich verstehe: Niemand, auch nicht der Autor, kann es wiederherstellen. |
+| `restore_understand` | I understand that nobody can recover this password. | Ich verstehe: Niemand kann es wiederherstellen. |
 | `backup_password_title` | Back up vault | Tresor sichern |
 | `backup_intro` | A backup opens on any computer, so it has no hardware protection: someone with a copy still needs its own password and the recovery code shown next. Reusing your master password is allowed, but anyone who learns it could open your vault as well. | Eine Sicherung öffnet sich auf jedem Computer, also ohne Hardwareschutz: Wer eine Kopie hat, braucht ihr eigenes Passwort und den gleich angezeigten Wiederherstellungscode. Das Master-Passwort wiederzuverwenden ist erlaubt, doch wer es kennt, könnte dann auch Ihren Tresor öffnen. |
 | `backup_warning` | ⚠  This password cannot be recovered. Write it down. | ⚠  Dieses Passwort ist nicht wiederherstellbar. Notieren Sie es. |
 | `backup_continue_label` | Choose location… | Speicherort wählen… |
 | `recovery_code_title` | Backup recovery code | Wiederherstellungscode der Sicherung |
-| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it — not even the author. | Die Sicherung ist mit ihrem Passwort und diesem Code verschlüsselt. Geht eines verloren, kann niemand sie öffnen – auch nicht der Autor. |
+| `recovery_code_intro` | The backup is encrypted with its password and this code. Lose either and nobody can open it. | Die Sicherung ist mit ihrem Passwort und diesem Code verschlüsselt. Geht eines verloren, kann niemand sie öffnen. |
 | `backup_uninstall_warning` | Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else. | Beim Deinstallieren von AgamemLock wird der Tresor gelöscht; er sollte daher nicht die einzige Kopie unersetzlicher Daten sein: Bewahren Sie eine Sicherung an einem anderen Ort auf. |
 | `recovery_code_keep_apart` | Keep the code away from the backup file: stored together, the code protects nothing. | Bewahren Sie den Code getrennt von der Sicherungsdatei auf: zusammen schützt er nichts. |
 | `recovery_code_ack` | I have saved this recovery code somewhere safe, away from the backup file. | Ich habe den Code sicher aufbewahrt, getrennt von der Sicherungsdatei. |

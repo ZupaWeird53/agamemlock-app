@@ -1364,22 +1364,9 @@ fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
             );
         }
     }
-    // What the decisions of 2026-12-07 made those keys say (`WARN-01`,
-    // `WARN-02`, disclaimer 1), in English; every translation was checked
-    // against these sentences (`packaging/translation-review/<code>.md`).
+    // What the five no-recovery keys must still claim is held by
+    // `the_no_recovery_claims_are_still_made`.
     let en = crate::i18n::en_catalogue();
-    for (key, text) in [
-        ("create_warning", en.create_warning),
-        ("create_understand", en.create_understand),
-        ("change_pw_warning", en.change_pw_warning),
-        ("recovery_code_intro", en.recovery_code_intro),
-    ] {
-        assert!(
-            text.contains("not even the author"),
-            "`{key}` no longer says that not even the author can open the vault: {text}"
-        );
-        assert!(!text.contains(" us."), "`{key}` speaks as \"us\": {text}");
-    }
     for needle in [
         "Uninstalling AgamemLock deletes the vault",
         "only copy of data you cannot replace",
@@ -1395,6 +1382,52 @@ fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
         !architecture.contains("No screen says it in general"),
         "ARCHITECTURE.md §8 still says no screen warns about uninstalling"
     );
+}
+
+/// What the decisions of 2026-12-07 made the five no-recovery keys say
+/// (`WARN-01`, `WARN-02`, disclaimer 1), in English; every translation was
+/// checked against these sentences (`packaging/translation-review/<code>.md`).
+///
+/// On 2026-12-17 the owner took "not even the author" out of all five: it added
+/// nothing to "nobody", which is the claim, and it is the claim these keys are
+/// still held to — none of them may stop saying that nobody can open the vault
+/// (or the backup, or recover the password) without what the user alone holds.
+#[test]
+fn the_no_recovery_claims_are_still_made() {
+    let en = crate::i18n::en_catalogue();
+    for (key, text, claim) in [
+        (
+            "create_warning",
+            en.create_warning,
+            "Nobody can open the vault",
+        ),
+        (
+            "create_understand",
+            en.create_understand,
+            "nobody can recover this vault",
+        ),
+        (
+            "change_pw_warning",
+            en.change_pw_warning,
+            "Nobody can open the vault",
+        ),
+        (
+            "restore_understand",
+            en.restore_understand,
+            "nobody can recover this password",
+        ),
+        (
+            "recovery_code_intro",
+            en.recovery_code_intro,
+            "nobody can open it",
+        ),
+    ] {
+        assert!(
+            text.contains(claim),
+            "`{key}` no longer says \"{claim}\": {text}"
+        );
+        assert!(!text.contains(" us."), "`{key}` speaks as \"us\": {text}");
+    }
 }
 
 /// The fields of one language's Store listing in `packaging/STORE_LISTING.md`:

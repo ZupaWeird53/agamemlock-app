@@ -5356,7 +5356,7 @@ mod tests {
     #[test]
     fn the_flame_glyph_comes_from_a_bundled_face() {
         let ctx = egui::Context::default();
-        ctx.set_fonts(crate::app::build_font_definitions(None));
+        ctx.set_fonts(crate::app::build_font_definitions(None, true));
         let _ = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
         let atlas_rect = |glyph: &str| {
             ctx.fonts_mut(|f| {
