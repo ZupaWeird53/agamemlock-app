@@ -4090,12 +4090,18 @@ mod tests {
             (crate::i18n::Lang::Uk, true),
             (crate::i18n::Lang::De, false),
         ] {
+            // Compared with the set `install_fonts` builds, system fallback
+            // included: on Windows that face is there, and off it, `None`.
             let before = ctx.fonts(|f| f.definitions().clone());
             crate::i18n::set(lang);
             let whole = frame(&mut app);
             let after = ctx.fonts(|f| f.definitions().clone());
             assert!(
-                after == build_font_definitions(None, lang == crate::i18n::Lang::Ja),
+                after
+                    == build_font_definitions(
+                        system_fallback_font(),
+                        lang == crate::i18n::Lang::Ja
+                    ),
                 "{lang:?}: the frame was drawn with another interface's fonts"
             );
             if rebuilt {
