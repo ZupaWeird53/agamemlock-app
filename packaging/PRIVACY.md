@@ -117,7 +117,8 @@ guarantee.
 Why the file lives here rather than in the repository root: it is submission
 material for one directory, beside `packaging/msix/AppxManifest.xml`, like the
 release guide and the manual test plan, so `ROOT_MARKDOWN` in `src/docs.rs`
-gains nothing. The repository is private, so a link to this file would not open
-for a shopper — which is why the text is pasted rather than linked. The address
-is the one `README.md` already carries for security reports; there is one
-address, not a second to keep in step.
+gains nothing. The repository has been public since 2026-12-14, so this file
+could be linked; the text is still pasted, because Partner Center accepts it
+(above) and a pasted policy does not depend on a file path or a repository
+staying where it is. The address is the one `README.md` already carries for
+security reports; there is one address, not a second to keep in step.

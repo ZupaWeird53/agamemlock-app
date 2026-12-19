@@ -605,23 +605,25 @@ fn a_charge_takes_its_count_from_the_store() {
 
 // ── The duplication attack this feature exists for ───────────────────────────
 
-/// **Forced.** Ten copies of one backup on one account are one budget, and the
+/// **Forced.** Copies of one backup on one account are one budget, and the
 /// test shows both halves of why.
 ///
 /// This is the feature's whole claim (§4.4: "ten copies used to be ten budgets
 /// … ten copies are now one budget") and nothing exercised it end to end. The
-/// bypass and its closure are measured in the same run: after one guess against
-/// each of ten copies, **every copy's own trailer reads 1** — which is the ten
-/// independent budgets, still there, because the trailer travels with the file —
-/// and **the machine-local entry reads 10**, which is what collapses them.
+/// bypass and its closure are measured in the same run, with as many copies as
+/// the schedule has guesses before its ceiling (`MAX_DELAY_TIER`, sixteen since
+/// 2026-12-19): after one guess against each copy, **every copy's own trailer
+/// reads 1** — which is the independent budgets, still there, because the
+/// trailer travels with the file — and **the machine-local entry reads the
+/// number of copies**, which is what collapses them.
 ///
 /// The prices are compared too, not just the counts, because the count is only
-/// interesting through `delay_secs`: ten trailers of 1 are ten three-second
-/// waits, and one entry of 10 is the eight-hour tier. `seed_restore_counter`
+/// interesting through `delay_secs`: trailers of 1 are two-second waits each,
+/// and one entry of sixteen is the eight-hour tier. `seed_restore_counter`
 /// takes the stricter of the two, which is the second half of the defence.
 #[test]
-fn ten_copies_of_one_backup_are_one_machine_local_budget() {
-    const COPIES: usize = 10;
+fn copies_of_one_backup_are_one_machine_local_budget() {
+    const COPIES: usize = MAX_DELAY_TIER as usize;
     const BACKUP_PASS: &[u8] = b"Backup-Passw0rd!x";
 
     if machine_id_or_skip("the duplication attack").is_none() {
@@ -694,8 +696,8 @@ fn ten_copies_of_one_backup_are_one_machine_local_budget() {
     }
     assert_eq!(
         attempts::delay_secs(1),
-        3,
-        "ten copies would each be the cheapest tier"
+        2,
+        "the copies would each be the cheapest tier"
     );
 
     // …and the half that cannot be duplicated, which prices the eleventh guess.
@@ -703,24 +705,24 @@ fn ten_copies_of_one_backup_are_one_machine_local_budget() {
     assert_eq!(
         on_machine.count,
         u32::try_from(COPIES).unwrap(),
-        "ten copies bought ten budgets"
+        "the copies bought a budget each"
     );
     assert_eq!(
         attempts::delay_secs(on_machine.count),
         attempts::delay_secs(MAX_DELAY_TIER),
-        "ten guesses through ten copies did not reach the top tier"
+        "a guess through each copy did not reach the top tier"
     );
     assert!(
         on_machine.remaining_delay(now()).as_secs() > 0,
         "the machine-local half imposed no wait at all"
     );
 
-    // An eleventh copy made *after* the lockout is no better off: the entry is
+    // One more copy made *after* the lockout is no better off: the entry is
     // named by the UUID, which the copy carries.
-    let eleventh = dir.join("backup-10.agamemlock");
-    std::fs::write(&eleventh, &original).unwrap();
+    let one_more = dir.join(format!("backup-{COPIES:02}.agamemlock"));
+    std::fs::write(&one_more, &original).unwrap();
     assert_eq!(
-        attempts::read_state(&eleventh, &key).unwrap().count,
+        attempts::read_state(&one_more, &key).unwrap().count,
         0,
         "a fresh copy carries the pristine trailer, as it must"
     );
@@ -841,10 +843,10 @@ fn an_entry_deleted_between_the_read_and_the_charge_restarts_the_schedule() {
     };
     machine_store::redirect_restore_attempts("s5_delete_window");
 
-    plant(&UUID, &machine_entry(&UUID, &id, 6, now()));
+    plant(&UUID, &machine_entry(&UUID, &id, 11, now()));
     // What the UI read, and put on screen as a ten-minute wait.
     let read_by_the_ui = counted(&UUID);
-    assert_eq!(read_by_the_ui.count, 6);
+    assert_eq!(read_by_the_ui.count, 11);
     assert_eq!(attempts::delay_secs(read_by_the_ui.count), 600);
 
     // The delete, in the window between that read and the charge.
@@ -863,12 +865,15 @@ fn an_entry_deleted_between_the_read_and_the_charge_restarts_the_schedule() {
     // The other half of the window, which loses nothing: the charge wrote the
     // count it read, so a delete that lands after that read is overwritten.
     machine_store::redirect_restore_attempts("s5_delete_after_read");
-    plant(&UUID, &machine_entry(&UUID, &id, 6, now()));
+    plant(&UUID, &machine_entry(&UUID, &id, 11, now()));
     let charged = match attempts::charge_machine(&UUID) {
         MachineCharge::Persisted(state) => state,
         MachineCharge::Unwritable(why) => panic!("charge refused: {why}"),
     };
-    assert_eq!(charged.count, 7, "the charge did not take the stored count");
+    assert_eq!(
+        charged.count, 12,
+        "the charge did not take the stored count"
+    );
 }
 
 /// **Attempted** — two real threads, with the scheduler choosing.

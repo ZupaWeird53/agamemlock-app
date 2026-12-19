@@ -213,7 +213,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 620 keys
+## The catalogue — 621 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -529,6 +529,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `id_verification_not_saved` | Verification not saved | Перевірку не збережено |
 | `id_name_label` | Name: | Ім’я: |
 | `id_contact_name_hint` | Contact name (a–z, A–Z, 0–9) | Ім’я контакту (a–z, A–Z, 0–9) |
+| `id_contact_name_rejected` | Only English letters and digits: a–z, A–Z, 0–9. | Лише англійські літери та цифри: a–z, A–Z, 0–9. |
 | `id_their_key_label` | Their public key (agamem1…): | Відкритий ключ контакту (agamem1…): |
 | `id_key_hint` | agamem1… | agamem1… |
 | `id_add` | Add | Додати |

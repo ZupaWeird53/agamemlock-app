@@ -612,12 +612,20 @@ Consecutive failures cost, per `attempts::delay_secs`:
 
 | Failures | Delay per attempt |
 |---|---|
-| 1–4 | 3 s |
-| 5–6 | 600 s (10 min) |
-| 7 and after | 28 800 s (8 h) |
+| 1 | 2 s |
+| 2–10 | one second more than the failure before: 3 s … 11 s |
+| 11–15 | 600 s (10 min) |
+| 16 and after | 28 800 s (8 h) |
 
-Four cheap guesses cover the typo case; past that the working assumption is a
-deliberate attack. Both the count *and* the wall-clock time of the last failure
+The owner's schedule of 2026-12-19 (it was 3 s ×4, 10 min ×2, then 8 h). Ten
+cheap guesses cover typos and a half-remembered password, five more cost ten
+minutes each, and past fifteen the working assumption is a deliberate attack.
+The price of the longer allowance: someone at the keyboard gets fifteen guesses
+before the eight-hour tier rather than six. A copied vault file is attacked
+offline, where no UI throttle applies and Argon2id is the control.
+`MAX_DELAY_TIER` (16) is the first eight-hour failure, and the "*n* attempts
+remaining before 8-hour lockout" line under a password box is shown after the
+fourteenth and fifteenth failures (`dialogs::lockout_warning`). Both the count *and* the wall-clock time of the last failure
 are persisted and HMAC-protected, so neither the schedule nor the wait it imposes
 is cleared by relaunching or by a reboot: the countdown is computed from the
 stored `last_fail_at`. **This schedule is the only one there is** — both counters
@@ -1647,7 +1655,7 @@ dialog in this application is an egui window inside the single viewport.
 password; README.md's previously-used inventory says why each was removed. What protects a vault under
 coercion is what protects it otherwise: the password policy, Argon2id at a cost
 that prices guessing, the optional hardware binding, and a throttle that reaches
-eight hours by the seventh wrong attempt — and for a backup, the recovery code as
+eight hours by the sixteenth wrong attempt — and for a backup, the recovery code as
 well.
 
 ---
@@ -2951,7 +2959,8 @@ The owner uploads the two `.msix` files to Partner Center.
 with the six files under their own names, kept until the owner deletes it,
 where artefacts arrive as zips and expire after 90 days — shorter than the life
 of a Store submission. A draft is visible only to people with write access to
-this private repository, so it reaches no user, and it is never published
+this repository — public since 2026-12-14, but a draft release is not — so it
+reaches no user, and it is never published
 (`release::the_release_is_a_draft_build_record`).
 
 `store-package.yml` is the pre-submission check, started by hand — or, for a

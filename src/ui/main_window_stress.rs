@@ -1268,8 +1268,8 @@ fn finding_h03_a_restore_charge_that_did_not_land_is_repriced_by_a_relaunch() {
     );
     assert_eq!(
         delay_secs(relaunched.restore_failed_attempts),
-        3,
-        "H-03: the next guess after a relaunch costs three seconds, not eight hours"
+        2,
+        "H-03: the next guess after a relaunch costs the first tier's two seconds, not eight hours"
     );
 
     // State 3: and with the machine-local half deleted too — §11's conceded

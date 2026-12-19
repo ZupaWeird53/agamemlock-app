@@ -627,7 +627,7 @@ pub(crate) fn show_tabbed(
                     });
                 } else if let Some(label) = spec.nav_action {
                     row.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if nav_link(ui, label) {
+                        if nav_action_link(ui, label) {
                             nav_action = true;
                         }
                     });
@@ -848,12 +848,41 @@ fn back_button(ui: &mut egui::Ui) -> bool {
 }
 
 /// A frameless, dim button in the navigation row: `← Back`, and the row's own
-/// button at its right ([`Spec::nav_action`]). One look for both.
+/// button at its right ([`Spec::nav_action`]). One look for both at rest.
 fn nav_link(ui: &mut egui::Ui, label: &str) -> bool {
+    nav_link_response(ui, label).clicked()
+}
+
+/// The frameless, dim button [`nav_link`] draws, as a response.
+fn nav_link_response(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(label).size(BODY_FONT).color(theme::TEXT_DIM)).frame(false),
     )
-    .clicked()
+}
+
+/// The navigation row's own button ([`Spec::nav_action`], About's
+/// **Licences**): [`nav_link`]'s look, underlined while the pointer is over it
+/// (owner's decision, 2026-12-19), so text that reads as a label is seen to be
+/// clickable. The underline is a filled one-pixel row at the bottom of the
+/// text, on the pixel grid like every other rule
+/// (`tests::every_thin_rule_lights_one_pixel_row`); it takes no room, so the
+/// row's layout is the same hovered or not. Nothing else changes: no cursor,
+/// no colour, no frame.
+fn nav_action_link(ui: &mut egui::Ui, label: &str) -> bool {
+    let response = nav_link_response(ui, label);
+    if response.hovered() && ui.is_enabled() {
+        let rect = response.rect;
+        let bottom = rect.bottom().round();
+        ui.painter().rect_filled(
+            Rect::from_min_max(
+                egui::pos2(rect.left().round(), bottom - 1.0),
+                egui::pos2(rect.right().round(), bottom),
+            ),
+            0.0,
+            theme::TEXT_DIM,
+        );
+    }
+    response.clicked()
 }
 
 /// Width of the page control: two arrows and "XX/XX" between them.
@@ -1486,7 +1515,9 @@ mod tests {
                 a.restore_file_date = "2025-06-30 23:59".into();
                 a.restore_needs_recovery_code = true;
                 a.restore_password_error = crate::vault::error::ERR_MALFORMED.into();
-                a.restore_failed_attempts = 5;
+                // The first count the lockout warning shows at ("2 attempts
+                // remaining …"): the loudest this step gets.
+                a.restore_failed_attempts = crate::security::attempts::MAX_DELAY_TIER - 2;
                 a.opened_from_settings = true;
                 a.active_dialog = ActiveDialog::RestorePassword;
             },
@@ -1526,6 +1557,39 @@ mod tests {
         let rect = crate::app::window_rect(&ctx, s.title)
             .unwrap_or_else(|| panic!("{}: the window was never laid out", s.label));
         (ctx, app, out, rect)
+    }
+
+    /// Every in-scope window, on every step, tab and page, fits at every
+    /// fractional display scale Windows offers, in every language (2026-12-19).
+    ///
+    /// The fit above is measured at 100 %, where epaint's rounding of each row
+    /// of text to a whole device pixel does nothing. At 150 % it makes a 13 pt
+    /// row 20 px rather than 19.5, and the wiki's first page came out six
+    /// points taller than its window — its last line cut off on the owner's
+    /// laptop. A whole-number scale lays out exactly as 100 % does, so the
+    /// fractional ones are the ones worth the time.
+    #[test]
+    fn every_window_fits_at_every_fractional_display_scale() {
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            for ppp in [1.25_f32, 1.5, 1.75, 2.25, 2.5, 2.75] {
+                for s in every_window_state() {
+                    let ctx = crate::app::test_context();
+                    ctx.set_pixels_per_point(ppp);
+                    let mut app = app(&ctx);
+                    (s.setup)(&mut app);
+                    let _ = settle(&ctx, &mut app);
+                    let fit = fit_of(&ctx, s.title).expect("no fit recorded");
+                    assert!(
+                        fit.fits(),
+                        "{lang:?} at {}%: {}: the content does not fit: {fit:?}",
+                        ppp * 100.0,
+                        s.label
+                    );
+                }
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     /// The measured content height of every in-scope window, step, tab and page
@@ -3220,8 +3284,10 @@ mod tests {
     /// warning. "Help Features 1" was re-recorded on purpose on 2026-12-15,
     /// alone, and only its Screenshot prevention line changed: `N3` made
     /// screen-capture protection on by default, and `wiki_4_9_text` now says
-    /// so and that Settings turns it off. Every other block is the recording
-    /// it was.
+    /// so and that Settings turns it off. "Help About 0" gained two lines on
+    /// purpose on 2026-12-19, and nothing else in it moved: a `·` and the
+    /// repository's address after the website, on its row. Every other block
+    /// is the recording it was.
     ///
     /// Linux only: on Windows the system fallback font (`app::system_fallback_font`)
     /// gives the symbol glyphs other widths, so absolute positions differ from

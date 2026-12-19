@@ -11,10 +11,9 @@ on:
 # Without this, every push to a branch under review started a full set of jobs
 # beside the ones already running: three pushes in quick succession meant three
 # Windows `ci` jobs, three Linux runs and three audits in flight at once, of
-# which only the last set could still matter. Windows minutes bill at twice the
-# Linux rate on a private repository, so the superseded work was the single
-# largest avoidable cost here, and it bought nothing — the verdict that counts
-# is the one on the head commit.
+# which only the last set could still matter. The Windows job is the longest of
+# the three, so the superseded work was the single largest avoidable load here,
+# and it bought nothing — the verdict that counts is the one on the head commit.
 #
 # `cancel-in-progress` is deliberately **conditional on the event**, not simply
 # `true`:

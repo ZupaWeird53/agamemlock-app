@@ -812,6 +812,7 @@ fn the_vault_name_strings_name_the_characters_the_field_accepts() {
             ("create_name_invalid", c.create_name_invalid),
             ("name_invalid", c.name_invalid),
             ("id_contact_name_hint", c.id_contact_name_hint),
+            ("id_contact_name_rejected", c.id_contact_name_rejected),
         ] {
             let latin = if lang == Lang::Ja && text.contains('\u{82f1}') {
                 true
