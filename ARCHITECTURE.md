@@ -3388,6 +3388,15 @@ gate also derives at (m = 64 MiB, t = 1) has one Argon2id pass against the one
 wipe pass, so its share is higher; it is not an unlock and the threshold was
 never set on it.
 
+**Measured once since, on x86-64 (not ARM64), 2026-12-19, commit `7d33087c`** —
+the owner's laptop above, release build, two runs: at m = 256 MiB, t = 3, p = 4
+the derivation took 411.7 / 412.2 ms and the wipe 19.6 / 19.0 ms, **4.8 / 4.6 %**
+— under the 10 % threshold, as the bound argued; at the startup gate's
+m = 64 MiB, t = 1, p = 2, 43.5 / 41.4 ms and 4.7 / 4.6 ms, 10.9 / 11.0 %, the
+higher share the single pass predicts. One unlock is therefore about 0.41 s on
+that laptop, against ~0.6 s on the Xeon above; the startup gate derives at both
+profiles, about 0.45 s. ARM64 is still unmeasured.
+
 The instrument stays, `#[ignore]`d:
 `crypto::kdf::tests::measure_derivation_memset_cost` prints both profiles and
 the wipe's share on whatever machine runs it (optional). No figure from this repository's Linux container is
@@ -3409,6 +3418,15 @@ three runs per size, `vault::storage`'s `#[ignore]`d `measure_save_latency`:
 100 notes (206 KiB) 2.8 ms, 500 notes (1027 KiB) 5.9 ms, 999 notes (2053 KiB)
 9.3 ms. Unpackaged, Defender state not recorded, ARM64 not measured. A save is
 single-digit milliseconds, scales linearly with vault size, and derives no key.
+
+**Save latency — Windows 11, x86-64, 2026-12-19, commit `7d33087c`.** The
+owner's laptop: Intel Core i7-1165G7 (4 cores, 8 threads), NVMe WD PC SN530
+512 GB, Defender real-time protection **on**, power scheme Balanced; release
+build, unpackaged (`cargo test`), two runs. Best of three per size, serialise +
+encrypt / write / total: 100 notes (206 KiB) 0.4–0.5 / 3.3–3.6 / 3.8–4.0 ms;
+500 notes (1028 KiB) 1.5–2.0 / 5.5 / 7.0–7.4 ms; 999 notes (2054 KiB) 3.2–3.3 /
+7.0 / 10.2–10.4 ms. The same shape as 2026-10-11: the disk's half dominates and
+the whole stays near 10 ms at the note limit.
 
 **Content search over a full vault — Linux container, x86-64.** 999 notes of
 9999 characters, "Content" checked, optimised build, per frame. Before `OPT-02`,
