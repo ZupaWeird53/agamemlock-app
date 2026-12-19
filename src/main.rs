@@ -3,8 +3,14 @@
 //! Entry point: initialises the eframe application and hands off to the
 //! main App loop.
 
-// B3: suppress the black console window on Windows
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+// B3: suppress the black console window on Windows — in the application, not
+// in its test harness. A GUI-subsystem test binary started from a console has
+// no console to write to, and Rust drops what it prints there without an
+// error: `cargo test` in PowerShell showed nothing but `Running unittests` and
+// a result, a failing test's message and every `--nocapture` measurement
+// included (found on the owner's laptop, 2026-12-19). CI pipes its output and
+// never saw it.
+#![cfg_attr(all(target_os = "windows", not(test)), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::module_name_repetitions)]
