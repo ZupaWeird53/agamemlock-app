@@ -356,6 +356,7 @@ pub static ES: Catalogue = Catalogue {
     id_verification_not_saved: "Verificación no guardada",
     id_name_label: "Nombre:",
     id_contact_name_hint: "Nombre del contacto (a–z, A–Z, 0–9)",
+    id_contact_name_rejected: "Solo letras inglesas y dígitos: a–z, A–Z, 0–9.",
     id_their_key_label: "Su clave pública (agamem1…):",
     id_key_hint: "agamem1…",
     id_add: "Añadir",

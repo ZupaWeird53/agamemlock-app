@@ -612,12 +612,20 @@ Consecutive failures cost, per `attempts::delay_secs`:
 
 | Failures | Delay per attempt |
 |---|---|
-| 1–4 | 3 s |
-| 5–6 | 600 s (10 min) |
-| 7 and after | 28 800 s (8 h) |
+| 1 | 2 s |
+| 2–10 | one second more than the failure before: 3 s … 11 s |
+| 11–15 | 600 s (10 min) |
+| 16 and after | 28 800 s (8 h) |
 
-Four cheap guesses cover the typo case; past that the working assumption is a
-deliberate attack. Both the count *and* the wall-clock time of the last failure
+The owner's schedule of 2026-12-19 (it was 3 s ×4, 10 min ×2, then 8 h). Ten
+cheap guesses cover typos and a half-remembered password, five more cost ten
+minutes each, and past fifteen the working assumption is a deliberate attack.
+The price of the longer allowance: someone at the keyboard gets fifteen guesses
+before the eight-hour tier rather than six. A copied vault file is attacked
+offline, where no UI throttle applies and Argon2id is the control.
+`MAX_DELAY_TIER` (16) is the first eight-hour failure, and the "*n* attempts
+remaining before 8-hour lockout" line under a password box is shown after the
+fourteenth and fifteenth failures (`dialogs::lockout_warning`). Both the count *and* the wall-clock time of the last failure
 are persisted and HMAC-protected, so neither the schedule nor the wait it imposes
 is cleared by relaunching or by a reboot: the countdown is computed from the
 stored `last_fail_at`. **This schedule is the only one there is** — both counters
@@ -933,7 +941,8 @@ on GitHub; page dates in brackets): [WerSetFlags](https://learn.microsoft.com/en
 ### 6.5 The clipboard
 
 Any copy through the application's copy channel — `Ctrl+C`, the editor's context
-menu, the identity key, the vault folder — and the recovery code's Copy (§5.3)
+menu, the identity key, the vault folder, the repository address selected on
+About — and the recovery code's Copy (§5.3)
 arm a **30**-**second** timer
 (`clipboard::CLIPBOARD_CLEAR_AFTER`). **Locking the vault clears the clipboard
 immediately**, and **so does closing the application**, because the Windows
@@ -1647,7 +1656,7 @@ dialog in this application is an egui window inside the single viewport.
 password; README.md's previously-used inventory says why each was removed. What protects a vault under
 coercion is what protects it otherwise: the password policy, Argon2id at a cost
 that prices guessing, the optional hardware binding, and a throttle that reaches
-eight hours by the seventh wrong attempt — and for a backup, the recovery code as
+eight hours by the sixteenth wrong attempt — and for a backup, the recovery code as
 well.
 
 ---
@@ -1952,7 +1961,14 @@ measured at the full-area rectangle (the ignored
   before the final submit, which is the one verification and the one charge,
   in the order they always were.
 * **Pages**, for read-only content and lists: the Features Wiki 2 pages of whole
-  sections (`info_screen::WIKI_PAGES`), each section heading over a 1 px rule
+  sections (`info_screen::WIKI_PAGES`) — its line and heading pitches taken
+  down to whole device pixels (`info_screen::whole_pixels_down`, 2026-12-19),
+  because epaint rounds each row of text to the nearest device pixel and at
+  150 % the first page came out 6 pt taller than its window, cutting its last
+  line off; every help page and every in-scope window is now checked at every
+  fractional display scale in every language
+  (`every_help_page_fits_at_every_display_scale`,
+  `every_window_fits_at_every_fractional_display_scale`) — each section heading over a 1 px rule
   the width of the body, the contact list `CONTACTS_PER_PAGE`
   (11) a page, the Delete-leftover-files list `LEFTOVERS_PER_PAGE` (12) a page —
   each "as many as fit, and one more would not". Shortcuts (one column) and
@@ -1960,13 +1976,21 @@ measured at the full-area rectangle (the ignored
   then the legal line `about_legal` (`L1`: free software under GPL-3.0-only,
   no warranty, not independently audited, use is the user's responsibility —
   the GPL's "appropriate legal notice", with the licence one click away in
-  Licences), and under it the website, `www.agamemlock.com`, as plain text: not a link,
-  not selectable, the same in every language, nowhere else in the interface or
-  the listings, `the_website_is_plain_text_on_about_alone`) are one page each; About states only what `about_makes_no_claim_the_product_cannot_back`
+  Licences), and under it one row: the website, `www.agamemlock.com`, as plain
+  text — not a link, not selectable, the same in every language, nowhere else
+  in the interface or the listings, `the_website_is_plain_text_on_about_alone` —
+  then `·` and the public repository's address (`info_screen::SOURCE_URL`,
+  which is `Cargo.toml`'s `repository`; 2026-12-19). The address is never a
+  link either — no pointing hand, nothing opened — but it can be selected and
+  copied with `Ctrl+C`, through the one copy channel (§6.5)
+  (`the_repository_is_on_about_and_can_be_copied_but_not_opened`). It shares
+  the website's row because About has no row to spare in German and Italian.
+  These are one page each; About states only what `about_makes_no_claim_the_product_cannot_back`
   allows, and names no decryptor in any language. About's nav row carries a
   **Licences** link (`window::Spec::nav_action`, so it costs About no body
-  height) that opens the third-party notices in the same window, with `← Back`
-  to About and `✕`. The licence texts stay in English; the chrome is
+  height), underlined while the pointer is over it (`window::nav_action_link`,
+  2026-12-19; `← Back` is not), that opens the third-party notices in the same
+  window, with `← Back` to About and `✕`. The licence texts stay in English; the chrome is
   translated. Paged content opens on page 1; an arrow is disabled at its end;
   content that fits one page shows no control.
 * **Licences is the one scrolling window** (owner's decision, 2026-12-07; it
@@ -2082,7 +2106,12 @@ promote-interrupted-save dialog.
 Every new-password field carries the same six-rule checklist and a submit button
 computed from the same function (§10).
 
-**Identity & Contacts.** Add Contact's "Their public key" is a multi-line box
+**Identity & Contacts.** Add Contact's name field keeps only a–z, A–Z and 0–9
+(`identity_dialog::sanitize_contact_name`); its placeholder names them, and since
+that is gone once the field holds text, an edit that loses characters says so
+under the field ("Only English letters and digits: a–z, A–Z, 0–9.",
+`id_contact_name_rejected`) until an edit is accepted whole, the form is
+cleared or the window closes (2026-12-19). Add Contact's "Their public key" is a multi-line box
 of My Identity's key box's width and rows (`KEY_BOX_W`, `KEY_BOX_ROWS`); Enter
 inserts nothing, and a pasted line break still becomes a space before the
 unchanged sanitising and truncation. **[Verify] asks first**: a small popup
@@ -2951,7 +2980,8 @@ The owner uploads the two `.msix` files to Partner Center.
 with the six files under their own names, kept until the owner deletes it,
 where artefacts arrive as zips and expire after 90 days — shorter than the life
 of a Store submission. A draft is visible only to people with write access to
-this private repository, so it reaches no user, and it is never published
+this repository — public since 2026-12-14, but a draft release is not — so it
+reaches no user, and it is never published
 (`release::the_release_is_a_draft_build_record`).
 
 `store-package.yml` is the pre-submission check, started by hand — or, for a

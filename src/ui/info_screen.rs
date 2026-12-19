@@ -531,6 +531,15 @@ fn features_body(ui: &mut egui::Ui, page: usize) {
 /// fit test measures exactly what a page paints.
 fn wiki_sections(ui: &mut egui::Ui, sections: &[usize]) {
     ui.spacing_mut().item_spacing.y = WIKI_ROW_GAP;
+    // The pitches on whole device pixels, rounded down (2026-12-19). epaint
+    // rounds each row of text to the nearest device pixel, so at a fractional
+    // display scale a 13 pt line is laid out taller than 13 pt — 20 px, not
+    // 19.5, at 150 % — and over a page's twenty rows that came to six points
+    // more than the page has: the last line was cut off at 150 %, 175 % and
+    // 250 % (owner's report, Windows at 150 %). Taken down to a whole pixel,
+    // no row is ever taller than its design, at any scale.
+    let line_h = whole_pixels_down(ui, WIKI_LINE_H);
+    let heading_h = whole_pixels_down(ui, WIKI_HEADING_H);
     let wiki = wiki();
     for (n, section) in sections.iter().filter_map(|i| wiki.get(*i)).enumerate() {
         if n > 0 {
@@ -539,13 +548,13 @@ fn wiki_sections(ui: &mut egui::Ui, sections: &[usize]) {
         ui.label(
             RichText::new(section.title)
                 .size(window::HEADING_FONT)
-                .line_height(Some(WIKI_HEADING_H))
+                .line_height(Some(heading_h))
                 .color(TEXT)
                 .family(egui::FontFamily::Name(theme::FONT_MEDIUM.into())),
         );
         heading_rule(ui);
         for (term, text) in &section.entries {
-            wiki_line(ui, term, text);
+            wiki_line(ui, term, text, line_h);
         }
     }
 }
@@ -579,15 +588,31 @@ fn heading_rule(ui: &mut egui::Ui) {
 const HEADING_RULE_GAP: f32 = 1.0;
 
 /// One wiki line: the control in the medium cut, then what it does, on one row.
-fn wiki_line(ui: &mut egui::Ui, term: &str, text: &str) {
-    ui.add(egui::Label::new(wiki_job(term, text)).wrap());
+fn wiki_line(ui: &mut egui::Ui, term: &str, text: &str, line_h: f32) {
+    ui.add(egui::Label::new(wiki_job(term, text, line_h)).wrap());
+}
+
+/// `points` rounded down to a whole number of device pixels at the scale `ui`
+/// is drawn at: the same length at 100 % and 200 %, a fraction of a point less
+/// at a fractional scale, and never more.
+fn whole_pixels_down(ui: &egui::Ui, points: f32) -> f32 {
+    let ppp = ui.ctx().pixels_per_point();
+    if ppp > 0.0 {
+        // The small allowance keeps a length that is already whole (13 pt at
+        // 200 %, 26.000001 px in floating point) from losing a pixel.
+        ((points * ppp) + 1e-3).floor() / ppp
+    } else {
+        points
+    }
 }
 
 /// The layout of one wiki line, shared with the one-row test.
 ///
 /// A line with an empty term is a sentence about the whole section: it starts
 /// at the left edge, with no gap where a term would be.
-fn wiki_job(term: &str, text: &str) -> egui::text::LayoutJob {
+///
+/// `line_h` is [`WIKI_LINE_H`] on whole device pixels ([`whole_pixels_down`]).
+fn wiki_job(term: &str, text: &str, line_h: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.append(
         term,
@@ -597,7 +622,7 @@ fn wiki_job(term: &str, text: &str) -> egui::text::LayoutJob {
                 window::BODY_FONT,
                 egui::FontFamily::Name(theme::FONT_MEDIUM.into()),
             ),
-            line_height: Some(WIKI_LINE_H),
+            line_height: Some(line_h),
             color: TEXT,
             ..Default::default()
         },
@@ -607,7 +632,7 @@ fn wiki_job(term: &str, text: &str) -> egui::text::LayoutJob {
         if term.is_empty() { 0.0 } else { 8.0 },
         egui::TextFormat {
             font_id: egui::FontId::proportional(WIKI_TEXT_FONT),
-            line_height: Some(WIKI_LINE_H),
+            line_height: Some(line_h),
             color: GRAY,
             valign: egui::Align::BOTTOM,
             ..Default::default()
@@ -648,14 +673,52 @@ fn about_body(ui: &mut egui::Ui) {
     // `L1` (2026-12-14): the GPL's appropriate legal notice and the user's
     // responsibility, in the language in use; Licences shows the licence.
     window::text(ui, crate::i18n::t().about_legal, GRAY);
-    // The website, as plain text: not a link, not selectable, nothing opens
-    // and nothing is fetched — the product has no network code (`TST-01`).
-    ui.add(
-        egui::Label::new(RichText::new(WEBSITE).size(window::BODY_FONT).color(GRAY))
-            .selectable(false)
-            .sense(egui::Sense::empty()),
-    );
+    // The website and the source repository, on one row (2026-12-19).
+    //
+    // The website is plain text: not a link, not selectable, nothing opens and
+    // nothing is fetched — the product has no network code (`TST-01`).
+    //
+    // The repository is where the source, the licence and the documentation
+    // are, so a Store customer can find them from the app itself (owner's
+    // decision, 2026-12-19). Its address is text the user can select and copy
+    // with Ctrl+C — through egui's copy channel, so the copy is taken over by
+    // `security::clipboard` like every other one (`M-03`, §6.5) — and never a
+    // link. It shares the website's row because About has no row to spare in
+    // German and Italian; the legal line above it already says the program is
+    // free software under GPL-3.0-only, which is what the address is for.
+    //
+    // The row is exactly one line of text tall, as the navigation row is
+    // (`window::show`): at egui's interact height it would be a pixel taller
+    // than the plain line the website used to be. The height is taken when the
+    // row is made, so it is set on the parent; the row is About's last item and
+    // nothing after it reads the setting.
+    ui.spacing_mut().interact_size.y = 0.0;
+    ui.horizontal(|ui| {
+        let plain = |ui: &mut egui::Ui, text: &str| {
+            ui.add(
+                egui::Label::new(RichText::new(text).size(window::BODY_FONT).color(GRAY))
+                    .selectable(false)
+                    .sense(egui::Sense::empty()),
+            );
+        };
+        plain(ui, WEBSITE);
+        plain(ui, "\u{00B7}");
+        ui.add(
+            egui::Label::new(
+                RichText::new(SOURCE_URL)
+                    .size(window::BODY_FONT)
+                    .color(GRAY),
+            )
+            .selectable(true),
+        );
+    });
 }
+
+/// The public source repository, shown on About beside the website as text
+/// that can be selected and copied, never as a link. It is `Cargo.toml`'s
+/// `repository`, so the address has one home; `release::SOURCE_URL` pins that
+/// field, and `release::every_statement_of_the_licence_agrees` holds this to it.
+pub(crate) const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
 
 /// The product's website, shown under About's footer as plain text — the same
 /// in every language, so it is not in the catalogue. It appears nowhere else
@@ -1143,6 +1206,85 @@ mod tests {
         }
     }
 
+    /// The repository is on About in every language (2026-12-19): on the
+    /// website's row, after it, identical everywhere and inside the one
+    /// screen. The address is not a link — no pointing hand, nothing
+    /// opened, no URL asked of the platform — but it can be selected and
+    /// copied, and the copy is exactly the address, on egui's copy channel
+    /// (`OutputCommand::CopyText`), the one `App::ui` hands to
+    /// `security::clipboard`.
+    #[test]
+    fn the_repository_is_on_about_and_can_be_copied_but_not_opened() {
+        assert!(SOURCE_URL.starts_with("https://github.com/"));
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let c = crate::i18n::t();
+            let (ctx, mut app, out) = help(HelpPage::About, 0);
+            let fit = window::fit_of(&ctx, c.help_about).expect("fit recorded");
+            assert!(fit.fits(), "{lang:?}: About does not fit: {fit:?}");
+            let at = |out: &egui::FullOutput, needle: &str| {
+                texts(out)
+                    .into_iter()
+                    .find(|(t, _)| t == needle)
+                    .map_or_else(
+                        || panic!("{lang:?}: About does not show {needle:?}"),
+                        |(_, r)| r,
+                    )
+            };
+            let site = at(&out, WEBSITE);
+            let url = at(&out, SOURCE_URL);
+            assert!(
+                url.left() >= site.right() && (url.center().y - site.center().y).abs() < 1.0,
+                "{lang:?}: the address is not on the website's row, after it"
+            );
+            assert!(
+                url.bottom() <= fit.body.bottom() + 0.5 && url.right() <= fit.body.right() + 0.5,
+                "{lang:?}: the address is off the screen"
+            );
+
+            // Select the whole address by dragging across it, then copy.
+            let y = url.center().y;
+            let (from, to) = (
+                egui::pos2(url.left() + 0.5, y),
+                egui::pos2(url.right() + 4.0, y),
+            );
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            let mut outs = vec![run(&ctx, &mut app, vec![egui::Event::PointerMoved(from)])];
+            outs.push(run(&ctx, &mut app, vec![button(from, true)]));
+            outs.push(run(&ctx, &mut app, vec![egui::Event::PointerMoved(to)]));
+            outs.push(run(&ctx, &mut app, vec![button(to, false)]));
+            let copied = run(&ctx, &mut app, vec![egui::Event::Copy]);
+            assert_eq!(
+                crate::app::copied_text_of(&copied.platform_output),
+                SOURCE_URL,
+                "{lang:?}: the copy is not the address"
+            );
+            outs.push(copied);
+            for out in &outs {
+                assert_ne!(
+                    out.platform_output.cursor_icon,
+                    egui::CursorIcon::PointingHand,
+                    "{lang:?}: the address looks like a link"
+                );
+                assert!(
+                    !out.platform_output
+                        .commands
+                        .iter()
+                        .any(|c| matches!(c, egui::OutputCommand::OpenUrl(_))),
+                    "{lang:?}: the address asked the platform to open something"
+                );
+            }
+            assert_eq!(app.active_dialog, ActiveDialog::Help, "{lang:?}");
+            assert_eq!(app.help_page, HelpPage::About, "{lang:?}");
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+    }
+
     /// The website is on About in every language, identical, under the footer
     /// and inside the one screen; it is plain text — hovering, clicking and
     /// double-clicking it open nothing, change no cursor and copy nothing —
@@ -1604,6 +1746,70 @@ mod tests {
         assert_eq!(first_row(&settle(&ctx, &mut app)), 0);
     }
 
+    /// About's **Licences** is underlined while the pointer is over it, and
+    /// only then (owner's decision, 2026-12-19): a filled one-pixel row, on the
+    /// pixel grid, spanning the label, at the bottom of its text. `← Back`
+    /// beside it is unchanged.
+    #[test]
+    fn licences_is_underlined_under_the_pointer_and_only_there() {
+        let underline_under = |out: &egui::FullOutput, label: egui::Rect| {
+            out.shapes.iter().any(|c| match &c.shape {
+                egui::epaint::Shape::Rect(r) => {
+                    (r.rect.height() - 1.0).abs() < 0.01
+                        && r.fill == theme::TEXT_DIM
+                        && (r.rect.left() - label.left()).abs() <= 1.0
+                        && (r.rect.right() - label.right()).abs() <= 1.0
+                        && (r.rect.bottom() - label.bottom()).abs() <= 1.0
+                        && (r.rect.min.y - r.rect.min.y.round()).abs() < 0.01
+                }
+                _ => false,
+            })
+        };
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let c = crate::i18n::t();
+            let (ctx, mut app, out) = help(HelpPage::About, 0);
+            let at = |out: &egui::FullOutput, needle: &str| {
+                texts(out)
+                    .into_iter()
+                    .find(|(t, _)| t == needle)
+                    .map_or_else(
+                        || panic!("{lang:?}: {needle} was never painted"),
+                        |(_, r)| r,
+                    )
+            };
+            let licences = at(&out, c.help_licences);
+            assert!(
+                !underline_under(&out, licences),
+                "{lang:?}: underlined with no pointer over it"
+            );
+            let _ = run(
+                &ctx,
+                &mut app,
+                vec![egui::Event::PointerMoved(licences.center())],
+            );
+            let out = settle(&ctx, &mut app);
+            assert!(
+                underline_under(&out, at(&out, c.help_licences)),
+                "{lang:?}: not underlined under the pointer"
+            );
+            // `← Back` under the pointer: Licences loses it, Back gains none.
+            let back = at(&out, c.back_label);
+            let _ = run(
+                &ctx,
+                &mut app,
+                vec![egui::Event::PointerMoved(back.center())],
+            );
+            let out = settle(&ctx, &mut app);
+            assert!(
+                !underline_under(&out, at(&out, c.help_licences)),
+                "{lang:?}"
+            );
+            assert!(!underline_under(&out, at(&out, c.back_label)), "{lang:?}");
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+    }
+
     /// The licence view's chrome is translated in every language — its title
     /// is the catalogue's, as is the button that opens it — while the notices
     /// themselves stay in their original English; the view is the same
@@ -1773,7 +1979,10 @@ mod tests {
     }
 
     /// One short line per control: every wiki entry is one row at the window's
-    /// width, and the wiki is paged by whole sections.
+    /// width in every language, and the wiki is paged by whole sections.
+    ///
+    /// Every language since 2026-12-19: the check was English's alone, and the
+    /// row count is what the page fit below is built on.
     #[test]
     fn every_wiki_line_is_one_row() {
         assert_eq!(page_count(HelpPage::Features), WIKI_PAGES.len());
@@ -1783,35 +1992,42 @@ mod tests {
             (0..wiki().len()).collect::<Vec<_>>(),
             "every section once, in order"
         );
-        let ctx = crate::app::test_context();
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
-            ..Default::default()
-        };
-        let _ = crate::app::settled(ctx.run_ui(input, |ui| {
-            let width = help_body(ui.ctx()).width();
-            for section in &wiki() {
-                for (term, text) in &section.entries {
-                    // The layout the page paints (`wiki_job`), so this test
-                    // cannot measure a different line from the one drawn.
-                    let rows = ui.fonts_mut(|f| {
-                        let mut job = wiki_job(term, text);
-                        job.wrap.max_width = width;
-                        f.layout_job(job).rows.len()
-                    });
-                    assert_eq!(rows, 1, "{term:?} takes {rows} rows");
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let ctx = crate::app::test_context();
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
+                ..Default::default()
+            };
+            let _ = crate::app::settled(ctx.run_ui(input, |ui| {
+                let width = help_body(ui.ctx()).width();
+                for section in &wiki() {
+                    for (term, text) in &section.entries {
+                        // The layout the page paints (`wiki_job`), so this test
+                        // cannot measure a different line from the one drawn.
+                        let rows = ui.fonts_mut(|f| {
+                            let mut job = wiki_job(term, text, WIKI_LINE_H);
+                            job.wrap.max_width = width;
+                            f.layout_job(job).rows.len()
+                        });
+                        assert_eq!(rows, 1, "{lang:?}: {term:?} takes {rows} rows");
+                    }
                 }
+            }));
+            let wiki = wiki();
+            for (page, sections) in WIKI_PAGES.iter().enumerate() {
+                let all = painted(&help(HelpPage::Features, page).2);
+                for section in sections.iter().map(|i| &wiki[*i]) {
+                    assert!(all.contains(section.title), "{lang:?} page {page}: {all}");
+                }
+                let label = format!("{}/{}", page + 1, WIKI_PAGES.len());
+                assert!(
+                    all.contains(&label),
+                    "{lang:?} page {page} has no {label}: {all}"
+                );
             }
-        }));
-        let wiki = wiki();
-        for (page, sections) in WIKI_PAGES.iter().enumerate() {
-            let all = painted(&help(HelpPage::Features, page).2);
-            for section in sections.iter().map(|i| &wiki[*i]) {
-                assert!(all.contains(section.title), "page {page}: {all}");
-            }
-            let label = format!("{}/{}", page + 1, WIKI_PAGES.len());
-            assert!(all.contains(&label), "page {page} has no {label}: {all}");
         }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     /// The body a help page lays out in: a paged sub-window's.
@@ -1828,43 +2044,93 @@ mod tests {
         .body
     }
 
-    /// Every wiki page fits, and every page break is necessary — the next
-    /// section would not have fitted on the page before it.
+    /// Every wiki page fits, in every language and at every display scale
+    /// Windows offers, and every page break is necessary — the next section
+    /// would not have fitted on the page before it.
+    ///
+    /// The scales since 2026-12-19: at 150 % the first page was six points
+    /// taller than its window and its last line was cut off (owner's report),
+    /// because epaint rounds every row to a whole device pixel. The fit was
+    /// only ever measured at 100 %, where that rounding does nothing.
     #[test]
     fn the_wiki_pages_fit_and_none_could_take_the_next_section() {
-        let fit_of_sections = |sections: &[usize]| {
+        let fit_of_sections = |sections: &[usize], ppp: f32| {
             let ctx = crate::app::test_context();
             let _ = App::with_context(&ctx, None);
+            ctx.set_pixels_per_point(ppp);
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
                 ..Default::default()
             };
             let mut fit = None;
-            let _ = crate::app::settled(ctx.run_ui(input, |ui| {
-                let body = help_body(ui.ctx());
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
-                window::install_type_scale(&mut child);
-                // What a page paints, by the function that paints it.
-                wiki_sections(&mut child, sections);
-                fit = Some((body.height(), child.min_rect().height()));
-            }));
+            for _ in 0..2 {
+                let _ = crate::app::settled(ctx.run_ui(input.clone(), |ui| {
+                    let body = help_body(ui.ctx());
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
+                    window::install_type_scale(&mut child);
+                    // What a page paints, by the function that paints it.
+                    wiki_sections(&mut child, sections);
+                    fit = Some((body.height(), child.min_rect().height()));
+                }));
+            }
             fit.expect("measured")
         };
-        for (page, sections) in WIKI_PAGES.iter().enumerate() {
-            let (room, used) = fit_of_sections(sections);
-            assert!(
-                used <= room + 0.5,
-                "page {page} does not fit: {used} of {room}"
-            );
-            if let Some(next) = WIKI_PAGES.get(page + 1) {
-                let joined = [*sections, &next[..1]].concat();
-                let (room, used) = fit_of_sections(&joined);
-                assert!(
-                    used > room + 0.5,
-                    "page {page} could also have taken the next section: {used} of {room}"
-                );
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            for ppp in DISPLAY_SCALES {
+                for (page, sections) in WIKI_PAGES.iter().enumerate() {
+                    let (room, used) = fit_of_sections(sections, ppp);
+                    assert!(
+                        used <= room + 0.5,
+                        "{lang:?} at {}%: page {page} does not fit: {used} of {room}",
+                        ppp * 100.0
+                    );
+                }
+            }
+            for (page, sections) in WIKI_PAGES.iter().enumerate() {
+                if let Some(next) = WIKI_PAGES.get(page + 1) {
+                    let joined = [*sections, &next[..1]].concat();
+                    let (room, used) = fit_of_sections(&joined, 1.0);
+                    assert!(
+                        used > room + 0.5,
+                        "{lang:?}: page {page} could also have taken the next section: {used} of {room}"
+                    );
+                }
             }
         }
+        crate::i18n::set(crate::i18n::Lang::En);
+    }
+
+    /// Every display scale Windows' Settings offers, 100 % to 300 %.
+    const DISPLAY_SCALES: [f32; 9] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0];
+
+    /// The help pages, as the window shows them, fit at every display scale
+    /// in every language — not only the wiki, whose rows are the tightest, but
+    /// every page a row of text could push past its window's body.
+    #[test]
+    fn every_help_page_fits_at_every_display_scale() {
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            for ppp in DISPLAY_SCALES {
+                for page in [HelpPage::Features, HelpPage::Shortcuts, HelpPage::About] {
+                    for index in 0..page_count(page) {
+                        let ctx = crate::app::test_context();
+                        let mut app = app_with(&ctx, ActiveDialog::Help);
+                        ctx.set_pixels_per_point(ppp);
+                        app.help_page = page;
+                        app.dialog_page = index;
+                        let _ = settle(&ctx, &mut app);
+                        let fit = window::fit_of(&ctx, page.label()).expect("fit recorded");
+                        assert!(
+                            fit.fits(),
+                            "{lang:?} at {}%: {page:?} page {index} does not fit: {fit:?}",
+                            ppp * 100.0
+                        );
+                    }
+                }
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     // ── Shortcuts ─────────────────────────────────────────────────────────────

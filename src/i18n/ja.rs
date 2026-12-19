@@ -358,6 +358,7 @@ pub static JA: Catalogue = Catalogue {
     id_verification_not_saved: "確認は保存されていません",
     id_name_label: "名前：",
     id_contact_name_hint: "連絡先の名前（英字、数字）",
+    id_contact_name_rejected: "使用できるのは英字と数字だけです（a–z、A–Z、0–9）。",
     id_their_key_label: "相手の公開鍵（agamem1…）：",
     id_key_hint: "agamem1…",
     id_add: "追加",

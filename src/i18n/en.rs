@@ -720,6 +720,10 @@ catalogue! {
     id_verification_not_saved: Text = "Verification not saved";
     id_name_label: Text = "Name:";
     id_contact_name_hint: Text = "Contact name (a\u{2013}z, A\u{2013}Z, 0\u{2013}9)";
+    /// Under the name field when the last edit lost characters the field does
+    /// not accept (`identity_dialog::sanitize_contact_name`): the placeholder
+    /// that names the rule is gone once the field holds text (2026-12-19).
+    id_contact_name_rejected: Text = "Only English letters and digits: a\u{2013}z, A\u{2013}Z, 0\u{2013}9.";
     id_their_key_label: Text = "Their public key (agamem1\u{2026}):";
     id_key_hint: Text = "agamem1\u{2026}";
     id_add: Text = "Add";

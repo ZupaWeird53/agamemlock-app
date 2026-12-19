@@ -360,6 +360,7 @@ pub static UK: Catalogue = Catalogue {
     id_verification_not_saved: "Перевірку не збережено",
     id_name_label: "Ім’я:",
     id_contact_name_hint: "Ім’я контакту (a–z, A–Z, 0–9)",
+    id_contact_name_rejected: "Лише англійські літери та цифри: a–z, A–Z, 0–9.",
     id_their_key_label: "Відкритий ключ контакту (agamem1…):",
     id_key_hint: "agamem1…",
     id_add: "Додати",

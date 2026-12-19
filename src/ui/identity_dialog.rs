@@ -562,6 +562,7 @@ pub(crate) fn clear_add_contact_form(app: &mut App) {
     // that zeroizes it for exactly that reason — and `clear()` only drops the
     // length, leaving the name readable in the buffer's allocation.
     app.add_contact_name.zeroize();
+    app.add_contact_name_rejected = false;
     app.add_contact_key.clear();
     app.add_contact_key_error.clear();
     app.add_contact_verified = false;
@@ -581,18 +582,31 @@ fn show_add_contact_tab(ui: &mut egui::Ui, app: &mut App) {
             .color(TEXT)
             .size(crate::ui::window::BODY_FONT),
     );
-    crate::ui::dialogs::text_edit_with_hint(
+    let name_resp = crate::ui::dialogs::text_edit_with_hint(
         ui,
         egui::TextEdit::singleline(&mut app.add_contact_name)
             .desired_width(f32::INFINITY)
             .hint_text(t().id_contact_name_hint),
     );
-    // Applied after every edit — typed and pasted alike — and silently: the
-    // field simply refuses to hold anything else, with nothing in the UI
-    // announcing a rule. Letters and digits only, so a name cannot carry
-    // punctuation that would be indistinguishable from the "✓"/"?" and
-    // "— fingerprint" decorations the list draws around it.
-    sanitize_contact_name(&mut app.add_contact_name);
+    // Applied after every edit — typed and pasted alike. Letters and digits
+    // only, so a name cannot carry punctuation that would be indistinguishable
+    // from the "✓"/"?" and "— fingerprint" decorations the list draws around
+    // it. The field still refuses anything else, but no longer silently: the
+    // placeholder that names the rule is gone as soon as anything is typed, so
+    // an edit that loses characters says why under the field, and the next
+    // edit that is accepted whole takes the line away (owner's decision,
+    // 2026-12-19).
+    let rejected = sanitize_contact_name(&mut app.add_contact_name);
+    if name_resp.changed() {
+        app.add_contact_name_rejected = rejected;
+    }
+    if app.add_contact_name_rejected {
+        ui.label(
+            RichText::new(t().id_contact_name_rejected)
+                .color(theme::WARNING)
+                .size(crate::ui::window::BODY_FONT),
+        );
+    }
 
     ui.label(
         RichText::new(t().id_their_key_label)
@@ -758,21 +772,30 @@ fn truncate_public_key(key: &mut String) {
 /// [`ADD_CONTACT_NAME_MAX`] characters.
 ///
 /// Both rules are applied after every edit of the field, without an error the
-/// user would have to read and dismiss: a rejected character simply does not
-/// appear. The character rule is stated where it applies — the field's hint,
+/// user would have to read and dismiss: a rejected character does not appear.
+/// The character rule is stated where it applies — the field's hint,
 /// `t().id_contact_name_hint`, names a–z, A–Z and 0–9 in every language
-/// (`I18N-03`) — so the silence is never unexplained. Filtering runs
-/// before the truncation so a pasted string is measured by what it will keep.
+/// (`I18N-03`) — and, because that hint is gone once the field holds text, an
+/// edit that loses a character shows `t().id_contact_name_rejected` under the
+/// field (2026-12-19). Filtering runs before the truncation so a pasted string
+/// is measured by what it will keep.
 ///
 /// Every character it accepts is ASCII, so `truncate` on the byte length is the
 /// character count.
-fn sanitize_contact_name(name: &mut String) {
-    if !name.chars().all(|c| c.is_ascii_alphanumeric()) {
+///
+/// Returns `true` when a character the field does not accept was dropped — the
+/// case the tab explains under the field. The length cap returns `false`: it
+/// drops accepted characters, and the cap is long enough that only a paste
+/// reaches it.
+fn sanitize_contact_name(name: &mut String) -> bool {
+    let rejected = !name.chars().all(|c| c.is_ascii_alphanumeric());
+    if rejected {
         name.retain(|c: char| c.is_ascii_alphanumeric());
     }
     if name.len() > ADD_CONTACT_NAME_MAX {
         name.truncate(ADD_CONTACT_NAME_MAX);
     }
+    rejected
 }
 
 // ── Secure Send dialog ────────────────────────────────────────────────────────
@@ -1711,8 +1734,16 @@ mod tests {
     #[test]
     fn a_contact_name_keeps_only_ascii_letters_and_digits() {
         let mut name = "Ann-Marie O\u{2019}Neill 42!".to_owned();
-        sanitize_contact_name(&mut name);
+        assert!(
+            sanitize_contact_name(&mut name),
+            "the rejection went unreported"
+        );
         assert_eq!(name, "AnnMarieONeill42");
+        // Cyrillic is the case the owner met: every letter is dropped, and the
+        // field reports that it dropped them.
+        let mut cyrillic = "\u{0406}\u{0432}\u{0430}\u{043d}".to_owned();
+        assert!(sanitize_contact_name(&mut cyrillic));
+        assert!(cyrillic.is_empty());
     }
 
     #[test]
@@ -1734,9 +1765,15 @@ mod tests {
     fn an_acceptable_contact_name_is_left_alone() {
         for ok in ["Roman", "agent007", "A", &"z9".repeat(10)] {
             let mut name = ok.to_owned();
-            sanitize_contact_name(&mut name);
+            assert!(
+                !sanitize_contact_name(&mut name),
+                "{ok:?} reported a rejection"
+            );
             assert_eq!(name, ok);
         }
+        // The length cap is not a rejected character: it is not explained as one.
+        let mut long = "a".repeat(60);
+        assert!(!sanitize_contact_name(&mut long));
     }
 
     #[test]
@@ -1744,6 +1781,55 @@ mod tests {
         let mut name = "\u{2014}\u{2014}\u{2014}".to_owned();
         sanitize_contact_name(&mut name);
         assert!(name.is_empty());
+    }
+
+    /// The Add Contact tab says which characters a name takes when, and only
+    /// when, the last edit of the field lost some — and the tab still fits with
+    /// that line and a key error both showing, in every language.
+    #[test]
+    fn a_rejected_contact_name_character_is_explained_under_the_field() {
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let c = crate::i18n::t();
+            let line = c.id_contact_name_rejected;
+            let shows =
+                |out: &egui::FullOutput| VerifyRig::texts(out).iter().any(|(t, _)| t == line);
+            let mut rig = VerifyRig::new();
+            rig.app.identity_dialog_tab = IdentityTab::AddContact.index();
+            let _ = rig.frame(Vec::new());
+            let out = rig.frame(Vec::new());
+            assert!(!shows(&out), "{lang:?}: the line shows before any edit");
+
+            // Focus the name field by its placeholder, then type Cyrillic:
+            // dropped, and explained.
+            let _ = rig.click(&out, c.id_contact_name_hint, 0);
+            let _ = rig.frame(vec![egui::Event::Text("\u{0406}\u{0432}".to_owned())]);
+            assert!(rig.app.add_contact_name.is_empty(), "{lang:?}");
+            assert!(rig.app.add_contact_name_rejected, "{lang:?}");
+            let out = rig.frame(Vec::new());
+            assert!(shows(&out), "{lang:?}: the rejection was not explained");
+
+            // With a key error showing as well, the tab still fits.
+            rig.app.add_contact_key_error = fill(c.id_max_contacts, &[("max", &MAX_CONTACTS)]);
+            let _ = rig.frame(Vec::new());
+            let fit =
+                crate::ui::window::fit_of(&rig.ctx, c.identity_title).expect("no fit was recorded");
+            assert!(fit.fits(), "{lang:?}: {fit:?}");
+            rig.app.add_contact_key_error.clear();
+
+            // An edit accepted whole takes the line away.
+            let _ = rig.frame(vec![egui::Event::Text("Ann".to_owned())]);
+            assert_eq!(rig.app.add_contact_name, "Ann", "{lang:?}");
+            assert!(!rig.app.add_contact_name_rejected, "{lang:?}");
+            let out = rig.frame(Vec::new());
+            assert!(!shows(&out), "{lang:?}: the line outlived an accepted edit");
+
+            // Clearing the form clears it too.
+            rig.app.add_contact_name_rejected = true;
+            clear_add_contact_form(&mut rig.app);
+            assert!(!rig.app.add_contact_name_rejected);
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     // ── Tabs ──────────────────────────────────────────────────────────────────

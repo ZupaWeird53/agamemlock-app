@@ -5957,11 +5957,11 @@ mod tests {
         );
         assert_eq!(
             crate::security::attempts::delay_secs(app.restore_failed_attempts),
-            3,
+            2,
             "a single wrong backup password did not cost the first tier"
         );
         let owed = restore_delay_remaining(&app).expect("a delay was started");
-        assert!(owed <= 3, "the delay is not the first tier's: {owed}s");
+        assert!(owed <= 2, "the delay is not the first tier's: {owed}s");
         assert_eq!(
             backup_count(&backup),
             1,
@@ -5983,7 +5983,7 @@ mod tests {
         } = app_in_restore("restore_tiers");
 
         let mut seen = Vec::new();
-        for _ in 1..=8 {
+        for _ in 1..=17 {
             charge_failed_restore(&mut app);
             seen.push((
                 app.restore_failed_attempts,
@@ -5991,24 +5991,35 @@ mod tests {
             ));
         }
 
+        // The owner's schedule of 2026-12-19, written out rather than derived
+        // from `delay_secs`, so a change to it has to change this list too.
         assert_eq!(
             seen,
             vec![
-                (1, 3),
+                (1, 2),
                 (2, 3),
-                (3, 3),
-                (4, 3),
-                (5, 600),
-                (6, 600),
-                (7, 28_800),
-                (8, 28_800),
+                (3, 4),
+                (4, 5),
+                (5, 6),
+                (6, 7),
+                (7, 8),
+                (8, 9),
+                (9, 10),
+                (10, 11),
+                (11, 600),
+                (12, 600),
+                (13, 600),
+                (14, 600),
+                (15, 600),
+                (16, 28_800),
+                (17, 28_800),
             ],
             "the restore path does not follow the lock screen's schedule"
         );
         assert_eq!(
             backup_count(&backup),
-            8,
-            "the eight guesses are not all in the backup's trailer"
+            17,
+            "the seventeen guesses are not all in the backup's trailer"
         );
 
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
@@ -6069,10 +6080,11 @@ mod tests {
             ..
         } = app_in_restore("restore_relaunch");
 
-        for _ in 0..5 {
+        // Eleven failures: the first of the ten-minute tier.
+        for _ in 0..11 {
             charge_failed_restore(&mut app);
         }
-        assert_eq!(app.restore_failed_attempts, 5);
+        assert_eq!(app.restore_failed_attempts, 11);
         drop(app);
 
         // A fresh process: a new App, and the flow reopened on the same backup.
@@ -6089,12 +6101,12 @@ mod tests {
         seed_restore_counter(&mut relaunched);
 
         assert_eq!(
-            relaunched.restore_failed_attempts, 5,
+            relaunched.restore_failed_attempts, 11,
             "the count did not survive the relaunch"
         );
         assert_eq!(
             backup_count(&backup),
-            5,
+            11,
             "the count is not in the backup file, where a relaunch can find it"
         );
         assert_eq!(
@@ -6448,7 +6460,7 @@ mod tests {
         charge_failed_restore(&mut other);
         assert_eq!(
             crate::security::attempts::delay_secs(other.restore_failed_attempts),
-            3,
+            2,
             "the first guess at a different vault must cost the first tier"
         );
 
@@ -6502,13 +6514,13 @@ mod tests {
             ..
         } = app_in_restore("restore_delay_resumes");
 
-        // Five failures: the 600-second tier.
-        for _ in 0..5 {
+        // Eleven failures: the first of the 600-second tier.
+        for _ in 0..11 {
             charge_failed_restore(&mut app);
         }
         let state =
             crate::security::attempts::read_state(&backup, &restore_trailer_key(&app)).unwrap();
-        assert_eq!(state.count, 5);
+        assert_eq!(state.count, 11);
         assert_eq!(crate::security::attempts::delay_secs(state.count), 600);
 
         // Nothing elapsed: the whole tier is owed.
@@ -6760,10 +6772,11 @@ mod tests {
             ..
         } = app_in_restore("restore_survives_both");
 
-        for _ in 0..5 {
+        // Eleven failures: the first of the ten-minute tier.
+        for _ in 0..11 {
             charge_failed_restore(&mut app);
         }
-        assert_eq!(app.restore_failed_attempts, 5);
+        assert_eq!(app.restore_failed_attempts, 11);
         assert_eq!(
             crate::security::attempts::delay_secs(app.restore_failed_attempts),
             600
@@ -6778,7 +6791,7 @@ mod tests {
         relaunched.restore_backup_uuid = BACKUP_UUID;
         relaunched.restore_backup_path = backup.to_string_lossy().into_owned();
         seed_restore_counter(&mut relaunched);
-        assert_eq!(relaunched.restore_failed_attempts, 5);
+        assert_eq!(relaunched.restore_failed_attempts, 11);
         assert!(
             relaunched
                 .restore_delay_until
@@ -6789,13 +6802,13 @@ mod tests {
         // Each half carries it on its own.
         assert_eq!(
             backup_count(&backup),
-            5,
+            11,
             "the in-file half did not survive the relaunch"
         );
         match crate::security::attempts::read_machine_state(&BACKUP_UUID) {
             crate::security::attempts::MachineState::Counted(state) => {
                 assert_eq!(
-                    state.count, 5,
+                    state.count, 11,
                     "the machine-local half did not survive the relaunch"
                 );
             }

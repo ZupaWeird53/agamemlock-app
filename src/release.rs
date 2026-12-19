@@ -905,6 +905,19 @@ fn every_statement_of_the_licence_agrees() {
         "Cargo.toml's repository is no longer {SOURCE_URL}"
     );
     assert_eq!(env!("CARGO_PKG_LICENSE"), "GPL-3.0-only");
+    // About shows the repository (2026-12-19), from this same field, and the
+    // address is written out nowhere in the sources but here: a second copy
+    // would be one nothing compares against the field.
+    assert_eq!(crate::ui::info_screen::SOURCE_URL, SOURCE_URL);
+    let written_out: Vec<String> = rust_sources_under_src()
+        .into_iter()
+        .filter(|rel| rel != "release.rs")
+        .filter(|rel| read(&format!("src/{rel}")).contains(SOURCE_URL))
+        .collect();
+    assert!(
+        written_out.is_empty(),
+        "the repository address is written out in {written_out:?}"
+    );
     assert!(
         crate::i18n::en_catalogue()
             .about_footer

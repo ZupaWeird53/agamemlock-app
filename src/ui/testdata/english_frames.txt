@@ -509,6 +509,8 @@ Help About 0|text|157.00,228.00,562.84,261.00|#0D_0D_0D_FF|Secure exchangeOne no
 Help About 0|text|157.00,266.00,571.84,298.00|#0D_0D_0D_FF|Windows 10/11, x86-64 and ARM64 · Version 4.0.0 · Licence: GPL-3.0-only · Author: Roman Ivat
 Help About 0|text|157.00,299.00,587.84,347.00|#0D_0D_0D_FF|Free software: you may share and change it under GPL-3.0-only. It comes without any warranty and has not been independently audited; how you use it is your responsibility.
 Help About 0|text|157.00,348.00,282.91,364.00|#0D_0D_0D_FF|www.agamemlock.com
+Help About 0|text|290.91,348.00,294.81,364.00|#0D_0D_0D_FF|·
+Help About 0|text|302.81,348.00,577.38,364.00|#0D_0D_0D_FF|https://github.com/ZupaWeird53/agamemlock-app
 Identity MyIdentity|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
 Identity MyIdentity|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
 Identity MyIdentity|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings

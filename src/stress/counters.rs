@@ -180,7 +180,10 @@ fn a_count_at_u32_max_saturates() {
     match attempts::charge(&path, &key_a()) {
         Charge::Persisted(state) => {
             assert_eq!(state.count, u32::MAX, "the count wrapped");
-            assert_eq!(attempts::delay_secs(state.count), attempts::delay_secs(7));
+            assert_eq!(
+                attempts::delay_secs(state.count),
+                attempts::delay_secs(attempts::MAX_DELAY_TIER)
+            );
         }
         other => panic!("charge refused: {}", describe(&other)),
     }
@@ -227,16 +230,16 @@ fn remaining_delay_is_total_over_both_clocks() {
 #[test]
 fn a_future_last_failure_holds_the_full_delay_until_the_clock_passes_it() {
     let now = 1_800_000_000i64;
-    let full = attempts::delay_secs(7);
+    let full = attempts::delay_secs(attempts::MAX_DELAY_TIER);
     for ahead in [1i64, 3_600, 10 * 365 * 86_400, i64::MAX - now] {
         let state = AttemptState {
-            count: 7,
+            count: attempts::MAX_DELAY_TIER,
             last_fail_at: now + ahead,
         };
         assert_eq!(state.remaining_delay(now).as_secs(), full, "{ahead}s ahead");
     }
     let state = AttemptState {
-        count: 7,
+        count: attempts::MAX_DELAY_TIER,
         last_fail_at: now,
     };
     assert_eq!(state.remaining_delay(now + 100).as_secs(), full - 100);

@@ -1811,11 +1811,11 @@ fn report_a_failed_unlock(
     // What the user is told, which is deliberately less than what the throttle
     // is doing — see `lockout_warning` for the whole table.
     //
-    // For the first four failures the three-second wait is short enough that the
-    // button's countdown reads as a pause rather than a message, so the reason
-    // goes underneath it: "Wrong password." and nothing else. From the fifth the
-    // wait is ten minutes and from the seventh eight hours, and at those lengths
-    // the countdown *is* the message.
+    // For the first ten failures the wait (2 s rising to 11 s) is short enough
+    // that the button's countdown reads as a pause rather than a message, so the
+    // reason goes underneath it: "Wrong password." and nothing else. From the
+    // eleventh the wait is ten minutes and from the sixteenth eight hours, and at
+    // those lengths the countdown *is* the message.
     if delay >= SILENT_ERROR_DELAY_SECS {
         app.lock_error.clear();
     } else {
@@ -3082,24 +3082,24 @@ mod tests {
         assert_eq!(VAULT_POLL_INTERVAL, Duration::from_secs(1));
     }
 
-    /// The three-second pause keeps its explanation; the ten-minute and
-    /// eight-hour ones are their own message.
+    /// The short pauses keep their explanation; the ten-minute and eight-hour
+    /// ones are their own message.
     ///
     /// The ordering is what is asserted, not the numbers: every tier below
     /// [`SILENT_ERROR_DELAY_SECS`] keeps the "Wrong password." line and every
     /// tier at or above it replaces it with the countdown alone. The short tier
-    /// went 5 s → 3 s and stays on the near side of the boundary, which is the
-    /// half of that change this test is here to hold.
+    /// (2 s rising to 11 s since 2026-12-19) stays on the near side of the
+    /// boundary, which is the half of that change this test is here to hold.
     #[test]
     fn only_the_short_delay_keeps_the_wrong_password_line() {
         use crate::security::attempts::delay_secs;
-        for n in 1..=4 {
+        for n in 1..=10 {
             assert!(
                 delay_secs(n) < SILENT_ERROR_DELAY_SECS,
                 "failure {n} would hide the reason"
             );
         }
-        for n in [5, 6, 7, 8] {
+        for n in [11, 12, 15, 16, 17] {
             assert!(
                 delay_secs(n) >= SILENT_ERROR_DELAY_SECS,
                 "failure {n} would show a stale error over its countdown"
@@ -3116,7 +3116,7 @@ mod tests {
         const EIGHT_HOURS: u64 = 28_800;
         const EIGHT_HOURS_I64: i64 = 28_800;
         let state = AttemptState {
-            count: 7,
+            count: crate::security::attempts::MAX_DELAY_TIER,
             last_fail_at: 1_700_000_000,
         };
         // Nothing elapsed: the whole delay is outstanding.

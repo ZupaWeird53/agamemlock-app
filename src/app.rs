@@ -795,6 +795,11 @@ pub struct App {
     /// Tab to pre-select the next time the Identity dialog opens.
     pub identity_initial_tab: Option<IdentityTab>,
     pub add_contact_name: String,
+    /// The last edit of the Add Contact name field had characters the field
+    /// does not accept, and they were dropped (`sanitize_contact_name`): the
+    /// tab says which characters it takes under the field until an edit is
+    /// accepted whole, the form is cleared, or the dialog closes.
+    pub add_contact_name_rejected: bool,
     pub add_contact_key: String,
     pub add_contact_key_error: String,
     pub add_contact_verified: bool,
@@ -1588,6 +1593,7 @@ impl App {
             identity_dialog_tab: 0,
             identity_initial_tab: None,
             add_contact_name: String::new(),
+            add_contact_name_rejected: false,
             add_contact_key: String::new(),
             add_contact_key_error: String::new(),
             add_contact_verified: false,
@@ -2334,6 +2340,7 @@ impl App {
         self.identity_initial_tab = None;
         // `add_contact_name` is wiped by `zeroize_secrets` above, not here: a
         // contact's name is vault content and `clear()` would leave it readable.
+        self.add_contact_name_rejected = false;
         self.add_contact_key.clear();
         self.add_contact_key_error.clear();
         self.add_contact_verified = false;
@@ -2655,6 +2662,7 @@ impl App {
             WindowFlow::Identity => {
                 // A contact's name is vault content.
                 self.add_contact_name.zeroize();
+                self.add_contact_name_rejected = false;
                 self.add_contact_key.clear();
                 self.add_contact_key_error.clear();
                 self.add_contact_verified = false;

@@ -1,11 +1,15 @@
 //! Failed-password attempt counter with escalating delay enforcement.
 //!
-//! Delays per consecutive failed attempt:
-//!   1–4 → 3 s, 5–6 → 600 s (10 min), 7+ → 28 800 s (8 h)
+//! Delays per consecutive failed attempt (the owner's schedule of 2026-12-19):
+//!   1 → 2 s, then one second more per failure up to 10 → 11 s,
+//!   11–15 → 600 s (10 min) each, 16+ → 28 800 s (8 h)
 //!
-//! The schedule is deliberately coarse and steep. Four guesses at three seconds
-//! covers the typo case; past that the assumption is a deliberate attack on a
-//! high-value secret store, and eight hours per guess is the correct price.
+//! Ten guesses at a few seconds each cover typos and a half-remembered
+//! password; the next five cost ten minutes apiece; past fifteen the
+//! assumption is a deliberate attack on a high-value secret store, and eight
+//! hours per guess is the price. The UI throttle bounds guessing through the
+//! application only: a copied vault file is attacked offline, where Argon2id
+//! is the control (see below).
 //!
 //! ## Which attempts it counts
 //!
@@ -110,8 +114,9 @@ type HmacSha256 = Hmac<Sha256>;
 pub fn delay_secs(n: u32) -> u64 {
     match n {
         0 => 0,
-        1..=4 => 3,
-        5..=6 => 600,
+        // 2 s for the first failure, one second more for each after it.
+        1..=10 => u64::from(n) + 1,
+        11..=15 => 600,
         _ => 28_800,
     }
 }
@@ -598,7 +603,7 @@ impl ChargedAttempt {
 /// Used as the penalty when an attempt cannot be charged to the trailer: if the
 /// count cannot be made to survive a relaunch, the session it happened in at
 /// least prices the guess at the schedule's ceiling.
-pub const MAX_DELAY_TIER: u32 = 7;
+pub const MAX_DELAY_TIER: u32 = 16;
 
 /// What the user is told when a failed attempt cannot be recorded because the
 /// vault file cannot be written.
@@ -1126,26 +1131,40 @@ mod tests {
     }
 
     #[test]
-    fn the_first_four_failures_cost_three_seconds_each() {
-        // The typo allowance: four guesses at three seconds apiece.
-        for n in 1u32..=4 {
-            assert_eq!(delay_secs(n), 3, "failure {n} must cost 3 s");
+    fn the_first_failure_costs_two_seconds() {
+        assert_eq!(delay_secs(1), 2);
+    }
+
+    #[test]
+    fn failures_two_to_ten_cost_one_second_more_each() {
+        // 2 s, 3 s, … 11 s: the cheap tier, one second steeper per failure.
+        for n in 2u32..=10 {
+            assert_eq!(
+                delay_secs(n),
+                delay_secs(n - 1) + 1,
+                "failure {n} must cost one second more than failure {}",
+                n - 1
+            );
+        }
+        assert_eq!(delay_secs(10), 11);
+    }
+
+    #[test]
+    fn failures_eleven_to_fifteen_cost_ten_minutes_each() {
+        for n in 11u32..=15 {
+            assert_eq!(delay_secs(n), 600, "failure {n} must cost 600 s");
         }
     }
 
     #[test]
-    fn the_fifth_failure_costs_ten_minutes() {
-        assert_eq!(delay_secs(5), 600);
+    fn the_sixteenth_failure_costs_eight_hours() {
+        assert_eq!(delay_secs(16), 28_800);
     }
 
     #[test]
-    fn the_sixth_failure_costs_ten_minutes() {
-        assert_eq!(delay_secs(6), 600);
-    }
-
-    #[test]
-    fn the_seventh_failure_costs_eight_hours() {
-        assert_eq!(delay_secs(7), 28_800);
+    fn max_delay_tier_is_the_first_eight_hour_failure() {
+        assert_eq!(delay_secs(MAX_DELAY_TIER), 28_800);
+        assert!(delay_secs(MAX_DELAY_TIER - 1) < 28_800);
     }
 
     #[test]
@@ -1165,7 +1184,7 @@ mod tests {
 
     #[test]
     fn delay_schedule_is_bounded_by_eight_hours() {
-        for n in 7u32..=200 {
+        for n in MAX_DELAY_TIER..=200 {
             assert_eq!(delay_secs(n), 28_800, "delay at n>={n} must be 28800s");
         }
     }
@@ -1182,10 +1201,10 @@ mod tests {
 
     #[test]
     fn delay_counts_down_from_the_recorded_failure() {
-        let s = state(3, 1_700_000_000); // 3 s schedule
-        assert_eq!(s.remaining_delay(1_700_000_000), Duration::from_secs(3));
-        assert_eq!(s.remaining_delay(1_700_000_002), Duration::from_secs(1));
-        assert_eq!(s.remaining_delay(1_700_000_003), Duration::ZERO);
+        let s = state(3, 1_700_000_000); // 4 s schedule
+        assert_eq!(s.remaining_delay(1_700_000_000), Duration::from_secs(4));
+        assert_eq!(s.remaining_delay(1_700_000_003), Duration::from_secs(1));
+        assert_eq!(s.remaining_delay(1_700_000_004), Duration::ZERO);
         assert_eq!(s.remaining_delay(1_700_000_999), Duration::ZERO);
     }
 
@@ -1193,66 +1212,68 @@ mod tests {
     fn restart_during_the_delay_does_not_clear_it() {
         // The whole point of persisting the timestamp: a relaunch two seconds
         // into a ten-minute penalty still owes 598 seconds.
-        let s = state(5, 1_700_000_000);
+        let s = state(11, 1_700_000_000);
         assert_eq!(s.remaining_delay(1_700_000_002), Duration::from_secs(598));
     }
 
     /// The short tier resumes across a relaunch on exactly the same terms as the
-    /// long ones, at its new length.
+    /// long ones, at each failure's own length.
     ///
-    /// Pinned separately because the first tier is the one that moved (5 s → 3 s)
-    /// and it is the only tier short enough that a relaunch could plausibly
-    /// outlast it: one second in, two are still owed, and the wait is over three
-    /// seconds after the failure and not before.
+    /// Pinned separately because the short tier is the only one short enough
+    /// that a relaunch could plausibly outlast it: one second in, all but one
+    /// second is still owed, and the wait is over at exactly the failure's own
+    /// delay after it and not before.
     #[test]
     fn the_short_tier_resumes_after_a_relaunch() {
-        for count in 1u32..=4 {
+        for count in 1u32..=10 {
             let s = state(count, 1_700_000_000);
+            let owed = delay_secs(count);
             assert_eq!(
                 s.remaining_delay(1_700_000_000),
-                Duration::from_secs(3),
-                "failure {count}: nothing elapsed, so the whole tier is owed"
+                Duration::from_secs(owed),
+                "failure {count}: nothing elapsed, so the whole delay is owed"
             );
             assert_eq!(
                 s.remaining_delay(1_700_000_001),
-                Duration::from_secs(2),
-                "failure {count}: one second in, two are still owed"
+                Duration::from_secs(owed - 1),
+                "failure {count}: one second in, the rest is still owed"
             );
             assert_eq!(
-                s.remaining_delay(1_700_000_003),
+                s.remaining_delay(1_700_000_000 + i64::try_from(owed).unwrap()),
                 Duration::ZERO,
-                "failure {count}: the tier is served at three seconds"
+                "failure {count}: the delay is served at {owed} seconds"
             );
         }
     }
 
     /// …and on the short tier a clock moved backwards, or a timestamp that was
-    /// never recorded, still costs the full three seconds rather than nothing.
+    /// never recorded, still costs the failure's full delay rather than nothing.
     ///
     /// The long tiers have had this pinned since the timestamp was persisted;
     /// the tier that changed length needs it too, because "the full delay" is
     /// now a different number.
     #[test]
     fn the_short_tier_charges_in_full_for_an_unusable_timestamp() {
-        for count in 1u32..=4 {
+        for count in 1u32..=10 {
+            let owed = Duration::from_secs(delay_secs(count));
             // A failure recorded in the future: the system clock moved back, or
             // the trailer was edited.
             assert_eq!(
                 state(count, 1_700_000_000).remaining_delay(1_600_000_000),
-                Duration::from_secs(3),
+                owed,
                 "failure {count}: a clock moved backwards shortened the wait"
             );
             // No time recorded at all.
             assert_eq!(
                 state(count, 0).remaining_delay(1_700_000_000),
-                Duration::from_secs(3),
+                owed,
                 "failure {count}: a missing timestamp bought a free guess"
             );
         }
     }
 
-    /// The delay schedule is specified in seconds — `DELAY_LONG` and
-    /// `DELAY_MAX` are seconds, and so is the trailer's timestamp arithmetic —
+    /// The delay schedule is specified in seconds — `delay_secs` returns
+    /// seconds, and so is the trailer's timestamp arithmetic —
     /// so these two assertions name the seconds the schedule promises.
     /// `clippy::duration_suboptimal_units` would have them read `from_hours(8)`
     /// and `from_mins(10)`, which is the same quantity spelled in a unit the
@@ -1260,7 +1281,7 @@ mod tests {
     #[test]
     #[allow(clippy::duration_suboptimal_units)]
     fn clock_moved_backwards_yields_the_full_delay() {
-        let s = state(7, 1_700_000_000); // 8 h schedule
+        let s = state(16, 1_700_000_000); // 8 h schedule
         assert_eq!(
             s.remaining_delay(1_600_000_000),
             Duration::from_secs(28_800)
@@ -1270,7 +1291,7 @@ mod tests {
     #[test]
     #[allow(clippy::duration_suboptimal_units)]
     fn missing_timestamp_yields_the_full_delay() {
-        let s = state(6, 0);
+        let s = state(15, 0);
         assert_eq!(s.remaining_delay(1_700_000_000), Duration::from_secs(600));
     }
 

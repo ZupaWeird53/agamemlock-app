@@ -177,27 +177,28 @@ pub fn wait_label_refresh(remaining: std::time::Duration) -> std::time::Duration
 ///
 /// | Consecutive failures | Delay | Shown |
 /// |---|---|---|
-/// | 1–4 | 3 s | nothing — just "Wrong password." |
-/// | 5 | 600 s | "2 attempts remaining before 8-hour lockout." |
-/// | 6 | 600 s | "1 attempt remaining before 8-hour lockout." |
-/// | 7+ | 28 800 s | nothing — the countdown says it all |
+/// | 1–10 | 2 s rising to 11 s | nothing — just "Wrong password." |
+/// | 11–13 | 600 s | nothing — the countdown says it all |
+/// | 14 | 600 s | "2 attempts remaining before 8-hour lockout." |
+/// | 15 | 600 s | "1 attempt remaining before 8-hour lockout." |
+/// | 16+ | 28 800 s | nothing — the countdown says it all |
 ///
-/// Why nothing for the first four: a counter that starts at the first typo
+/// Why nothing for the first ten: a counter that starts at the first typo
 /// tells a user who mistyped their password that they are being watched, which
-/// is alarming and useless — four cheap guesses is the typo allowance, and the
-/// three-second wait is its own feedback. Why nothing from the seventh: the
+/// is alarming and useless — ten cheap guesses is the typo allowance, and the
+/// few-second wait is its own feedback. Why nothing from the sixteenth: the
 /// eight-hour countdown is the whole message, and "0 attempts remaining" beside
 /// it would suggest the vault is gone rather than waiting.
 ///
 /// The two lines that *are* shown are the ones where a warning changes what the
-/// user does: at five and six failures the next mistake costs eight hours, and
-/// that is worth knowing before making it.
+/// user does: at fourteen and fifteen failures the next mistake costs eight
+/// hours, and that is worth knowing before making it.
 #[must_use]
 pub fn lockout_warning(failed_attempts: u32) -> Option<String> {
-    // The seventh failure is the first to cost eight hours, so after `n`
+    // The sixteenth failure is the first to cost eight hours, so after `n`
     // failures there are `MAX_DELAY_TIER - n` attempts left at the cheaper
     // rate. Taken from `security::attempts` rather than written as a literal
-    // `7`: this copy and the schedule it describes are the same fact,
+    // `16`: this copy and the schedule it describes are the same fact,
     // and a literal here would go stale in silence if the schedule ever moved.
     let remaining = crate::security::attempts::MAX_DELAY_TIER.checked_sub(failed_attempts)?;
     if !(1..=2).contains(&remaining) {
@@ -3712,22 +3713,23 @@ mod tests {
     /// deliberately does not mirror.
     #[test]
     fn the_lockout_warning_appears_only_for_the_last_two_cheap_attempts() {
-        // 1–4: nothing. Four cheap guesses is the typo allowance, and a counter
-        // that starts at the first typo is alarming and useless.
-        for n in 1..=4 {
+        // 1–13: nothing. Ten cheap guesses is the typo allowance, a counter
+        // that starts at the first typo is alarming and useless, and the first
+        // ten-minute countdowns are their own message.
+        for n in 1..=13 {
             assert_eq!(lockout_warning(n), None, "failure {n} showed a warning");
         }
-        // 5 and 6: the next mistake is expensive, and that is worth knowing.
+        // 14 and 15: the next mistake is expensive, and that is worth knowing.
         assert_eq!(
-            lockout_warning(5).as_deref(),
+            lockout_warning(14).as_deref(),
             Some("2 attempts remaining before 8-hour lockout.")
         );
         assert_eq!(
-            lockout_warning(6).as_deref(),
+            lockout_warning(15).as_deref(),
             Some("1 attempt remaining before 8-hour lockout.")
         );
-        // 7 and beyond: the eight-hour countdown is the whole message.
-        for n in [7, 8, 12, 100, u32::MAX] {
+        // 16 and beyond: the eight-hour countdown is the whole message.
+        for n in [16, 17, 20, 100, u32::MAX] {
             assert_eq!(lockout_warning(n), None, "failure {n} showed a warning");
         }
         // …and nothing before the first failure.
@@ -3740,24 +3742,25 @@ mod tests {
     fn the_warning_counts_down_to_the_first_eight_hour_delay() {
         use crate::security::attempts::delay_secs;
         const EIGHT_HOURS: u64 = 28_800;
-        // The seventh failure is the first to cost eight hours.
-        assert!(delay_secs(6) < EIGHT_HOURS);
-        assert_eq!(delay_secs(7), EIGHT_HOURS);
+        // The sixteenth failure is the first to cost eight hours.
+        assert!(delay_secs(15) < EIGHT_HOURS);
+        assert_eq!(delay_secs(16), EIGHT_HOURS);
 
-        // So after five failures there are two cheaper ones left (6 and 7 is
-        // wrong — 7 is already the expensive one), i.e. attempts 6 and 7 are
-        // what remain before the ceiling bites on the seventh.
-        assert!(lockout_warning(5).unwrap().starts_with('2'));
-        assert!(lockout_warning(6).unwrap().starts_with('1'));
+        // So after fourteen failures two attempts remain — the fifteenth, at
+        // ten minutes, and the sixteenth, the one the ceiling bites on.
+        assert!(lockout_warning(14).unwrap().starts_with('2'));
+        assert!(lockout_warning(15).unwrap().starts_with('1'));
     }
 
     /// Singular and plural, because "1 attempts" is the kind of thing a user
     /// reading a security warning notices.
     #[test]
     fn the_warning_agrees_with_itself_about_number() {
-        assert!(lockout_warning(6).unwrap().contains("1 attempt remaining"));
-        assert!(!lockout_warning(6).unwrap().contains("attempts"));
-        assert!(lockout_warning(5).unwrap().contains("2 attempts remaining"));
+        assert!(lockout_warning(15).unwrap().contains("1 attempt remaining"));
+        assert!(!lockout_warning(15).unwrap().contains("attempts"));
+        assert!(lockout_warning(14)
+            .unwrap()
+            .contains("2 attempts remaining"));
     }
 
     // ── Countdown repaint frequency ──────────────────────────────────────────
@@ -5896,7 +5899,8 @@ mod tests {
                     needs_recovery_code: needs_code,
                     error: crate::vault::error::ERR_MALFORMED,
                     delay_remaining: None,
-                    failed_attempts: 5,
+                    // The first count the lockout warning shows at.
+                    failed_attempts: crate::security::attempts::MAX_DELAY_TIER - 2,
                     busy: None,
                     from_settings: true,
                     placement: AREA,
@@ -6996,15 +7000,15 @@ mod tests {
     /// measured on what the window paints.
     #[test]
     fn the_restore_dialog_warns_on_the_last_two_cheap_attempts() {
-        for n in [0, 1, 4, 7, 8, 100] {
+        for n in [0, 1, 4, 10, 13, 16, 17, 100] {
             assert_eq!(restore_dialog_warning(n), None, "failure {n} warned");
         }
         assert_eq!(
-            restore_dialog_warning(5).as_deref(),
+            restore_dialog_warning(14).as_deref(),
             Some("2 attempts remaining before 8-hour lockout.")
         );
         assert_eq!(
-            restore_dialog_warning(6).as_deref(),
+            restore_dialog_warning(15).as_deref(),
             Some("1 attempt remaining before 8-hour lockout.")
         );
     }

@@ -174,7 +174,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 620 keys
+## The catalogue — 621 keys
 
 From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -490,6 +490,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `id_verification_not_saved` | Verification not saved | 確認は保存されていません |
 | `id_name_label` | Name: | 名前： |
 | `id_contact_name_hint` | Contact name (a–z, A–Z, 0–9) | 連絡先の名前（英字、数字） |
+| `id_contact_name_rejected` | Only English letters and digits: a–z, A–Z, 0–9. | 使用できるのは英字と数字だけです（a–z、A–Z、0–9）。 |
 | `id_their_key_label` | Their public key (agamem1…): | 相手の公開鍵（agamem1…）： |
 | `id_key_hint` | agamem1… | agamem1… |
 | `id_add` | Add | 追加 |
