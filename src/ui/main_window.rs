@@ -4668,8 +4668,15 @@ fn handle_shortcuts(ctx: &egui::Context, app: &mut crate::app::App) {
         refuse_blocked_shortcuts(ctx, app);
         return;
     }
-    // Only act when no dialog is open
+    // Every other shortcut acts only when no dialog is open. Ctrl+L is the
+    // exception here too (`BUG-12`): behind a small confirmation — New note,
+    // Delete, Unsaved Changes, Save Failed, Send Note, Name your vault, Incoming
+    // Secure Note, which shows decrypted text — it did nothing, although §12 and
+    // §16 promise it locks from anywhere in the main window, immediately.
     if app.active_dialog != ActiveDialog::None {
+        if consume_physical(ctx, egui::Modifiers::CTRL, egui::Key::L) {
+            cmd_lock_with_save(app);
+        }
         return;
     }
 
@@ -8824,6 +8831,40 @@ mod tests {
         );
         assert_eq!(app.screen, crate::app::AppScreen::Lock);
         assert!(app.vault.is_none());
+    }
+
+    /// `BUG-12`: Ctrl+L locks behind a small confirmation as well, the
+    /// Incoming Secure Note above all, which shows decrypted text.
+    #[test]
+    fn ctrl_l_locks_behind_a_small_confirmation() {
+        for dialog in [
+            ActiveDialog::NewNote,
+            ActiveDialog::DeleteConfirm,
+            ActiveDialog::SecureImportPreview,
+        ] {
+            let ctx = crate::app::test_context();
+            let mut app = app_with_note(&ctx, "hello", false);
+            app.open_dialog(dialog.clone());
+            let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+            let _ = frame_at(
+                &ctx,
+                &mut app,
+                0.1,
+                vec![egui::Event::Key {
+                    key: egui::Key::L,
+                    physical_key: Some(egui::Key::L),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::CTRL,
+                }],
+            );
+            assert_eq!(
+                app.screen,
+                crate::app::AppScreen::Lock,
+                "Ctrl+L did not lock behind {dialog:?}"
+            );
+            assert!(app.vault.is_none(), "{dialog:?}");
+        }
     }
 
     /// `Ctrl+L`'s description must not name a menu item that no longer exists.
