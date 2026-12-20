@@ -1216,7 +1216,11 @@ Every operation that derives a key runs on the `jobs` worker; exactly one may be
 in flight (`App::pending`), and every spawn site refuses rather than queueing
 when the slot is taken. Refusing in front of the file picker is deliberate:
 after it, the user would have chosen a destination for an operation that cannot
-start.
+start. The lock screen's **Restore from backup** and **Create New Vault**, and
+the Replace dialog's destructive button, are disabled while a job is out
+(`BUG-14`): an unlock lands in `finish_unlock` whatever the screen has done
+since, so a vault replaced behind a running unlock used to be opened anyway and
+written back by its first save.
 
 ### 7.1 Unlock
 

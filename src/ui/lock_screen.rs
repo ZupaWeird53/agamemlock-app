@@ -562,7 +562,14 @@ fn show_unlock_mode(
     // once, not something the password screen has to carry every time it is
     // drawn, and the lock screen is the one screen in the application with no
     // height to spare.
-    show_recovery_actions(ui, ctx, app, INPUT_W, !verifying);
+    //
+    // `BUG-14`: and not while a job is out either. An unlock in flight lands in
+    // `finish_unlock` whatever the screen has done since, so a Create pressed
+    // behind it could destroy the vault the unlock was about to open — and that
+    // vault's first save then wrote it back — and a Restore could put its
+    // dialogs under the main window. Every other spawn site refuses rather than
+    // queueing (§12); these two now do as well.
+    show_recovery_actions(ui, ctx, app, INPUT_W, !verifying && app.pending.is_none());
 }
 
 /// What the lock screen's reserved notice slot says while the cryptographic
@@ -861,7 +868,8 @@ fn show_replace_vault_dialog(ctx: &egui::Context, app: &mut crate::app::App) {
             ui.add_space(12.0);
             crate::ui::snap_cursor_to_pixel(ui);
 
-            let armed = app.replace_vault_input == CONFIRM_WORD;
+            // `BUG-14`: never with a job in flight — see `show_recovery_actions`.
+            let armed = app.replace_vault_input == CONFIRM_WORD && app.pending.is_none();
 
             // A row exactly the button's height: in an unsized row egui
             // centred the 30 px button on an 18 px row and put it on a half
@@ -2594,6 +2602,50 @@ mod tests {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, fill)| fill)
             .expect("nothing is painted around the text")
+    }
+
+    /// `BUG-14`: while a job is out — an unlock deriving, above all — neither
+    /// recovery action answers a click, so a Create cannot destroy the vault the
+    /// unlock is about to open.
+    #[test]
+    fn the_recovery_actions_are_dead_while_a_job_is_out() {
+        let dir = crate::platform::redirect_vault_dir("bug14_recovery_while_busy");
+        // Only its presence matters: it is what a Create would offer to replace.
+        std::fs::write(dir.join(crate::vault::storage::VAULT_FILE), [0x5Au8; 64]).unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.startup = crate::app::Startup::Ready;
+        let labels = [
+            crate::i18n::t().lock_create_new_vault,
+            crate::i18n::t().lock_restore_from_backup,
+        ];
+        let _ = create_frame(&ctx, &mut app, Vec::new());
+        let idle = create_frame(&ctx, &mut app, Vec::new());
+        let idle_fills = labels.map(|label| fill_around(&idle, painted_at(&idle, label)));
+
+        // An unlock that never reports: the worker's end is kept, never sent on.
+        let (_worker, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Unlock,
+            rx,
+        ));
+        let _ = create_frame(&ctx, &mut app, Vec::new());
+        let out = create_frame(&ctx, &mut app, Vec::new());
+        for (label, idle_fill) in labels.iter().zip(idle_fills) {
+            assert_ne!(
+                fill_around(&out, painted_at(&out, label)),
+                idle_fill,
+                "{label:?} is drawn live while an unlock is deriving"
+            );
+        }
+        let create = painted_at(&out, crate::i18n::t().lock_create_new_vault).center();
+        click_in_create(&ctx, &mut app, create);
+        assert!(
+            !app.show_replace_vault_confirm && !app.lock_create_mode,
+            "Create answered a click behind a running unlock"
+        );
+        assert!(dir.join(crate::vault::storage::VAULT_FILE).exists());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     /// A press and a release at `pos`, each in a frame of its own.
