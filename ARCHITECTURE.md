@@ -1806,9 +1806,15 @@ The same six-line checklist is under every new-password field — the sixth is
 required* — a dash in grey, not a tick — once the password passes twenty
 characters, with the submit button disabled until every line is satisfied;
 **checklist and button are computed from one function**, so they cannot
-disagree. The strength meter is held to the same rule: a password the
-validator refuses is always rated at the meter's lowest level ("Very weak"),
+disagree. The four-segment strength meter (`password_strength`, on the create
+screen and the other new-password screens) is held to the same rule: a password
+the validator refuses is always rated at the meter's lowest level ("Very weak"),
 however long it is (`the_meter_never_rates_a_refused_password_above_its_lowest_level`).
+The Change Master Password dialog's eight-segment meter
+(`master_password_score`) is **not**: it grades length first and character
+classes after, so a 12-character password missing a class reads "Weak" or
+"Medium" while the checklist beside it, and the disabled button, refuse it —
+by design, pinned by `the_meter_does_not_promise_the_policy_will_accept`.
 
 **Unlocking never calls the validator**, so a vault created under an older,
 looser rule still opens: the policy applies only where a password is *chosen*.

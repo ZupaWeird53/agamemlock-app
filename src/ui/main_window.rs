@@ -4076,7 +4076,15 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
         }
 
         ActiveDialog::SecureImportPreview => {
-            if crate::ui::identity_dialog::show_secure_import_preview(ctx, app) {
+            // `BUG-21`: closed only if it is still what is open. An import made
+            // while a note has unsaved edits selects the imported note through
+            // `switch_to_note`, which puts the Unsaved Changes question up in
+            // the preview's place; closing "the dialog" here used to close that
+            // question in the frame it opened, leaving the user on the old note
+            // with the imported one never selected.
+            if crate::ui::identity_dialog::show_secure_import_preview(ctx, app)
+                && app.active_dialog == ActiveDialog::SecureImportPreview
+            {
                 app.close_dialog();
             }
         }
@@ -9000,6 +9008,60 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `BUG-21`: importing an `.agasec` note while the open note has unsaved
+    /// edits asks the Unsaved Changes question, and the question stays up.
+    #[test]
+    fn an_import_over_unsaved_edits_keeps_the_unsaved_question_up() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        app.vault_uuid = Some([4u8; 16]);
+        app.secure_import_note = Some(crate::notes::model::Note {
+            id: [8u8; 16],
+            title: "Incoming".to_owned(),
+            content: "from a contact".to_owned(),
+            created_at: 0,
+            modified_at: 0,
+            section: None,
+        });
+        app.open_dialog(ActiveDialog::SecureImportPreview);
+        // An `egui::Window` lays itself out invisibly on its first frame.
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let shapes = frame_at(&ctx, &mut app, 0.1, Vec::new());
+        let import = shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(shape)
+                    if shape.galley.text() == crate::i18n::t().incoming_import =>
+                {
+                    Some(shape.galley.rect.translate(shape.pos.to_vec2()).center())
+                }
+                _ => None,
+            })
+            .expect("the preview painted no Import button");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: import,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.2,
+            vec![egui::Event::PointerMoved(import), button(true)],
+        );
+        let _ = frame_at(&ctx, &mut app, 0.3, vec![button(false)]);
+
+        assert!(
+            matches!(
+                app.active_dialog,
+                ActiveDialog::UnsavedChangesConfirm { .. }
+            ),
+            "the unsaved-changes question did not stay up: {:?}",
+            app.active_dialog
+        );
+    }
+
     /// `BUG-20`: Escape that closes a window closes only the window; an
     /// active search stays as it was, as it does when the `✕` closes it.
     #[test]
