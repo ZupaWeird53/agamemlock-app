@@ -1393,12 +1393,57 @@ fn persist_vault(app: &mut App) -> Result<(), String> {
         _ => Ok(()),
     };
     app.set_vault_file_lock(crate::vault::storage::acquire_vault_file_lock());
+    // `BUG-13`: the same record `main_window::persist_vault` keeps (`R-01`). An
+    // imported note or a contact is in the open payload whether or not this
+    // write landed, and the editor's buffers know nothing of it, so without the
+    // flag a failed write here showed a few seconds of status text and then let
+    // Ctrl+Q, the lock and the auto-lock go ahead as if nothing were pending.
+    app.unsaved_on_disk = result.is_err();
     result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `BUG-13`: a write from this module that does not land is recorded as
+    /// work not on disk, exactly as one from the editor is — and one that does
+    /// land answers it.
+    #[test]
+    fn a_failed_save_from_the_exchange_is_recorded_as_not_on_disk() {
+        use crate::crypto::kdf::{KdfAlgorithm, KdfParams, SessionKey};
+        // A directory with no vault in it: `save_vault` fails on the live file
+        // it has to read first.
+        crate::platform::redirect_vault_dir("bug13_exchange_save_fails");
+        let ctx = crate::app::test_context();
+        let mut app = App::with_context(&ctx, None);
+        let mut vault = crate::notes::model::VaultPayload::new(0);
+        vault
+            .add_note([3u8; 16], "Imported", "from a contact", 0)
+            .unwrap();
+        app.vault = Some(vault);
+        app.vault_uuid = Some([9u8; 16]);
+        let kdf = KdfParams {
+            algorithm: KdfAlgorithm::Argon2id,
+            m_cost: KdfParams::MIN_M_COST,
+            t_cost: KdfParams::MIN_T_COST,
+            p_cost: KdfParams::MIN_P_COST,
+        };
+        app.session_key = Some(SessionKey::for_salt(b"bug13", [0x5A; 32], &kdf).expect("a key"));
+
+        assert!(
+            persist_vault(&mut app).is_err(),
+            "the save was meant to fail"
+        );
+        assert!(
+            app.unsaved_on_disk,
+            "a failed write from the Exchange left nothing to say the work is not on disk"
+        );
+        assert!(
+            app.has_unsaved_changes(),
+            "the quit and lock guards cannot see it"
+        );
+    }
 
     /// Window size the whole GUI is laid out for.
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);

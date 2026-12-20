@@ -1767,8 +1767,10 @@ pub(crate) fn persist_vault(app: &mut crate::app::App) -> bool {
     match result {
         Ok(()) => {
             // The disk now holds what memory holds, so whatever an earlier
-            // failure recorded is answered — `R-01`. This is the only thing
-            // that clears the flag while a session is open.
+            // failure recorded is answered — `R-01`. A successful save is the
+            // only thing that clears the flag while a session is open: this one,
+            // or the Exchange's own (`ui::identity_dialog::persist_vault`,
+            // `BUG-13`), which writes the same payload.
             app.unsaved_on_disk = false;
             true
         }

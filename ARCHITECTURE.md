@@ -720,8 +720,9 @@ indefinitely for exactly the person sitting at an unlocked machine.
 
 Locking wipes the decrypted vault and every editor buffer, releases the vault
 file handle and clears the clipboard immediately (§6.5). **The save before the
-lock is attempted, and a save that fails is reported**: it goes through the one
-`persist_vault` every save path uses, a write that cannot complete (a full disk,
+lock is attempted, and a save that fails is reported**: it goes through
+`main_window::persist_vault`, the editor's save path (§7.3 names the Exchange's
+second one), a write that cannot complete (a full disk,
 a file an antivirus holds) does not stop the lock, and
 `App::save_edits_before_locking` hands the lock screen the reason. What is lost
 is lost loudly.
@@ -1353,10 +1354,13 @@ Failure paths that remain:
   shown for `SECURITY_NOTICE_SECS`, every guard built on the predicate sees the
   work — auto-lock (§6.3), the window closing (§12), a note switch, a backup —
   and the auto-lock hands the lock screen the reason.
-* Identity and contact changes go through a **second** save path
-  (`ui::identity_dialog::persist_vault`), which reports its own failures but does
-  not feed the editor's unsaved-work predicate. A contact added while the disk is
-  full is reported, and then lost at the lock.
+* Identity and contact changes, and an imported `.agasec` note, go through a
+  **second** save path (`ui::identity_dialog::persist_vault`). It reports its own
+  failures and, since `BUG-13`, keeps the same record the editor's path keeps: a
+  write that does not land sets `App::unsaved_on_disk`, so the indicator, the
+  quit question and the pre-lock save all see it, and one that lands clears it.
+  It used to set nothing, so a note imported while the disk was full was shown
+  as a status line for a few seconds and then lost at the next quit or lock.
 
 ### 7.4 Backup
 
