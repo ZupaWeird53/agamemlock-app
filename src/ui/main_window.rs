@@ -2678,9 +2678,23 @@ pub(crate) fn finish_backup(app: &mut crate::app::App, result: Result<(), String
             app.backup_recovery_code = None;
             app.backup_staged = None;
             app.backup_code_saved = false;
-            app.open_dialog(ActiveDialog::BackupPassword);
-            app.backup_pw_error =
+            let backup_failed =
                 crate::i18n::fill(t().backup_error, &[("error", &core_message(&e))]);
+            // `BUG-17`: the backup's window closes once the job is spawned, so
+            // by the time the job fails the user may have opened another — Tag
+            // Names with half-typed names, Identity, Settings. Reopening the
+            // backup window here replaced it, and `open_dialog`'s clean-up of the
+            // window it replaced wiped what was typed there. With something else
+            // up, the failure is reported on the status line instead, for as
+            // long as a failed save is, and the user starts the backup again.
+            let something_else_is_open = app.active_dialog != ActiveDialog::None
+                && app.active_dialog.flow() != Some(crate::app::WindowFlow::Backup);
+            if something_else_is_open {
+                app.set_status_for(backup_failed, crate::app::SECURITY_NOTICE_SECS);
+            } else {
+                app.open_dialog(ActiveDialog::BackupPassword);
+                app.backup_pw_error = backup_failed;
+            }
         }
     }
 }
@@ -8967,6 +8981,35 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `BUG-17`: a backup that fails while another window is open does not
+    /// replace that window, and so does not wipe what was typed into it.
+    #[test]
+    fn a_failed_backup_does_not_replace_the_window_that_is_open() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.open_dialog(ActiveDialog::SectionNames);
+        app.section_names_buf[0] = "Half-typed".to_owned();
+
+        finish_backup(&mut app, Err("the USB stick was pulled".to_owned()));
+
+        assert_eq!(app.active_dialog, ActiveDialog::SectionNames);
+        assert_eq!(
+            app.section_names_buf[0], "Half-typed",
+            "the open window was wiped"
+        );
+        assert!(
+            app.status_message.contains("the USB stick was pulled"),
+            "the failure was not reported: {:?}",
+            app.status_message
+        );
+
+        // With nothing open, the backup window comes back with the error, as before.
+        app.close_dialog();
+        finish_backup(&mut app, Err("disk full".to_owned()));
+        assert_eq!(app.active_dialog, ActiveDialog::BackupPassword);
+        assert!(app.backup_pw_error.contains("disk full"));
+    }
+
     /// `BUG-16`: a failed Enable TPM comes back on the password step, with its
     /// error, not on the explanation, which draws none.
     #[test]
@@ -12132,6 +12175,9 @@ mod tests {
             "msg" | "e.to_string()" | "core_message(&e)" | "refused.to_string()" | "status" => {
                 Vec::new()
             }
+            // `BUG-17`: a failed backup reported on the status line; the
+            // error itself is an operating-system one, exempt as `msg` is.
+            "backup_failed" => vec![fixed_part(crate::i18n::t().backup_error)],
             "save_exchange_file(&path, &bytes, &contact.name)" => vec![
                 fixed_part("Sent to {contact_name} \u{2014} file saved."),
                 fixed_part("Failed to save: {e}"),

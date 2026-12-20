@@ -1440,6 +1440,11 @@ process killed mid-backup is not in Settings → Delete leftover files' list
 `vault-safety-` and `vault-unreadable-` prefixes only); the panic wipe still
 destroys it, because the wipe classifies by header.
 
+A failed backup reopens the password screen with the error — unless another
+window has been opened meanwhile (the backup's own window closes once the job
+starts), in which case the error goes to the status line and that window is left
+as it is (`BUG-17`): reopening used to replace it and wipe what was typed there.
+
 Backups **accumulate without bound** (`B-07`), each an independent offline
 target under its own password *and* recovery code, so the weakest password ever
 chosen sets the strength of the weakest copy; the one-line notice after a backup
