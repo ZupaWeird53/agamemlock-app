@@ -3979,10 +3979,19 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
         }
 
         ActiveDialog::WipeFinalConfirm => {
+            // `BUG-10`: the clock starts when this dialog is opened
+            // (`App::open_dialog`); `get_or_insert` only covers a dialog put up
+            // some other way, and starts it now rather than arming at once.
+            let shown_at = *app
+                .wipe_final_shown_at
+                .get_or_insert_with(std::time::Instant::now);
+            let armed_in =
+                crate::ui::dialogs::WIPE_FINAL_ARM_DELAY.saturating_sub(shown_at.elapsed());
             if let Some(outcome) = crate::ui::dialogs::show_wipe_final_confirm_dialog(
                 ctx,
                 placement,
                 app.opened_from_settings,
+                armed_in,
             ) {
                 match outcome {
                     Ok(()) => {

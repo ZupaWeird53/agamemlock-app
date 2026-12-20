@@ -576,6 +576,10 @@ pub struct App {
     /// holds — see [`crate::ui::forget_every_text_edit_state`] (`SEC-01`).
     /// `lock` itself has no `egui::Context` to do it with.
     pub(crate) forget_text_edit_state: bool,
+    /// When the final wipe confirmation was opened, for its arming delay
+    /// (`BUG-10`, `ui::dialogs::WIPE_FINAL_ARM_DELAY`). Set by
+    /// [`App::open_dialog`] every time that dialog is opened.
+    pub(crate) wipe_final_shown_at: Option<Instant>,
     /// The job a deferred lock is waiting for, and what it reported — set by
     /// [`App::request_lock`], filled in by [`App::poll_pending_job`], and read
     /// once by [`App::complete_deferred_lock`]. `None` whenever no lock is
@@ -1666,6 +1670,7 @@ impl App {
             unsaved_on_disk: false,
             lock_saves_edits: false,
             forget_text_edit_state: false,
+            wipe_final_shown_at: None,
             lock_awaited_job: None,
             // Nothing is open yet, so nothing is wanted: the first sync asks for
             // no affinity, and retries until the native window exists.
@@ -2615,6 +2620,9 @@ impl App {
         }
         self.dialog_step = 0;
         self.dialog_page = 0;
+        if dialog == ActiveDialog::WipeFinalConfirm {
+            self.wipe_final_shown_at = Some(Instant::now());
+        }
         self.active_dialog = dialog;
     }
 

@@ -2467,10 +2467,22 @@ pub(crate) fn tag_names_instruction() -> String {
 /// separate, deliberate one — and its button is deliberately **not** bound to
 /// Enter: the previous dialog already consumed an Enter press, and inheriting it
 /// here would let one keystroke fall through both confirmations.
+/// How long [`show_wipe_final_confirm_dialog`]'s button stays disabled after
+/// the dialog appears (`BUG-10`).
+///
+/// [Wipe Forever], which opens this dialog, and [Permanently Wipe] are both the
+/// rightmost button of the same footer, so they overlap on screen: the second
+/// click of a double-click on the first used to land on the second, and egui
+/// reports it as a click — a wipe nobody decided on. Windows' default
+/// double-click time is 500 ms; one second is longer than that and still
+/// shorter than anyone reads the dialog's three lines in.
+pub const WIPE_FINAL_ARM_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+
 pub fn show_wipe_final_confirm_dialog(
     ctx: &egui::Context,
     placement: window::Placement,
     from_settings: bool,
+    armed_in: std::time::Duration,
 ) -> Option<Result<(), Leave>> {
     let at = step_of(0, 1);
     let spec = window::Spec::sub(
@@ -2489,7 +2501,14 @@ pub fn show_wipe_final_confirm_dialog(
         );
         window::text(ui, t().wipe_all_notes, TEXT);
         window::text(ui, t().wipe_cannot_undo, TEXT);
-        let wipe_btn = footer.add(
+        // `BUG-10`: dead until the arming delay has passed, so the destructive
+        // click cannot be the second half of the double-click that opened this.
+        let armed = armed_in.is_zero();
+        if !armed {
+            ui.ctx().request_repaint_after(armed_in);
+        }
+        let wipe_btn = footer.add_enabled(
+            armed,
             egui::Button::new(
                 RichText::new(t().wipe_permanently)
                     .color(DANGER)
@@ -2497,7 +2516,7 @@ pub fn show_wipe_final_confirm_dialog(
             )
             .min_size(Vec2::new(160.0, window::BUTTON_H)),
         );
-        if wipe_btn.clicked() {
+        if armed && wipe_btn.clicked() {
             result = Some(Ok(()));
         }
     });
@@ -6010,7 +6029,7 @@ mod tests {
                 "Permanently Wipe",
             ],
             |ctx| {
-                let _ = show_wipe_final_confirm_dialog(ctx, AREA, true);
+                let _ = show_wipe_final_confirm_dialog(ctx, AREA, true, std::time::Duration::ZERO);
             },
         );
     }
@@ -6595,6 +6614,43 @@ mod tests {
         run(vec![button(false)], &mut show).0
     }
 
+    /// `BUG-10`: [Permanently Wipe] cannot be pressed until the arming delay
+    /// has passed — so the second click of a double-click on [Wipe Forever],
+    /// which lands where this button is drawn, wipes nothing — and can be once
+    /// it has.
+    #[test]
+    fn the_final_wipe_button_ignores_clicks_until_it_is_armed() {
+        let click_on_the_button = |armed_in: std::time::Duration| {
+            let ctx = ctx();
+            let mut result = None;
+            let mut show = |ctx: &egui::Context| {
+                if let Some(r) = show_wipe_final_confirm_dialog(ctx, AREA, true, armed_in) {
+                    result = Some(r);
+                }
+            };
+            let _ = run(&ctx, Vec::new(), &mut show);
+            let out = run(&ctx, Vec::new(), &mut show);
+            let button = at(&out, crate::i18n::t().wipe_permanently)
+                .expect("the final confirmation painted no wipe button");
+            let [press, release] = click_events(button.center());
+            let _ = run(&ctx, press, &mut show);
+            let _ = run(&ctx, release, &mut show);
+            result
+        };
+        assert!(
+            click_on_the_button(WIPE_FINAL_ARM_DELAY).is_none(),
+            "a click before the arming delay reached the wipe"
+        );
+        assert!(
+            matches!(click_on_the_button(std::time::Duration::ZERO), Some(Ok(()))),
+            "an armed button did not answer its click"
+        );
+        assert!(
+            WIPE_FINAL_ARM_DELAY >= std::time::Duration::from_millis(500),
+            "the delay is shorter than Windows' default double-click time"
+        );
+    }
+
     /// Presses Escape on one dialog and reports what it returned.
     fn press_escape<T>(mut show: impl FnMut(&egui::Context) -> Option<T>) -> Option<T> {
         let ctx = ctx();
@@ -6666,7 +6722,7 @@ mod tests {
             show_wipe_confirm_dialog(ctx, AREA, &mut input, true)
         });
         same!(crate::i18n::t().wipe_final_title, |ctx| {
-            show_wipe_final_confirm_dialog(ctx, AREA, true)
+            show_wipe_final_confirm_dialog(ctx, AREA, true, std::time::Duration::ZERO)
         });
         same!(crate::i18n::t().backup_password_title, |ctx| {
             let (mut a, mut b, mut e) = (String::new(), String::new(), String::new());

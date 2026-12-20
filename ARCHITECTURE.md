@@ -1113,7 +1113,12 @@ the pointer; its accessible name is "Wipe". It destroys everything in the vault 
 hold vault content and exits. **Two confirmations, one of which is typing
 `WIPE`; there is no undo**, and the only control that destroys anything is the
 confirm button of the second one: the `✕`, Escape and `← Back` all abandon from
-either step.
+either step. That button is **disabled for its first second**
+(`ui::dialogs::WIPE_FINAL_ARM_DELAY`, `BUG-10`): it is the rightmost button of the
+same footer as the first step's [Wipe Forever], so the two overlap on screen, and
+the second click of a double-click on the first used to land on it and wipe.
+One second is longer than Windows' default double-click time (500 ms). Pinned by
+`ui::dialogs::tests::the_final_wipe_button_ignores_clicks_until_it_is_armed`.
 
 Each target is overwritten in three passes — zeros, then ones, then `OsRng`
 random — and then deleted, and the machine-local Restore attempt entries go too,
