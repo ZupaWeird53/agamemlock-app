@@ -295,8 +295,9 @@ pub fn longest_run(password: &str) -> usize {
 ///
 /// The space is included: it is printable, it is not alphanumeric, and a
 /// passphrase that uses spaces should not be told it needs punctuation.
-/// Control characters are not — they cannot be typed into the GUI's fields,
-/// which filter to printable ASCII.
+/// Control characters are not. The GUI's fields filter to ASCII
+/// (`ui::dialogs::sanitize_password_input`), which keeps a pasted TAB: such a
+/// character counts towards the length and is not a special character.
 #[must_use]
 pub fn is_special(c: char) -> bool {
     c.is_ascii() && !c.is_ascii_alphanumeric() && !c.is_ascii_control()

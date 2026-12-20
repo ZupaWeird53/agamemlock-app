@@ -609,9 +609,10 @@ pub(crate) fn verifying_button() -> &'static str {
 /// The delay, in seconds, at which the button's countdown replaces the
 /// "Wrong password." line rather than sitting under it.
 ///
-/// The schedule's steps are 3 s, 600 s and 28 800 s, so this sits between the
-/// first and the second: the three-second pause keeps its explanation, the
-/// ten-minute and eight-hour ones speak for themselves.
+/// The schedule's steps are 2–11 s, 600 s and 28 800 s
+/// (`security::attempts::delay_secs`), so this sits between the first and the
+/// second: the short pauses keep their explanation, the ten-minute and
+/// eight-hour ones speak for themselves.
 const SILENT_ERROR_DELAY_SECS: u64 = 60;
 
 /// The screen's primary button: dark navy, gold under the pointer.

@@ -3086,7 +3086,7 @@ fn start_tpm_job(ctx: &egui::Context, app: &mut crate::app::App, enable: bool) {
     // rename inside it fails with os error 5 — see `apply_password_change`.
     //
     // Same window, same reasoning: the vault file is **unlocked for the whole
-    // job** — three Argon2id derivations, a file write, and on the disable path
+    // job** — two Argon2id derivations, a file write, and on the disable path
     // an NCrypt key deletion and an orphan sweep — roughly two seconds, against
     // the milliseconds a rename took. `apply_password_change` carries the
     // argument for why that is acceptable; it applies here unchanged, and the

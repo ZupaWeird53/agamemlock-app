@@ -726,7 +726,7 @@ fn rename_is_worth_retrying(e: &std::io::Error) -> bool {
 /// `R-04` — renames `from` onto `to`, retrying the two transient Windows codes.
 ///
 /// The one rename both write paths make: this module's [`atomic_write`] and
-/// `backup::restore`'s own atomic write. One function so that the retry rule
+/// [`write_bytes_to`]. One function so that the retry rule
 /// cannot be in one of them and missing from the other.
 ///
 /// Nothing is retried off Windows and nothing permanent is retried on it — see

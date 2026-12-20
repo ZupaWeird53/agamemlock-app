@@ -16,19 +16,26 @@ computer:
 
 - Your notes, contacts, keys and settings — including the auto-lock time and
   whether screen capture is blocked — are in one encrypted vault file in the
-  app's own folder.
+  app's own folder. Two things in that file are not encrypted: the vault name
+  you chose, and the count of failed unlock attempts with the time of the last
+  one (protected against tampering, not hidden).
 - The interface language is in a small plain-text file in the same folder.
-- If a save or a restore is interrupted, the same folder can also hold a copy of
-  the vault file, which is no more readable than the vault itself.
-- After you restore a backup, a counter of restore attempts is kept in your own
-  Windows user registry (HKEY_CURRENT_USER\Software\AgamemLock), protected with
-  Windows Data Protection.
+- When you restore a backup, the vault it replaces is kept in the same folder as
+  a safety copy, unless you delete it. If a save is interrupted, the folder can
+  also hold a copy of the vault file. Each copy is no more readable than the
+  vault itself.
+- When a password is tried on a backup and fails, a counter of those attempts is
+  kept in your own Windows user registry
+  (HKEY_CURRENT_USER\Software\AgamemLock), protected with Windows Data
+  Protection, until the backup is opened.
 - If you turn on TPM protection, Windows creates a key in this computer's TPM,
-  named "AgamemLock-" followed by the vault's ID.
+  named "AgamemLock-" followed by a random identifier.
 - Backups and exchange files are written only where you choose to save them.
 - Text you copy goes to the Windows clipboard. AgamemLock asks Windows to keep
-  it out of clipboard history and the cloud clipboard, and clears it after 30
-  seconds or when the vault locks, unless you have copied something else since.
+  it out of clipboard history and the cloud clipboard, as far as Windows lets it
+  (if another program is holding the clipboard at that moment, the copy is made
+  without that request), and clears it after 30 seconds or when the vault locks,
+  unless you have copied something else since.
 
 **Uninstalling** the app deletes its folder — the vault, the language file and
 any copies included — and Windows removes the registry entry with it. Backups

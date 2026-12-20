@@ -88,11 +88,11 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `backup/restore.rs` | Full-vault backup and re-encrypt restore | `SAFETY_PREFIX`, `backup_vault`, `default_vault_backup_name` |
 | `backup/secure_exchange.rs` | The `.agasec` point-to-point note exchange and its own wire type | `secure_export`, `secure_import`, `ExchangeNote`, `MAX_EXCHANGE_FILE_BYTES` |
 | `security/attempts.rs` | The failed-attempt throttle: trailer and machine-local record | `delay_secs`, `TrailerKey`, `Charge`, `initial_trailer` |
-| `security/tpm.rs` | NCrypt hardware binding and the orphan-key sweep | `seal`, `unseal`, `KeepSet`, `cleanup_orphan_tpm_keys` |
+| `security/tpm.rs` | NCrypt hardware binding and the orphan-key sweep | `seal_supplement`, `unseal_supplement`, `KeepSet`, `cleanup_orphan_tpm_keys` |
 | `security/wipe.rs` | The panic wipe | `execute_vault_wipe`, `begin_vault_destruction` |
 | `security/password.rs` | The password policy | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check` |
 | `security/clipboard.rs` | Copy channel and auto-clear, and the recovery code's direct, fail-closed write | `CLIPBOARD_CLEAR_AFTER`, `write_recovery_code` |
-| `security/autolock.rs` | The auto-lock countdown | `AUTOLOCK_OPTIONS` |
+| `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer`, `MAX_LOCK_DEFERRAL` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
 | `security/memlock.rs` | `VirtualLock` / `VirtualUnlock` | `lock_memory`, `unlock_memory` |
 | `security/crash_guard.rs` | `PRIV-01`: crash reports without secrets — the panic-path wipe, the registered key buffers excluded from Windows Error Reporting, and no heap in a report | `install`, `register_owner`, `turn`, `register_secret`, `CrashWipe` |
 | `security/crash_drill.rs` | Development builds only (feature `crash-drill`, refuses a release build): crashes on purpose for the manual WER dump check | `tick`, `Mode` |
@@ -151,7 +151,7 @@ symbol the call sites are in; the last column links to the section of
 | CSPRNG | `rand` 0.8.8 | `getrandom` | `OsRng` — the only randomness source | `crypto::random` | §5 |
 | Zeroization | `zeroize` 1.9.0 | `derive` | `Drop` → wipe on every secret-bearing type | throughout | §6.4 |
 | Base58 | `bs58` 0.5.1 | default | Identity public-key encoding (`agamem1…`); the recovery code's Crockford base32 is the module's own code | `crypto::identity` | §5.5 |
-| Hex | `hex` 0.4.3 | default | UUID and key-name formatting | `platform::machine_store`, `security::tpm` | §6.2 |
+| Hex | `hex` 0.4.3 | default | Hex renderings: the machine-local counter's entry name, the single-instance mutex name, key fingerprints, the vault ID in Settings | `security::attempts`, `security::single_instance`, `crypto::identity`, `ui::info_screen` | §6.2 |
 
 ### Platform, UI and data
 
@@ -159,8 +159,8 @@ symbol the call sites are in; the last column links to the section of
 |---|---|---|---|---|---|
 | UI framework | `eframe` 0.36.2, `egui` 0.36.2 | default | The single 599 × 414 viewport and every window inside it | `ui::*`, `main.rs` | §12 |
 | Serialisation | `serde` 1.0.230, `bincode` 1.3.3 | `derive` | The vault payload's on-disk byte layout | `vault::format` | §4 |
-| UUIDs | `uuid` 1.26.1 | `v4` | Vault identity and TPM key names | `vault::format`, `security::tpm` | §4 |
-| Time | `chrono` 0.4.45 | `std`, `now`, `clock` (no default) | Note timestamps in local time, backup filename dates, replay window | `notes::model`, `backup::*` | §5.5, §7.4 |
+| UUIDs | `uuid` 1.26.1 | `v4` | Vault identity and TPM key names, built from `OsRng` bytes by `random_uuid_v4` | `crypto::random` (called from `ui::lock_screen`, `vault::storage`) | §4 |
+| Time | `chrono` 0.4.45 | `std`, `now`, `clock` (no default) | Note timestamps in local time, backup filename dates, replay window | `ui::*`, `backup::*`, `vault::recovery`, `security::attempts` | §5.5, §7.4 |
 | Clipboard | `arboard` 3.6.1 | default | The copy channel behind the 30-second auto-clear | `security::clipboard` | §6.5 |
 | PNG decode | `image` 0.24.9 | `png` (no default) | The embedded logo and the window icon; a decode failure degrades, it does not abort | `ui::lock_screen`, `main.rs` | §12 |
 | File dialogs | `rfd` 0.14.1 | default | Backup / restore / import / export pickers | `ui::main_window` | §6.6 |
@@ -193,8 +193,8 @@ symbol the call sites are in; the last column links to the section of
 | API | Purpose | Where | Explained in |
 |---|---|---|---|
 | NCrypt (MS Platform Crypto Provider, RSA-2048-OAEP-SHA256) | TPM 2.0 sealing of the 32-byte supplement | `security::tpm` | §5.4 |
-| DPAPI — `CryptProtectData` / `CryptUnprotectData` | Protecting the machine-local Restore counter, current-user scope | `platform::machine_store` | §6.2 |
-| `Win32_System_Registry` | `HKCU\Software\AgamemLock\RestoreAttempts` | `platform::machine_store` | §6.2 |
+| DPAPI — `CryptProtectData` / `CryptUnprotectData` | Protecting the machine-local Restore counter, current-user scope | `platform::windows` (for `platform::machine_store`) | §6.2 |
+| `Win32_System_Registry` | `HKCU\Software\AgamemLock\RestoreAttempts`, and reading `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`, which keys that counter | `platform::windows` (for `platform::machine_store`) | §6.2 |
 | `GetCurrentPackageFamilyName` | Detecting a packaged (Store) run, to resolve the vault directory | `platform::windows` | §4 |
 | `WerSetFlags`, `WerRegisterExcludedMemoryBlock` | Crash reports without heap or key buffers (`PRIV-01`) | `security::crash_guard` | §6.4 |
 
@@ -209,7 +209,7 @@ symbol the call sites are in; the last column links to the section of
 | Dependency supply | Fully vendored under `vendor/`; `--frozen` everywhere | `.cargo/config.toml` |
 | Advisory scanning | `cargo audit --deny warnings` on every push and pull request (no scheduled run), a dated register of acknowledged advisories | `.cargo/audit.toml`, `ci.yml` |
 | Packaging | MSIX for the Microsoft Store — the only release channel (`REL-01`); one unsigned package per architecture (x64, ARM64). The plain executables and the decryptor are CI artefacts for the owner only | `packaging/msix/`, `release.yml`, `store-package.yml` |
-| Signing | The Store signs every package it distributes with a Microsoft certificate; no code-signing certificate and no secret anywhere in CI | `packaging/msix/`, ARCHITECTURE.md §14 |
+| Signing | The Store signs every package it distributes with a Microsoft certificate; no code-signing certificate and no secret anywhere in CI (the WACK job signs a throwaway copy with a self-signed certificate it creates and discards in the same job) | `packaging/msix/`, ARCHITECTURE.md §14 |
 
 ### Security patterns in use
 
@@ -283,9 +283,10 @@ the number.
 
 ## Quick start
 
-Build and test exactly as CI does — **always pass `--frozen`** (`--locked
---offline`: it fails the build if `Cargo.lock` would have to change, and forbids
-network access outright):
+Build and test as CI does — **always pass `--frozen`** (`--locked --offline`: it
+fails the build if `Cargo.lock` would have to change, and forbids network access
+outright). CI lints natively on Windows and on Linux; the `--target` clippy line
+is how to lint the Windows-only code from another system:
 
 ```
 cargo build --release --frozen
@@ -297,7 +298,7 @@ cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnin
 cargo test --frozen --bin agamemlock
 cargo test --frozen --bin agamemlock-decrypt -- \
   --skip crypto:: --skip notes:: --skip platform:: --skip security:: --skip vault::
-cargo audit
+cargo audit --deny warnings
 ```
 
 Those are the commands in the order that finds a problem soonest; why the

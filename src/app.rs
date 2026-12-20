@@ -3204,14 +3204,15 @@ impl App {
         // waits with the vault on screen; a person pressing Lock does not, so
         // `request_lock` takes the vault off the screen first.
         //
-        // `M-10` — **and the deferral is bounded, for one kind of job only.**
+        // `M-10` — **and the deferral is bounded, for the jobs that write nothing.**
         // The paragraph above is why it cannot be bounded in general: an
         // operation that is part-way through changing durable state must finish,
         // whatever the clock says. `jobs::Kind::writes` is the one place that
         // question is answered, variant by variant, and today it answers `false`
-        // for exactly one of the nine — see that function for why `Unlock`,
-        // whose body derives a key and writes nothing, is not among them. For
-        // that one the vault stops staying open past its deadline indefinitely:
+        // for two of the ten, `EnableCapture` and `DisableCapture` — see that
+        // function for why `Unlock`, whose body derives a key and writes
+        // nothing, is not among them. For those two the vault stops staying open
+        // past its deadline indefinitely:
         // thirty seconds past it (`MAX_LOCK_DEFERRAL`, measured from the
         // deadline rather than from the start of the job, so the quantity bounded
         // is the one the user chose) the lock proceeds and the job is abandoned

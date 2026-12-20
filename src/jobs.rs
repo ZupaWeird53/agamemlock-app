@@ -139,18 +139,18 @@ pub enum Job {
         dest: PathBuf,
     },
     /// Re-encrypt the vault under a new master password and adopt the result.
-    /// Three derivations, one job.
+    /// Two derivations (`OPT-01`), one job.
     ChangePassword {
         current: Zeroizing<String>,
         new: Zeroizing<String>,
         vault_bytes: Vec<u8>,
     },
-    /// Bind the vault to this machine's TPM. Three derivations, one job.
+    /// Bind the vault to this machine's TPM. Two derivations, one job.
     EnableTpm {
         password: Zeroizing<String>,
         vault_bytes: Vec<u8>,
     },
-    /// Remove the binding. Three derivations, one job.
+    /// Remove the binding. Two derivations, one job.
     DisableTpm {
         password: Zeroizing<String>,
         vault_bytes: Vec<u8>,
@@ -683,8 +683,9 @@ fn create_vault(
 /// Re-encrypts the vault under `new`, writes it, and derives the key the
 /// session must carry afterwards.
 ///
-/// Three derivations — decode under `current`, encode under `new`, then adopt —
-/// and they stay together so the user sees one operation rather than three.
+/// Two derivations — decode under `current`, encode under `new` — and the key
+/// the bytes were encoded under is the one adopted (`OPT-01`); they stay
+/// together so the user sees one operation rather than two.
 ///
 /// SECURITY: adopting is not housekeeping. The session key is what every later
 /// save encrypts with, so a session left holding the key derived from the
