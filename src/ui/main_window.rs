@@ -2720,6 +2720,20 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
 
 /// Everything `cmd_restore` does once a file has been picked. Split out so the
 /// flow can be exercised without a native file dialog.
+/// `BUG-18`: says a Restore refusal where the user is looking.
+///
+/// [`begin_restore_from`] reports its refusals — the live vault picked as a
+/// backup, a file too large, unreadable, too old or not a vault — on the status
+/// line, and the lock screen, which offers **Restore from backup** too, draws no
+/// status line: picked there, a wrong file did nothing visible at all. On the
+/// lock screen the same sentence goes to its error line, as a restore's own
+/// outcome already does (`set_restore_outcome`).
+fn mirror_on_the_lock_screen(app: &mut crate::app::App) {
+    if app.screen == crate::app::AppScreen::Lock {
+        app.lock_error.clone_from(&app.status_message);
+    }
+}
+
 pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Path) {
     use zeroize::Zeroize;
     let path = path.to_path_buf();
@@ -2739,11 +2753,13 @@ pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Pa
             t().err_restore_from_live_vault,
             crate::app::SECURITY_NOTICE_SECS,
         );
+        mirror_on_the_lock_screen(app);
         return;
     }
 
     if let Err(e) = crate::vault::storage::reject_oversized_file(&path) {
         app.set_status(core_message(&e));
+        mirror_on_the_lock_screen(app);
         return;
     }
 
@@ -2755,6 +2771,7 @@ pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Pa
                 t().status_cannot_read_backup,
                 &[("error", &core_message(&e))],
             ));
+            mirror_on_the_lock_screen(app);
             return;
         }
     };
@@ -2768,10 +2785,12 @@ pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Pa
         Ok(h) => h,
         Err(crate::vault::error::HeaderError::Legacy) => {
             app.set_status_for(t().status_legacy_file, crate::app::SECURITY_NOTICE_SECS);
+            mirror_on_the_lock_screen(app);
             return;
         }
         Err(crate::vault::error::HeaderError::Malformed) => {
             app.set_status_for(t().status_malformed_file, crate::app::SECURITY_NOTICE_SECS);
+            mirror_on_the_lock_screen(app);
             return;
         }
     };
@@ -8981,6 +9000,24 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `BUG-18`: a file Restore refuses, picked from the lock screen, says so
+    /// on the lock screen's own error line — it has no status line.
+    #[test]
+    fn a_restore_refused_on_the_lock_screen_is_said_there() {
+        let dir = crate::platform::redirect_vault_dir("bug18_restore_refusal");
+        let not_a_vault = dir.parent().unwrap().join("holiday.agamemlock");
+        std::fs::write(&not_a_vault, b"not a vault at all").unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.screen = crate::app::AppScreen::Lock;
+        app.lock_error.clear();
+
+        begin_restore_from(&mut app, &not_a_vault);
+
+        assert_eq!(app.lock_error, t().status_malformed_file);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
     /// `BUG-17`: a backup that fails while another window is open does not
     /// replace that window, and so does not wipe what was typed into it.
     #[test]

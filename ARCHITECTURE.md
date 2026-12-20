@@ -731,7 +731,10 @@ final minute.
 
 **It is a countdown from the unlock, not an inactivity timer, and using the
 application does not extend it.** A timer reset by typing keeps a vault open
-indefinitely for exactly the person sitting at an unlocked machine.
+indefinitely for exactly the person sitting at an unlocked machine. The one
+thing that restarts it, besides an unlock, is saving a new value in Settings:
+the countdown starts again at the new value (`security::autolock`'s module
+doc, `AutoLockTimer::new_with_minutes`).
 
 Locking wipes the decrypted vault and every editor buffer, releases the vault
 file handle and clears the clipboard immediately (§6.5). **The save before the
@@ -1455,7 +1458,10 @@ securely delete a backup from inside the application** (`B-10`).
 
 **Restore vault** (or `Ctrl+Shift+R`), also reachable from the lock screen. Two
 screens (UI pass 3, D9): Restoring vault (steps 1–3), then Set new vault
-password (step 4).
+password (step 4). A picked file that is refused before step 1 — the live vault
+itself, a file too large, unreadable, too old or not a vault — is said on the
+status line, and on the lock screen, which has none, on its error line
+(`BUG-18`, `main_window::mirror_on_the_lock_screen`).
 
 1. Read the backup's header; charge **its** record, not the live vault's.
 2. Ask for the password it was written under, and for the recovery code **only

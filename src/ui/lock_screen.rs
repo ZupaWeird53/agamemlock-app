@@ -3118,6 +3118,10 @@ mod tests {
             crate::security::attempts::ERR_NOT_A_CONTAINER,
             crate::vault::recovery::ERR_INTERRUPTED_SAVE_NOT_MOVED,
             crate::vault::recovery::NOTICE_PROMOTION_DECLINED,
+            // `BUG-18`: Restore's refusals, which the lock screen now shows here.
+            crate::i18n::t().err_restore_from_live_vault,
+            crate::i18n::t().status_legacy_file,
+            crate::i18n::t().status_malformed_file,
         ] {
             check(
                 "the unlock error",
