@@ -678,7 +678,28 @@ pub(crate) fn show_tabbed(
             record_fit(ctx, spec.title, geo.body, body.min_rect());
         });
 
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    // Taken, not just read (`BUG-20`): an Escape that answers this window is
+    // spent here. Left in the queue, the note list read it later in the same
+    // pass, saw no window open by then and closed the search too — query, tag
+    // filter and Content tick wiped — although an active search survives a
+    // window closed by its `✕` (§12).
+    let escape = ctx.input_mut(|i| {
+        let pressed = i.key_pressed(egui::Key::Escape);
+        if pressed {
+            i.events.retain(|e| {
+                !matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
+            });
+        }
+        pressed
+    });
+    if escape {
         close = true;
     }
     if busy {
@@ -1372,6 +1393,10 @@ mod tests {
                 |a| {
                     a.opened_from_settings = true;
                     a.active_dialog = ActiveDialog::WipeFinalConfirm;
+                    // Drawn armed, as it was recorded: the first second's
+                    // disabled button (`BUG-10`) has its own test.
+                    a.wipe_final_shown_at = std::time::Instant::now()
+                        .checked_sub(crate::ui::dialogs::WIPE_FINAL_ARM_DELAY * 2);
                 },
             ),
             state("Safety copy", crate::i18n::t().safety_copy_title, |a| {

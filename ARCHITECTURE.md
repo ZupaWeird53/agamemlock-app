@@ -2451,7 +2451,9 @@ once and quits on a second press within five seconds.
 Behind an in-scope window or a small confirmation every binding is off **except
 `Ctrl+L`**, which locks from anywhere in the main window — the small
 confirmations included since `BUG-12`, the Incoming Secure Note (which shows
-decrypted text) among them (`main_window::handle_shortcuts`).
+decrypted text) among them (`main_window::handle_shortcuts`). An `Escape` that
+closes a window is spent on it (`BUG-20`, `ui::window::show`), so it does not
+also close an active search, exactly as the window's `✕` does not.
 
 ### Closing the window
 

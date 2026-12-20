@@ -9000,6 +9000,37 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `BUG-20`: Escape that closes a window closes only the window; an
+    /// active search stays as it was, as it does when the `✕` closes it.
+    #[test]
+    fn escape_closing_a_window_leaves_the_search_alone() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.search_visible = true;
+        app.search_query = "bank".to_owned();
+        app.open_dialog(ActiveDialog::Settings);
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.1,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: Some(egui::Key::Escape),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "Escape did not close Settings"
+        );
+        assert!(app.search_visible, "the same Escape closed the search too");
+        assert_eq!(app.search_query, "bank");
+    }
+
     /// `BUG-18`: a file Restore refuses, picked from the lock screen, says so
     /// on the lock screen's own error line — it has no status line.
     #[test]
