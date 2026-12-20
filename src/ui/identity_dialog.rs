@@ -18,8 +18,8 @@ const VERIFIED: Color32 = theme::SUCCESS;
 /// An unverified contact, or a contact key in the old broken format.
 const ATTENTION: Color32 = theme::WARNING;
 
-/// Height cap for the scrolling body of the Secure Import Preview, which is not
-/// one of the in-scope windows and keeps its own layout.
+/// Height cap for the scrolling body of Send Note, which is not one of the
+/// in-scope windows and keeps its own layout.
 const BODY_MAX_H: f32 = 275.0;
 /// Height of one row of the contact list.
 const CONTACT_ROW_H: f32 = 20.0;

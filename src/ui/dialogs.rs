@@ -16,12 +16,12 @@
 //!
 //! **None of them scrolls**, and nothing in them is hidden past an edge. What
 //! does not fit is split into steps, and what fits is not: measured at the
-//! full-note-area window, Change Master Password, Back up vault and Set new
-//! vault password are three steps, Restoring vault two when the file needs its
-//! recovery code, **Enable TPM Protection exactly two** (every explanation and
-//! warning, then the password), and Disable TPM Protection, Backup recovery
-//! code, Tag Names (one tag a row), the wipe confirmations and
-//! Safety copy one. The Settings menu's rows, Auto-lock included, are one gap
+//! full-note-area window, every password screen — Change Master Password, Back
+//! up vault, Set new vault password, Restoring vault — is one screen (§12,
+//! `one_screen`), **Enable TPM Protection is exactly two steps** (every
+//! explanation and warning, then the password), and Disable TPM Protection,
+//! Backup recovery code, Tag Names (one tag a row), the wipe confirmations and
+//! Safety copy are one. The Settings menu's rows, Auto-lock included, are one gap
 //! apart. No line in any of them names a key combination. Nothing is dropped
 //! to fit and no type is shrunk below `window::BODY_FONT`.
 //! `no_window_in_scope_contains_a_scroll_area` fails if a `ScrollArea` is
@@ -612,8 +612,8 @@ pub fn draw_strength_bar(ui: &mut egui::Ui, pw: &str) {
         theme::STRENGTH_STRONG, // 4 bars
     ];
     let inactive = theme::METER_EMPTY;
-    // `score` is 0 only for an empty password, which returned above, so the
-    // former `if score == 0` arm here was unreachable.
+    // `score` is 0 for an empty password, which returned above, and for one
+    // the validator refuses, which lights no segment (`password_strength`).
     let active_color = bar_colors[(strength.score as usize).saturating_sub(1).min(3)];
 
     // A row exactly as tall as the slot every caller reserved

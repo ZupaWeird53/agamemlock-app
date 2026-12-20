@@ -355,7 +355,7 @@ fn format_uuid_prefix(uuid: Option<[u8; 16]>) -> String {
 
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
 
-/// The shortcut table, rendered from `main_window::SHORTCUTS` itself, in one
+/// The shortcut table, rendered from `main_window::shortcuts()` itself, in one
 /// column (pre-release pass A, 1.3), every entry on one screen.
 ///
 /// Rendering the dispatcher's own list rather than a second copy is why the help

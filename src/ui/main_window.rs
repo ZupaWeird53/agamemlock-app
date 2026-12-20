@@ -1,11 +1,11 @@
 //! Main vault window: 144 px note-list panel + the editor panel filling the
 //! rest of the 599×414 window.
 //!
-//! Renders the top bar — Exchange's dropdown menu and the Security and Info
-//! triggers, each of which opens its panel on one click — the
+//! Renders the top bar — Exchange's dropdown menu and the Settings trigger,
+//! which opens its window on one click — the
 //! slim bar over the editor carrying the note title (editable in edit mode) and
 //! its last-modified time, the status bar with the auto-lock
-//! countdown, dispatches the keyboard shortcuts listed in [`SHORTCUTS`], and
+//! countdown, dispatches the keyboard shortcuts listed by [`shortcuts`], and
 //! coordinates note selection between the two panels. Every per-note action
 //! ([+] [🔍] [⇅] [Edit/Save] [🗑]) lives in the left panel's header row, in
 //! `ui::note_list`.
@@ -2158,7 +2158,7 @@ fn cmd_backup(app: &mut crate::app::App) {
     // it is said before the dialog: the gate used to be a greyed-out
     // **Security → Backup Vault** menu item with this check behind it for the
     // other way in, and that menu item is gone. Both routes that remain —
-    // Settings → Data → [Backup vault] and Ctrl+Shift+B — arrive here, so this
+    // Settings → [Backup vault] and Ctrl+Shift+B — arrive here, so this
     // is what refuses a backup started while another job is out, **before** the
     // password dialog and therefore before the file picker. Refusing here rather
     // than at the spawn is what stops the user choosing a password and a
@@ -4533,7 +4533,7 @@ fn refuse_blocked_shortcuts(ctx: &egui::Context, app: &mut crate::app::App) {
 
 /// The shortcuts that do nothing while an in-scope window is open but answer
 /// with "Close this window first." and the lit `✕` (I1): every binding in
-/// [`SHORTCUTS`] but `Ctrl+L`, which always locks, and Escape, which closes the
+/// [`shortcuts`] but `Ctrl+L`, which always locks, and Escape, which closes the
 /// window. `Ctrl+F` is here too; its own arm lives in `note_list`.
 /// `every_blocked_shortcut_says_close_the_window_first` presses each one.
 const BLOCKED_BEHIND_A_WINDOW: [(egui::Modifiers, egui::Key); 10] = {
@@ -4603,7 +4603,7 @@ pub fn shortcuts() -> [(&'static str, &'static str); 12] {
 /// literally named `logical_key` — it matches `Event::Key::key`, which
 /// egui-winit fills from winit's *logical* key, i.e. the character the active
 /// keyboard layout produces. On any non-Latin layout (Cyrillic, Greek, and the
-/// like) Ctrl+N arrives as Ctrl+Т and every binding in [`SHORTCUTS`] silently
+/// like) Ctrl+N arrives as Ctrl+Т and every binding in [`shortcuts`] silently
 /// stopped working — while the help screen went on telling the user they follow
 /// physical key positions. Matching `physical_key` instead makes that claim
 /// true: winit derives it from the scancode, so it is the position on the
@@ -4656,7 +4656,7 @@ pub fn shortcuts() -> [(&'static str, &'static str); 12] {
 /// ```
 ///
 /// A layout egui cannot name now falls back to the scancode, so the event is
-/// delivered, it carries `physical_key`, and every binding in [`SHORTCUTS`]
+/// delivered, it carries `physical_key`, and every binding in [`shortcuts`]
 /// fires on a Ukrainian or Greek layout exactly as it does on US QWERTY. **This
 /// function did not have to change for that**: it already read the field that
 /// was always correct and was simply never delivered. What changed is that
@@ -4823,7 +4823,7 @@ fn cmd_quit(ctx: &egui::Context, app: &mut crate::app::App) {
 /// ends the process after this frame otherwise.
 ///
 /// **`✕` is not a keyboard shortcut and gets no row in the shortcut table.**
-/// That table is dispatched from `SHORTCUTS` and pinned against
+/// That table is dispatched from `shortcuts()` and pinned against
 /// ARCHITECTURE.md §12 by `docs::the_architecture_shortcut_table_matches_the_application`;
 /// a row for something the dispatcher does not contain would make the pin
 /// false. §12 says where the `✕` is guarded instead, in prose.
@@ -7613,7 +7613,7 @@ mod tests {
         }
     }
 
-    /// Every key `handle_shortcuts` consumes, as it appears in [`SHORTCUTS`].
+    /// Every key `handle_shortcuts` consumes, as it appears in [`shortcuts`].
     ///
     /// Read off the source rather than maintained by hand: a binding added
     /// without a help entry, or an entry left behind after its binding went, is

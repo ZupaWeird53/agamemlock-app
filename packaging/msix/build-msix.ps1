@@ -111,7 +111,12 @@ function New-MsixAssets {
                     $dh = [int]($src.Height * $scale)
                     $g.DrawImage($src, [int](($w - $dw) / 2), [int](($h - $dh) / 2), $dw, $dh)
                 } finally { $g.Dispose() }
-                $bmp.Save((Join-Path $OutDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
+                # Resolved, as the manifest write below is: .NET resolves a
+                # relative path against the process's directory, which
+                # Push-Location does not change, so a run started anywhere but
+                # the repository root saved the tiles somewhere else or failed.
+                $tile = Join-Path (Resolve-Path -LiteralPath $OutDir).Path $name
+                $bmp.Save($tile, [System.Drawing.Imaging.ImageFormat]::Png)
             } finally { $bmp.Dispose() }
         }
     } finally { $src.Dispose() }

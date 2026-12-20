@@ -169,7 +169,7 @@ fn a_lock_from_every_dialog_state_takes_the_vault_off_the_screen() {
 /// but a top-bar item replaces the open dialog without cancelling it, and so
 /// left its error behind. Sequence, every step a real function:
 ///
-/// 1. the backup flow (now Settings → Data → Backup vault, then a Security-menu
+/// 1. the backup flow (now Settings → Backup vault, then a Security-menu
 ///    item); mismatched passwords → `backup_pw_error` is
 ///    "Passwords do not match.";
 /// 2. Settings → Master Password (which replaces the backup dialog);
@@ -374,7 +374,7 @@ fn a_top_bar_item_that_replaces_a_dialog_leaves_no_error_behind() {
     }
 
     // The backup flow, on the same terms, through the function its two
-    // remaining routes call — Settings → Data → [Backup vault] and
+    // remaining routes call — Settings → [Backup vault] and
     // Ctrl+Shift+B. It is not in the table above because it is not a top-bar
     // item any more, and the dialog it replaces is a different one for the same
     // reason the table's entry used to be: replacing the backup-password dialog
@@ -572,7 +572,7 @@ fn the_backup_guard_sits_in_front_of_the_file_picker() {
 /// `the_backup_guard_sits_in_front_of_the_file_picker`.
 ///
 /// Both ways in are checked: `cmd_backup`, which both routes that reach the flow
-/// run — Settings → Data → [Backup vault] and Ctrl+Shift+B — and which turns the
+/// run — Settings → [Backup vault] and Ctrl+Shift+B — and which turns the
 /// flow away before the dialog opens; and the dialog itself, which a click can
 /// still reach in the same frame a job starts.
 ///
