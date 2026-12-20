@@ -1929,6 +1929,11 @@ from one to another is the same layer drawing different content. The small
 confirmations (Unsaved Changes, New note, Delete, Save Failed, Name your vault,
 the promote-save window), the lock screen's own dialogs, Send Note and
 Incoming Secure Note are still centred `egui::Window`s in their own look.
+They are not windows in the sense below, so the note list and the panel's
+buttons stay live behind them; the Delete prompt therefore closes the moment
+another note is selected or [Edit] opens the selected one (`BUG-11`,
+`main_window::select_note_now`, `App::begin_edit_session`), because its
+[Delete] removes whichever note is selected when it is pressed.
 
 **One rectangle: the whole area right of the note list** (D1).
 `ui::window::full_area_rect` computes it from the panels' layout constants,

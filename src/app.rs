@@ -2493,6 +2493,12 @@ impl App {
     /// one from the selected note, the other from the title the user has just
     /// typed — and that difference is the whole reason there are two of them.
     pub fn begin_edit_session(&mut self) {
+        // `BUG-11`: a delete prompt left open behind [Edit] would delete the note
+        // with its unsaved edits in it — the very thing [🗑] being disabled in
+        // edit mode is there to prevent. Opening an edit session answers it "no".
+        if self.active_dialog == ActiveDialog::DeleteConfirm {
+            self.close_dialog();
+        }
         self.edit_mode = true;
         self.edit_session_generation = self.edit_session_generation.wrapping_add(1);
         // A new session starts with nothing to undo. This used to fall out of

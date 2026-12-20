@@ -1659,6 +1659,15 @@ pub(crate) fn switch_to_note(app: &mut crate::app::App, id: [u8; 16]) -> bool {
 pub(crate) fn select_note_now(app: &mut crate::app::App, id: [u8; 16]) {
     use zeroize::Zeroize;
     if app.selected_note_id != Some(id) {
+        // `BUG-11`: "Delete permanently?" was asked about the note that was
+        // selected when it opened, and `do_delete` deletes whichever is selected
+        // when it is answered. The prompt is a small confirmation, not a window,
+        // so the note list stays live behind it: a click on another note used to
+        // retarget the [Delete] the user was about to press. The question goes
+        // with the note it was about.
+        if app.active_dialog == ActiveDialog::DeleteConfirm {
+            app.close_dialog();
+        }
         app.edit_mode = false;
         let (title, content) = app
             .vault
@@ -8906,6 +8915,41 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `BUG-11`: the delete prompt deletes the note it was asked about or
+    /// nothing. Selecting another note, or opening the note for editing, while
+    /// it is up closes it, so [Delete] can no longer be retargeted.
+    #[test]
+    fn the_delete_prompt_goes_with_the_note_it_was_asked_about() {
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        let mut vault = crate::notes::model::VaultPayload::new(0);
+        vault.add_note([1u8; 16], "Asked about", "a", 0).unwrap();
+        vault.add_note([2u8; 16], "Clicked next", "b", 0).unwrap();
+        app.vault = Some(vault);
+        app.screen = crate::app::AppScreen::Main;
+
+        // Another note selected behind the prompt.
+        select_note_now(&mut app, [1u8; 16]);
+        cmd_delete_prompt(&mut app);
+        assert_eq!(app.active_dialog, ActiveDialog::DeleteConfirm);
+        assert!(switch_to_note(&mut app, [2u8; 16]));
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "the prompt stayed up for a note it was not asked about"
+        );
+
+        // [Edit] pressed behind the prompt.
+        cmd_delete_prompt(&mut app);
+        cmd_edit(&mut app);
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "the prompt stayed up over unsaved edits"
+        );
+        assert_eq!(app.vault.as_ref().unwrap().notes.len(), 2, "a note went");
+    }
+
     fn app_with_note(ctx: &egui::Context, content: &str, edit_mode: bool) -> crate::app::App {
         let mut app = crate::app::App::with_context(ctx, None);
         let mut vault = crate::notes::model::VaultPayload::new(0);
