@@ -711,6 +711,12 @@ pub fn password_field(
                     .hint_text(hint)
                     .interactive(interactive),
             );
+            // SECURITY (`SEC-01`): no undo history, ever. egui keeps every
+            // state of the buffer it has seen, and Ctrl+Z puts one back even in
+            // a masked box — so a password wiped after an unlock came back on
+            // the lock screen. Here, in the one helper every password box goes
+            // through, so no box can be added without it.
+            crate::ui::clear_undo_history(ui.ctx(), field_id);
             let eye = ui.add_enabled(
                 interactive,
                 egui::Button::new(
@@ -2678,12 +2684,16 @@ pub fn show_restore_password_dialog(
             // typed back, so masking it helps nobody type it correctly.
             field_row(ui, |ui| {
                 field_caption(ui, t().restore_code);
-                ui.add(
+                let code = ui.add(
                     egui::TextEdit::singleline(recovery_code_buf)
                         .id_salt("restore_recovery_code")
                         .hint_text(t().restore_code_hint)
                         .desired_width(f32::INFINITY),
                 );
+                // SECURITY (`SEC-01`): the code is the second secret of a
+                // backup, and it gets the password box's treatment — no undo
+                // history for Ctrl+Z to bring back once the buffer is wiped.
+                crate::ui::clear_undo_history(ui.ctx(), code.id);
             });
         }
         // The error line and the lockout warning share one reserved block,
@@ -7405,6 +7415,82 @@ mod tests {
             .find(|(text, _)| text == "secret")
             .expect("the field painted no text");
         assert_eq!(*color, theme::TEXT_PRIMARY);
+    }
+
+    // ── Undo history (`SEC-01`) ───────────────────────────────────────────────
+
+    /// One frame of a lone [`password_field`] at `time`, with the keyboard focus
+    /// on it and `events` delivered.
+    fn password_field_frame(
+        ctx: &egui::Context,
+        buf: &mut String,
+        time: f64,
+        events: Vec<egui::Event>,
+    ) {
+        ctx.memory_mut(|m| m.request_focus(egui::Id::new("undo_probe_pwd")));
+        let input = egui::RawInput {
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let _ = crate::app::settled(ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let _ = password_field(ui, "undo_probe_pwd", buf, "", 200.0, true);
+            });
+        }));
+    }
+
+    /// `SEC-01`: a password box keeps no undo history, so Ctrl+Z can never put
+    /// back a password that has been wiped from it.
+    ///
+    /// egui's `TextEdit` feeds every state of its buffer to an `Undoer` it keeps
+    /// in the context's memory, and a state that has stood still for a second
+    /// becomes an undo point. Before this test the master password typed on the
+    /// lock screen therefore outlived the unlock that wiped the buffer, and
+    /// outlived the next lock as well: clicking into the empty box on the lock
+    /// screen and pressing Ctrl+Z restored it, masked, ready for Enter.
+    #[test]
+    fn a_password_box_cannot_undo_back_to_a_wiped_password() {
+        use zeroize::Zeroize;
+        let ctx = crate::app::test_context();
+        let mut buf = String::new();
+
+        // Typed, then left alone for longer than the undoer's one-second
+        // `stable_time`, so a version of egui that kept a history would have
+        // made the whole password an undo point.
+        password_field_frame(
+            &ctx,
+            &mut buf,
+            0.0,
+            vec![egui::Event::Text("Secret-Passw0rd!".to_owned())],
+        );
+        assert_eq!(
+            buf, "Secret-Passw0rd!",
+            "the probe did not type into the box"
+        );
+        password_field_frame(&ctx, &mut buf, 2.0, Vec::new());
+        password_field_frame(&ctx, &mut buf, 3.0, Vec::new());
+
+        // What an unlock does to the buffer once the job has it.
+        buf.zeroize();
+        password_field_frame(&ctx, &mut buf, 3.5, Vec::new());
+
+        password_field_frame(
+            &ctx,
+            &mut buf,
+            3.7,
+            vec![egui::Event::Key {
+                key: egui::Key::Z,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+        );
+        assert!(
+            buf.is_empty(),
+            "Ctrl+Z put a wiped password back into the box: {buf:?}"
+        );
     }
 
     /// The overrides are scoped to the widget: a label added after one is still

@@ -776,8 +776,11 @@ bounding the teardown would abandon work for no gain.
 ### 6.4 Memory hygiene
 
 The 32-byte session key lives in a guard that pins its pages with `VirtualLock`
-(`security::memlock::lock_memory`), so it never reaches the pagefile; on drop it
-zeroizes the bytes and *then* unlocks them.
+(`security::memlock::lock_memory`), so it does not reach the pagefile; on drop it
+zeroizes the bytes and *then* unlocks them. A `VirtualLock` that fails is not
+fatal — `lock_memory` logs it and carries on, and the key's pages are then as
+pageable as any other — so "not in the pagefile" holds when the lock was granted,
+which the per-process working-set limit decides, not this program.
 
 **The session holds the derived key, not the master password** — the password
 is wiped as soon as the vault opens, so a RAM dump yields a key that opens this
@@ -791,6 +794,34 @@ have `Drop` → `zeroize`. Tags are content and are treated as the title is:
 `VaultPayload`'s own `Drop`, a rename wipes each outgoing name, and
 `App::zeroize_secrets` wipes the staged tag, the search filter, the content-search
 index (`ui::note_list::ContentIndex`, §12) and the Tag Names dialog's boxes.
+
+**egui's own copies of what a text box holds** (`SEC-01`). Every `TextEdit` keeps
+a `TextEditState` in the egui context's memory, and inside it an undo history that
+clones the box's whole text on every frame the box has the focus — up to a
+hundred states, out of reach of any `App` field. Ctrl+Z restores from it even in
+a masked box, so until `SEC-01` a master password typed on the lock screen came
+back with Ctrl+Z after the unlock had wiped the buffer, and again after the next
+lock: anyone at the machine could reopen a locked vault without the password.
+Three rules now keep those copies away:
+
+* **No secret box has a history.** `ui::clear_undo_history` empties it after the
+  widget runs, every frame it is drawn: in `ui::dialogs::password_field`, the one
+  helper every password box goes through, in the Restore recovery-code box, and
+  in the note body in **both** modes — view mode is a focusable widget under the
+  same id, and a note only ever read used to leave its full text there. Pinned by
+  `ui::dialogs::tests::a_password_box_cannot_undo_back_to_a_wiped_password`.
+* **The note title box has one history per edit session**, under an id that
+  carries the note and the session, as the body's does, so Ctrl+Z in one note's
+  title can no longer bring back the title typed into another.
+* **A lock forgets every box.** `App::lock` sets `forget_text_edit_state`, and the
+  first frame after it (`App::show_current_screen`) drops every `TextEditState`
+  egui holds (`ui::forget_every_text_edit_state`): titles, search queries, contact
+  names, caret positions. Pinned by
+  `app::tests::a_lock_forgets_every_text_box_egui_remembers`.
+
+What this cannot do is overwrite them: egui gives no mutable access to the states
+it holds, so the cleared ones are freed, not zeroed — the same footing as the
+galley cache and a reallocated `String` in the table below.
 
 **The Argon2id working set is wiped as well** (`P-06`) — 256 MiB of 1 KiB blocks
 at the profile every file this build writes, which the crate's `zeroize` feature
@@ -815,8 +846,8 @@ waited for (§17).
   or the source of a moved `[u8; 32]`, is out of reach of any guard.
 * **The derived subkeys are not page-locked** (`M-02` option B). `SessionKey`
   holds the master key alone and `subkeys()` re-derives the pair per call, so the
-  AEAD and header-MAC keys exist for one encode or decode, `Zeroizing`, in
-  pageable heap.
+  AEAD and header-MAC keys exist for one encode or decode, `Zeroizing`, returned
+  by value — on the stack (`crypto::kdf::Subkeys`), as the table below says.
 * **The unsealed TPM supplement is not page-locked** (`T-05`): unsealed, mixed by
   HKDF, wiped — on the decode, a save (before the file is written), enabling the
   binding and a password change. Pinned by
@@ -876,7 +907,7 @@ the aggregate crash statistics Partner Center shows.
 
 | Secret | Lives in | Panic wipe | Excluded block | No-heap flag |
 |---|---|---|---|---|
-| Session key, export/backup keys (`DerivedKey`) | page-locked heap | **yes** (region) | **yes** | yes |
+| Session key, backup and TPM-mixed keys (`DerivedKey`) | page-locked heap | **yes** (region) | **yes** | yes |
 | Backup recovery code (`RecoveryCode`) | page-locked heap | **yes** (region) | **yes** | yes |
 | Argon2id working set (256 MiB) | heap (`Argon2Arena`) | **yes** (region) | **yes** | yes |
 | Open vault: notes, titles, tags, identity keys, contacts | heap (`App::vault`) | **yes** (owner) | no | yes |
@@ -884,8 +915,9 @@ the aggregate crash statistics Partner Center shows.
 | A held unlock, a Restore payload and TPM supplement, an imported note | heap (`App`) | **yes** (owner) | no | yes |
 | A job's finished result waiting in its channel | heap (`jobs::Pending`) | **yes** (dropped) | no | yes |
 | A job's password and the payload it is encoding or decoding | worker thread's heap | no | no | yes |
-| Derived subkeys, dalek and Argon2 temporaries | **stack** (transient) | no | no | **no** |
+| Derived subkeys, an `.agasec` message key, dalek and Argon2 temporaries | **stack** (transient) | no | no | **no** |
 | Laid-out note text in egui's galley cache | heap (egui) | no | no | yes |
+| A text box's caret and undo state (`TextEditState`) — secret boxes keep no history; the rest are dropped on lock (`SEC-01`) | heap (egui) | no | no | yes |
 | Old buffers left behind by a `String` reallocation | freed heap | no | no | yes |
 
 **Rejected, and why.**
@@ -1583,10 +1615,15 @@ bounds the exposure and `Ctrl+L` is immediate.
 
 **A RAM dump while the vault is open.** Decrypted note content exists in RAM
 while unlocked, so a dump or hibernation image taken then contains plaintext. The
-master password is *not* among it. Use full-disk encryption.
+master password is not *held*: the session keeps the derived key, the password
+buffer is wiped as soon as the vault opens, and no password box keeps an undo
+history (`SEC-01`). Heap that once held it and has since been freed — a `String`
+reallocation, the state egui drops — is not overwritten, so a dump can still
+carry a fragment (§6.4). Use full-disk encryption.
 
 **The pagefile, partially.** The 32-byte session key is pinned with `VirtualLock`
-and never reaches the pagefile. Decrypted note content is not locked, so if the OS
+and does not reach the pagefile while the lock holds — a lock Windows refuses is
+logged and the key stays pageable (§6.4). Decrypted note content is not locked, so if the OS
 swaps those pages out before zeroize runs, plaintext may persist in the swap file.
 
 Argon2id's block array, the derived subkeys and the unsealed TPM supplement are

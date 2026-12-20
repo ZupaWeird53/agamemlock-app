@@ -459,26 +459,6 @@ fn set_char_range(ctx: &egui::Context, id: egui::Id, range: Range<usize>) {
     }
 }
 
-/// Empties the history egui's `TextEdit` keeps behind `id`.
-///
-/// Run every frame the editor is open. Two things it buys, and both matter:
-///
-/// * The widget's own Ctrl+Z becomes a no-op, so if an event ever reaches it
-///   that [`intercept_history_keys`] did not take — a platform delivering the
-///   key differently, a future egui matching another combination — the result
-///   is nothing rather than a second, deeper history acting on the same buffer.
-/// * SECURITY: `Undoer::feed_state` clones the whole buffer into that history
-///   as the user types, up to `max_undos` — a hundred — copies of the decrypted
-///   note sitting in egui's memory, none of them reachable for
-///   `App::zeroize_secrets` to wipe on lock. Clearing it each frame is the only
-///   handle the public API gives on them.
-fn clear_egui_undo_history(ctx: &egui::Context, id: egui::Id) {
-    if let Some(mut state) = egui::TextEdit::load_state(ctx, id) {
-        state.clear_undoer();
-        state.store(ctx, id);
-    }
-}
-
 /// Asks the note editor to undo its most recent change, exactly as Ctrl+Z does.
 ///
 /// Pushes exactly **one** `Ctrl`/`Cmd` + `Z` key event rather than reaching
@@ -831,16 +811,26 @@ pub fn show(ui: &mut egui::Ui, app: &mut crate::app::App) {
     // frame just made. An undo or redo is not one of those: it re-baselined the
     // history itself, and observing its own result would read the step back as
     // an edit the user had made and offer to undo it.
-    if app.edit_mode {
-        let id = editor_id(app);
-        if !stepped {
-            let cursor = stored_char_range(ui.ctx(), app).map(|r| (r.start, r.end));
-            let now = ui.input(|i| i.time);
-            app.edit_history.observe(&app.edit_buffer, cursor, now);
-        }
-        // There is one history, and it is not egui's. See the function.
-        clear_egui_undo_history(ui.ctx(), id);
+    if app.edit_mode && !stepped {
+        let cursor = stored_char_range(ui.ctx(), app).map(|r| (r.start, r.end));
+        let now = ui.input(|i| i.time);
+        app.edit_history.observe(&app.edit_buffer, cursor, now);
     }
+    // There is one history, and it is not egui's. egui's is emptied every frame,
+    // in **both** modes, for two reasons:
+    //
+    // * In edit mode the widget's own Ctrl+Z becomes a no-op, so if an event
+    //   ever reaches it that [`intercept_history_keys`] did not take — a
+    //   platform delivering the key differently, a future egui matching another
+    //   combination — the result is nothing rather than a second, deeper
+    //   history acting on the same buffer.
+    // * SECURITY (`SEC-01`): egui clones the whole buffer into that history on
+    //   every frame the box has the focus, up to a hundred copies of the
+    //   decrypted note in its memory. View mode is a focusable widget under the
+    //   same id — clicking into a note to select a line is enough — and it used
+    //   to be left out, so a note only ever *read* left its full text there,
+    //   past the lock. See `ui::clear_undo_history`.
+    crate::ui::clear_undo_history(ui.ctx(), editor_id(app));
 
     // ── Character counter ─────────────────────────────────────────────────────
     // BUG FIX: the counter used to be sampled *before* the TextEdit ran, so it

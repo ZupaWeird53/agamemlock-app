@@ -515,9 +515,19 @@ fn render_note_titlebar(ui: &mut egui::Ui, app: &mut crate::app::App) {
                             // one Save writes both. `char_limit` is the model's
                             // own `MAX_TITLE_LEN`, so an over-long title cannot
                             // even be typed, let alone submitted.
+                            //
+                            // SECURITY (`SEC-01`): one id per edit session, as
+                            // the body's `editor_id` has, so egui's undo history
+                            // for this box starts empty on every note. Under a
+                            // fixed id, Ctrl+Z in one note's title brought back
+                            // the title typed into another, and Save wrote it.
                             ui.add(
                                 egui::TextEdit::singleline(&mut app.edit_title_buffer)
-                                    .id(egui::Id::new("note_title_edit"))
+                                    .id(egui::Id::new((
+                                        "note_title_edit",
+                                        app.selected_note_id,
+                                        app.edit_session_generation,
+                                    )))
                                     .font(egui::FontId::proportional(TITLEBAR_TITLE_FONT))
                                     .text_color(TEXT)
                                     .char_limit(MAX_TITLE_LEN)

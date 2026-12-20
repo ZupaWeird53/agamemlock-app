@@ -17,6 +17,42 @@ pub mod note_list;
 pub mod theme;
 pub mod window;
 
+// ── egui's own copies of what a text box holds ────────────────────────────────
+
+/// Empties the undo history egui's `TextEdit` keeps behind `id`.
+///
+/// SECURITY (`SEC-01`). `Undoer::feed_state` clones the whole buffer into that
+/// history on every frame the box has the focus, and a state that stands still
+/// for a second becomes an undo point — up to a hundred of them, living in the
+/// context's memory where no `App` field reaches them and `App::zeroize_secrets`
+/// cannot wipe them. In a password box that history *is* the password, and
+/// Ctrl+Z puts it back after the buffer itself has been wiped; in a note it is
+/// up to a hundred copies of the decrypted text.
+///
+/// Called after the widget has run, every frame it is drawn. The next frame's
+/// first `feed_state` then sees an empty history and records the current state
+/// as the only point, so Ctrl+Z has nothing different to go back to and does
+/// nothing. The cleared states are dropped rather than overwritten: egui gives no
+/// mutable access to them, so this is the only handle the public API offers.
+pub(crate) fn clear_undo_history(ctx: &egui::Context, id: egui::Id) {
+    if let Some(mut state) = egui::TextEdit::load_state(ctx, id) {
+        state.clear_undoer();
+        state.store(ctx, id);
+    }
+}
+
+/// Drops every `TextEdit` state egui holds — caret, selection and undo history
+/// of every text box the application has drawn.
+///
+/// SECURITY (`SEC-01`). Run on the first frame after a lock (see
+/// `App::show_current_screen`), so that nothing typed in the session — a note's
+/// title, a search query, a contact name — is still in the context's memory
+/// once the vault is locked, and none of it can be brought back by Ctrl+Z in a
+/// box the next session draws under the same id.
+pub(crate) fn forget_every_text_edit_state(ctx: &egui::Context) {
+    ctx.data_mut(egui::util::IdTypeMap::remove_by_type::<egui::widgets::text_edit::TextEditState>);
+}
+
 // ── Reserved layout slots ─────────────────────────────────────────────────────
 
 /// Lays `add_contents` out inside a box of exactly `size`, whatever it draws.
