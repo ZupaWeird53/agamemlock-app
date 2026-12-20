@@ -29,7 +29,7 @@
 //! | interrupted save | unterbrochenes Speichern |
 //! | emergency decryptor | Notfall-Entschlüssler |
 //! | clipboard / screen capture | Zwischenablage / Bildschirmaufnahme |
-//! | [Edit] / [Save] (the note-list header, 38 px of label) | [Bearb.] / [Speich.] — in prose „Bearbeiten“, „Speichern“ |
+//! | [Edit] / [Save] (the note-list header, 38 px of label) | [Ändern] / [Speich.] — in prose „Bearbeiten“, „Speichern“ |
 //! | encrypted / plaintext | verschlüsselt / Klartext |
 
 use super::{Catalogue, Plural};

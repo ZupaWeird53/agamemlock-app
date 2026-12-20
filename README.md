@@ -31,7 +31,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | How does the container format / throttle / backup recovery code / panic wipe actually work? What is the threat model? What does it *not* protect? | **[ARCHITECTURE.md](ARCHITECTURE.md)** |
 | Where is a given file, which crate does what, what is the Store identity? | this file |
 | What licence is it under, and what may I do with the name and the logo? | **[LICENSE](LICENSE)** (GPL-3.0) and **[COPYRIGHT](COPYRIGHT)** (the notice and the additional terms) |
-| What changed in a release? | The repository's GitHub Releases and tags |
+| What changed in a release? | The repository's tags and commit history. A tag's GitHub Release is a draft build record for the owner and is never published (§14 of ARCHITECTURE.md) |
 | What does the Store submission say about privacy? | **[packaging/PRIVACY.md](packaging/PRIVACY.md)** |
 | What does the Store listing say, in each language? | **[packaging/STORE_LISTING.md](packaging/STORE_LISTING.md)** |
 
@@ -110,7 +110,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `ui/dialogs.rs` | Every dialog and the Settings window | `show_settings_dialog`, `Leave`, `SubDialogAction` |
 | `ui/info_screen.rs` | Settings' three help pages and its Vault Info block | `show_help_page`, `vault_info_block`, `VaultInfo`, `wiki`, `WIKI_PAGES` |
 | `ui/note_editor.rs`, `ui/note_list.rs`, `ui/identity_dialog.rs`, `ui/theme.rs` | Editor, list (with the tag filter), identity, styling (with the tag colours) | `section_color` |
-| `release.rs` | Release invariants | `the_changelog_has_notes_for_this_version`, `no_cargo_feature_can_switch_test_code_on`, `the_frame_trace_is_absent_from_every_release_artefact` |
+| `release.rs` | Release invariants | `no_cargo_feature_can_switch_test_code_on`, `the_frame_trace_is_absent_from_every_release_artefact`, `the_crash_drill_is_absent_from_every_release_artefact` |
 | `docs.rs` | **`cfg(test)`-only.** The documentation contract | `ROOT_MARKDOWN` |
 | `stress/` | Adversarial harnesses and the test-only allocator probe | `alloc_probe`, `hostile_fs`, `vault_decode`, `machine_counter` |
 
@@ -255,7 +255,7 @@ Each row is sourced from the project's history before its source was opened;
 | **`eframe` / `egui` 0.27** | 2.x | before 4.0.0 | Keyboard shortcuts did not work on non-Latin layouts; the fix needed 0.36, which requires Rust 1.95 | `eframe` / `egui` 0.36.2 |
 | **`ab_glyph` / `ttf-parser` as egui's font parser** | ≤0.27 | before 4.0.0 | egui 0.36's `epaint` lays out and rasterises with `skrifa`, `harfrust` and `vello_cpu` instead | `skrifa` (no font this application supplies passes through `ttf-parser` any more) |
 | **Window-mode / window-size preference** | before 4.0.0 | before 4.0.0 | Every screen is laid out for exactly 599 × 414; a resizable window meant layouts nothing verified | A fixed, non-resizable viewport |
-| **Product name “ZeldaPapa”**, `.zeldasec` extension | pre-1.0 | before 4.0.0 | Rebranded to AgamemLock | `.agasec`, and it is the only extension either manifest declares. `.zeldasec` was declared for backward compatibility and never opened anything, because `main.rs` filters `argv[1]` to `.agasec`; the declaration was removed rather than implemented (`P-05`) |
+| **Product name “ZeldaPapa”**, `.zeldasec` extension | pre-1.0 | before 4.0.0 | Rebranded to AgamemLock | `.agasec`, and it is the only extension the manifest declares. `.zeldasec` was declared for backward compatibility and never opened anything, because `main.rs` filters `argv[1]` to `.agasec`; the declaration was removed rather than implemented (`P-05`) |
 | **Inno Setup installer, GPG-signed GitHub releases** (`packaging/windows/installer.iss`, `build-release.ps1`, `sign-release.ps1`, `roman_public.gpg`, the `setup.exe` and `SHA256SUMS` steps of `release.yml`) | pre-Store | 2026-12-06 (`REL-01`) | The Microsoft Store is the only release channel and signs every package; a second channel was a second thing to sign, verify and support, and a key to keep safe | The MSIX packages; the release workflow keeps a draft build record for the owner only |
 
 ---

@@ -8,7 +8,9 @@ It is built with the third-party components below, each under its
 own licence, and every one of them permits that use.
 
 Part 1 lists the 9 fonts in the program, part 2 the 214 Rust crates
-compiled into it, each with its version, licence and copyright lines.
+it is built from, each with its version, licence and copyright lines
+(all but a few are compiled into it; those few generate code while it
+is compiled).
 Part 3 gives the full text of each of the 40 licence texts, once, with
 every component that uses it. Part 4 is AgamemLock's own licence.
 

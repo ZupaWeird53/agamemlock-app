@@ -247,7 +247,8 @@ try {
         # EPHEMERAL, SELF-SIGNED, LOCAL VALIDATION ONLY.
         #
         # Windows will not install an unsigned MSIX, so the packaged-mode pass
-        # in the release checklist needs *a* signature. This is that signature
+        # in the owner's release checklist (kept outside this repository) needs
+        # *a* signature. This is that signature
         # and nothing else: a certificate generated in this run, valid for a
         # day, trusted only because the machine performing the test put it in
         # its own root store, and removed again by the checklist's last step.

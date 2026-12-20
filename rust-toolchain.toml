@@ -30,6 +30,7 @@ components = ["rustfmt", "clippy"]
 # set up, so the ARM64 release job needs no separate `rustup target add` step.
 targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
 
-# Refuse to build rather than silently falling back to a different toolchain if
-# the pinned one cannot be installed.
+# The smallest component set, plus the components named above. It is the exact
+# `channel` that keeps a build off a different compiler — rustup installs that
+# toolchain or fails; it does not substitute another — not this line.
 profile = "minimal"

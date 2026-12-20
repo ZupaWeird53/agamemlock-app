@@ -10,8 +10,9 @@
 //!
 //! It therefore has two hard rules:
 //!
-//! 1. **No GUI dependency.** It pulls in `crypto`, `vault`, `notes` and the two
-//!    `security` submodules those need, and nothing else. `egui`, `eframe`,
+//! 1. **No GUI dependency.** It pulls in `crypto`, `vault`, `notes`, `platform`
+//!    and the three `security` submodules those need (`crash_guard`, `memlock`,
+//!    `tpm`), and nothing else. `egui`, `eframe`,
 //!    `arboard`, `rfd` and `image` are not in its dependency graph, so no
 //!    breaking change in any UI crate can stop it compiling. That is also why
 //!    the modules below are included by `#[path]` rather than through a shared

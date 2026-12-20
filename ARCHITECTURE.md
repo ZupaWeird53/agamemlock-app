@@ -82,8 +82,8 @@ Two binaries are built from one source tree.
 | `agamemlock` | `src/main.rs` | The GUI application |
 | `agamemlock-decrypt` | `src/bin/decrypt.rs` | Emergency read-only decryptor — not in the Store package (§11) |
 
-The decryptor re-declares the `crypto`, `notes`, `platform`, `vault` and two
-`security` submodules by `#[path]` rather than going through a shared library,
+The decryptor re-declares the `crypto`, `notes`, `platform`, `vault` and three
+`security` submodules (`crash_guard`, `memlock`, `tpm`) by `#[path]` rather than going through a shared library,
 so no UI crate is anywhere in its dependency graph and no UI breakage can stop
 it compiling. It is therefore **the same source text**, with no second
 decryption implementation.
@@ -132,9 +132,15 @@ egui window *inside* that single viewport — there is no second OS window.
 * **Repaint is reactive**, not a busy loop: the UI requests a repaint when it
   has a reason to (a timer due, a job finished).
 
-`#![deny(unsafe_code)]` at the crate root. The only `unsafe` is at the Win32 FFI
-call sites, each with a narrowly scoped `#[allow(unsafe_code)]` and a `SAFETY`
-note — the list is the grep, not a number written down here. Windows-only APIs
+`#![deny(unsafe_code)]` at the crate root. Every `unsafe` sits under a narrowly
+scoped `#[allow(unsafe_code)]` — the list is the grep, not a number written down
+here. Almost all of them are Win32 FFI call sites. The exceptions are in
+`security::crash_guard`, compiled into every build: `zero_region` writes through
+`ptr::write_volatile` to registered raw addresses, and `wipe_trampoline` turns a
+registered address back into `&mut T` — the aliasing §6.4 calls formally
+undefined behaviour. The development-only crash drill (`security::crash_drill`,
+feature `crash-drill`) dereferences null on purpose and is kept out of every
+release artefact. Windows-only APIs
 sit behind `#[cfg(target_os = "windows")]`, so the crate builds and its tests run
 on Linux and macOS with those features as no-ops, which is what makes the GUI
 geometry tests runnable in CI.
@@ -146,7 +152,7 @@ geometry tests runnable in CI.
 ### Startup, in order (`src/main.rs`, then `src/app.rs`)
 
 1. **File-association argument.** `argv[1]` is taken as a path only when its
-   extension is exactly `agasec`, the only extension either packaging manifest
+   extension is exactly `agasec`, the only extension the packaging manifest
    declares (§14). It is read first only because the error box in step 2 is
    worded differently when a file was double-clicked.
 2. **Single-instance mutex** (`security::single_instance::acquire`). Three
@@ -343,8 +349,10 @@ never the wrong-password or damaged-file message, and at no cost against the
 throttle (only a correct password reaches the payload, so it answers no guess).
 `0` and anything above 7 are `Malformed`.
 
-`decrypt_note` bounds the plaintext explicitly because bincode 1.3 drops its
-configured limit on the slice-deserialise path.
+`vault::format::deserialize_payload` bounds the payload explicitly
+(`MAX_PAYLOAD_BYTES`, checked before bincode runs), because bincode 1.3 drops its
+configured limit on the slice-deserialise path; the `.agasec` decoder,
+`decrypt_note`, does the same for an exchange note (§5.5).
 
 ### Files on disk
 
@@ -354,7 +362,7 @@ All in the vault directory. Names come from constants, not literals.
 |---|---|---|
 | `vault.agamemlock` | `storage::VAULT_FILE` | The live vault |
 | `vault.agamemlock.tmp` | `storage::VAULT_TMP` | The save temp file. Between the fsync and the rename this is a complete, decryptable vault |
-| `vault-safety-<ts>.agamemlock` | `restore::SAFETY_PREFIX` | What a restore replaced — a complete vault under the **old** password |
+| `vault-safety-<ts>.agamemlock` | `restore::SAFETY_PREFIX` | A complete vault kept aside: what a restore replaced (under the **old** password), or the file an unlock's interrupted-save recovery did not keep in place (§7.1) — which, after a crash during a password change, can be under the **newer** one |
 | `vault-unreadable-<ts>.bak` | `recovery::UNREADABLE_PREFIX` | A copy of a file that would not open, which may still hold vault contents behind a damaged header |
 | `language` | `i18n::pref::FILE` | The interface language's code (`en`, …) and nothing else. A display preference, not vault content: a panic wipe leaves it (§12, "Languages") |
 
@@ -536,7 +544,7 @@ chip; the dialogs say so in the danger colour before anything is enabled.
 **It is a location restriction, not a second factor** (`T-03` option A). The key
 has no UI policy and no PIN, so it unseals for anything running as that Windows
 user, and the enable dialog says so
-(`ui::dialogs::tests::the_enable_tpm_dialog_says_the_binding_asks_for_nothing_at_unlock`).
+(`ui::dialogs::tests::the_enable_tpm_dialog_keeps_every_warning`).
 **There is no PCR sealing** (`T-02`): the key unseals on any boot state, so an
 Evil Maid who alters the boot chain is not locked out by it.
 
@@ -587,9 +595,11 @@ One encrypted note sent to a specific person with no shared password.
   abort the process) *plus* `imported_message_ids` persisted inside the
   encrypted payload and bounded at 4096 entries.
 * **The decoder is bounded before it allocates.** `read_file_under_its_cap`
-  decides the cap from the file's **magic**, not its extension, and refuses an
-  oversized `.agasec` on metadata before a byte is read
-  (`MAX_EXCHANGE_FILE_BYTES` = 1 MiB).
+  decides the cap from the file's **magic**, not its extension — so it reads the
+  first 8 bytes to learn which cap applies — and refuses an oversized `.agasec`
+  on its metadata before reading any more (`MAX_EXCHANGE_FILE_BYTES` = 1 MiB);
+  the read itself is bounded too, so a file that grows after the check is
+  refused, not read whole.
 * **The note has a wire type of its own.** The plaintext is
   `secure_exchange::ExchangeNote` — `id`, `title`, `content`, `created_at`,
   `modified_at`, fixint bincode — not the vault's `Note`, so a field added to
@@ -636,8 +646,13 @@ charges synchronously on the UI thread and spawns the Argon2id job only
 afterwards, and it **refuses the attempt outright** when the charge cannot land.
 Killing the process mid-derivation therefore costs an attacker a counted guess.
 The same ordering holds on the restore path. An attempt that cannot be charged is
-not a free one: `Charge::Unwritable` and `Charge::NotAContainer` both end the
-unlock with a message and no derivation.
+not a free one, but the two paths make it cost differently. On the lock screen
+`Charge::Unwritable` and `Charge::NotAContainer` end the unlock with a message
+and no derivation. On Restore the attempt goes ahead, priced as if the schedule
+had reached the eight-hour tier: when either half of the charge — the trailer
+of the file being restored from, or the machine-local entry — cannot be written,
+`main_window::charge_failed_restore` sets the count to at least
+`MAX_DELAY_TIER` (a file on read-only media is the ordinary case).
 
 **What charges what.** Every password prompt that opens a vault-format file is
 throttled, against the vault it is actually guessing at:
@@ -758,7 +773,7 @@ wildcard, so an eleventh kind does not compile until somebody has decided.
 |---|---|---|
 | `Unlock` | **yes** | The counter trailer, charged into the vault file *before* the job is spawned and put back by the outcome. The body is a derivation and a decode and touches no file — a lock between those two points would leave the counter charged for an attempt that was in fact succeeding |
 | `CreateVault` | **yes** | The new vault file |
-| `OpenBackup` | **yes** | The machine-local Restore counter, charged before the spawn and refunded or cleared by the outcome — the same bracket as `Unlock`, one layer over |
+| `OpenBackup` | **yes** | The backup's own trailer and the machine-local Restore counter, both charged before the spawn and refunded or cleared by the outcome — the same bracket as `Unlock`, one layer over |
 | `RestoreVault` | **yes** | The new vault, and the safety copy of the one it replaces |
 | `Backup` | **yes** | The backup file |
 | `ChangePassword` | **yes** | The vault, re-encrypted |
@@ -1149,14 +1164,16 @@ landed.
 **It does not reach outside the vault directory** (`B-05`, the intended
 boundary), and the confirmation says so in the danger colour — copies in
 "another folder, a USB stick, cloud storage" are **not reached**
-(`the_wipe_confirmation_says_copies_elsewhere_are_untouched`).
+(`the_wipe_confirmation_says_copies_elsewhere_are_untouched_and_fits`).
 
 ### 6.8 Startup known-answer tests
 
 Before any vault file is opened, both binaries run Known-Answer Tests for **all
 six** primitives a vault depends on — Argon2id, XChaCha20-Poly1305, HMAC-SHA256,
 HKDF-SHA256, X25519 and Ed25519 — against vectors compiled into them, and exit
-non-zero if any fails, naming every primitive that failed. The GUI is a Windows
+non-zero if any fails. The GUI runs all six and names every primitive that
+failed; the decryptor stops at the first failure and names the six it checks,
+not the one that failed. The GUI is a Windows
 GUI-subsystem program, so nobody sees its stderr: on Windows it first shows a
 message box (`selftest_failed`: this copy failed its self-test, the vault file
 was not touched, reinstall from the Microsoft Store) and then exits all the
@@ -1164,9 +1181,9 @@ same (`AUD-01`, `main::tests::a_failed_self_test_is_shown_before_the_exit`).
 
 The risk is not an attacker: it is a dependency update silently changing what a
 primitive outputs. Every round-trip test would still pass while every vault on
-disk became permanently unreadable. The vectors live in `src/crypto/kdf.rs` and
-`src/crypto/cipher.rs` and **are never to be regenerated to make a failing test
-pass.**
+disk became permanently unreadable. The vectors live in `src/crypto/kdf.rs`,
+`src/crypto/cipher.rs`, `src/crypto/ecdh.rs` and `src/crypto/identity.rs` and
+**are never to be regenerated to make a failing test pass.**
 
 **Two Argon2id vectors**, at two parameter sets. The second, at `MIN_M_COST`,
 can only be reproduced by a derivation that used the parameters it was handed:
@@ -1176,7 +1193,9 @@ of necessity — RFC 9106 publishes no vector at 256 MiB — and were cross-chec
 against an independent implementation.
 
 **The other four are published vectors** (`M-05`): **RFC 4231** (two HMAC-SHA-256
-cases, one with a key shorter than the block, as the master key is),
+cases, both with keys shorter than the 64-byte block — the only path this
+program's HMAC keys take, at 32, 48 and 52 bytes; the hashed long-key path is not
+exercised),
 **RFC 5869** (two HKDF-SHA256 cases differing only in salt and info),
 **RFC 7748** (§6.1's complete exchange and §5.2's bare scalar multiplication)
 and **RFC 8032** (§7.1's first two vectors, one of which signs the empty
@@ -1184,7 +1203,7 @@ message). HMAC keys every header, HKDF mixes both second secrets, and X25519 and
 Ed25519 are the whole `.agasec` exchange — a drifted Ed25519 would attribute
 files to the wrong sender. Each vector carries its RFC and section in a comment.
 
-They cost microseconds; `lock_screen::VERIFYING_NOTICE` names no primitive
+They cost microseconds; `lock_screen::verifying_notice()` names no primitive
 (`the_lock_screen_is_inert_until_the_self_test_has_passed`). The GUI pays the
 production-cost derivation on the first `App::logic` pass after a frame has been
 laid out (§3); the decryptor runs the same six from `main`.
@@ -1192,8 +1211,8 @@ laid out (§3); the decryptor runs the same six from `main`.
 ### 6.9 Single instance
 
 A named mutex, taken before anything expensive and before any UI (§3, step 2).
-Its name is `Global\` plus the
-SHA-256 of the SID of the account the process runs as, so one user is one
+Its name is `Global\AgamemLockInstance_v2_` plus the hex SHA-256 of the SID of
+the account the process runs as, so one user is one
 instance across every session they are signed into and each user's name is
 invisible to every other user on the machine.
 
@@ -1229,21 +1248,24 @@ written back by its first save.
 2. Parse the header. A malformed or legacy container stops here, costs nothing,
    and is reported as such rather than as a wrong password.
 3. Check the machine can spare the memory the *file* declares.
-4. Derive on the worker: Argon2id at the file's cost → subkeys → (TPM unseal and
-   HKDF mix, if bound).
+4. Derive on the worker: Argon2id at the file's cost → subkeys.
 5. Verify the header HMAC. Failure is one authentication error — for a backup,
    without saying which of password or recovery code was wrong.
-6. Decrypt and decode the payload. A body that fails under a header that
+6. Only then, if the vault is TPM-bound: unseal the supplement and mix it into
+   the encryption subkey with HKDF (`vault::storage::open_with_session`), so a
+   wrong password never reaches the hardware.
+7. Decrypt and decode the payload. A body that fails under a header that
    verified is **damaged contents**, not a wrong password.
-7. Refund the charge; adopt the session key; wipe the password.
+8. Refund the charge; adopt the session key; wipe the password.
 
 **Interrupted-save recovery runs before this.** `vault::recovery` decides
 between the live file and a surviving temp file: on startup the temp file is put
 in place when the vault file is missing or unreadable; when the vault file is
 intact, the first unlock decides between the two by the password and the
 payload's own timestamp, and keeps the other aside as
-`vault-unreadable-<ts>.bak`. The decision table is in `vault::recovery`, and no
-other code is allowed to invent a second rule for it.
+`vault-safety-<ts>.agamemlock` (a live vault that cannot be read at startup is
+the one kept as `vault-unreadable-<ts>.bak`). The decision table is in
+`vault::recovery`, and no other code is allowed to invent a second rule for it.
 
 ### 7.2 Create vault
 
@@ -1459,7 +1481,7 @@ password (step 4).
 * **Import** (Exchange → Get, `Ctrl+I`) — `.agasec` only, from any sender,
   including one not in the contact list, by design: Poly1305 proves the sender authenticated the message,
   and the sender may be the attacker. What bounds that path is the 1 MiB cap
-  applied on metadata before a byte is read, the explicit plaintext cap in
+  applied on metadata once the 8-byte magic is read, the explicit plaintext cap in
   `decrypt_note`, and `notes::model::validate_note` re-checking the decoded note
   against the model limits. A vault-format file picked there — the vault, a
   backup, a safety copy — is refused with a status line that names Restore,
@@ -1497,7 +1519,8 @@ real TPM (§15).
 line. Requiring a backup before Enable is rejected: the application can only
 show that a write returned `Ok` at a path the user chose, which may be a stick
 since pulled, and a guard satisfied without doing the thing reads as proof.
-Pinned by `ui::dialogs::tests::the_enable_tpm_dialog_says_to_take_a_backup_first`.
+Pinned by `ui::dialogs::tests::the_enable_tpm_dialog_keeps_every_warning` and
+`the_enable_tpm_backup_warning_is_in_the_danger_colour`.
 
 When sealing fails after NCrypt has created the persisted key, the key is
 deleted before the error is returned, as it is when encoding fails (`BUG-05`).
@@ -1522,7 +1545,7 @@ that is not a file. The application still starts afterwards, on a fresh vault.
 |---|---|
 | `vault.agamemlock` | **Yes** |
 | `vault.agamemlock.tmp` | **Yes** — between the fsync and the rename this is a complete, decryptable vault |
-| `vault-safety-<ts>.agamemlock` | **Yes** — a complete vault under an older password |
+| `vault-safety-<ts>.agamemlock` | **Yes** — a complete vault: what a restore replaced, under the password it had, or what interrupted-save recovery set aside (§7.1), under whichever password that file was written with |
 | `vault-unreadable-<ts>.bak` | **Yes** — a copy of a file that would not open, which may still hold vault contents behind a damaged header |
 | Any other file directly in the vault directory that is a vault — a backup saved there, a copy made by hand, whatever its name or extension, current format or legacy | **Yes** |
 | …**including one padded past the 128 MiB vault limit.** A vault with megabytes of anything appended is still a vault | **Yes** — the file is classified by its header, and its size decides nothing about *whether* it is destroyed, only how much of it is overwritten |
@@ -1908,8 +1931,8 @@ in one rectangle in the note area (below), the small confirmations centred.
 
 ### Top bar
 
-Both triggers open the thing itself rather than dropping a menu, and neither acts
-while the bar is being painted: each collects a `TopbarAction` that
+**Settings** opens its window and **Exchange** drops its menu (the table below),
+and neither acts while the bar is being painted: each collects a `TopbarAction` that
 `render_topbar` runs **after** the whole bar is drawn, which is what keeps a
 deferred lock from landing half-way through building it.
 
@@ -2067,7 +2090,7 @@ measured at the full-area rectangle (the ignored
   replaced ~280 pages of 22 rows). One continuous vertical `ScrollArea` fills
   the body (`info_screen::licences_body`): every line of
   `THIRD-PARTY-NOTICES.txt` wrapped to `notices::COLS` (68) characters
-  (`notices::lines`, 6,890 rows today), in the monospace face at 10.5 px on a
+  (`notices::lines`, several thousand rows), in the monospace face at 10.5 px on a
   12 px pitch, so no row is wider than the body beside the scrollbar
   (`every_licence_line_fits_the_window_width`) and nothing scrolls sideways. The
   mouse wheel, a touchpad, the scrollbar's handle and the keyboard move it — ↑ /
@@ -2461,15 +2484,16 @@ line is centred on the ink of its glyphs, within 0.5 px
 3. **the indicator**, if one holds, at the left edge in the danger colour —
    **never shortened or hidden**; two are joined with " · ";
 4. **the message**, in what is left between them. Every message the
-   application writes fits that space at 599 px with the countdown, the padlock
-   and the longest indicator on the line — 462.8 px —
-   (`every_status_message_fits_one_line` enumerates every string and format
-   given to the status line, 95 of them); text the application did not write (an
-   operating-system error) that still does not fit ends in "…" and is shown
-   whole while the pointer is over it.
+   application writes fits that space at 599 px beside the countdown and the
+   padlock — 462.8 px — (`every_status_message_fits_one_line` enumerates every
+   string and format given to the status line, 95 of them). With an indicator
+   on the line the message takes what the indicator leaves, so a message can
+   then be cut; that, and text the application did not write (an
+   operating-system error) that does not fit, ends in "…" and is shown whole
+   while the pointer is over it.
 
-Messages that were too long for one line have status-only short forms
-(`main_window::STATUS_*`, `NOTE_DELETED_NOTICE`); the full `ERR_*` texts are
+Messages that were too long for one line have status-only short forms (the
+catalogue's `status_*` keys and `note_deleted_notice`); the full `ERR_*` texts are
 unchanged where they are shown elsewhere (the lock screen, the dialogs).
 
 ### Timers
@@ -2510,7 +2534,8 @@ unlock screen the rule above Restore from Backup / Create New Vault is a filled
 two outer edges. The column is the window's width rounded down to an even
 number of pixels, so its centre — and every even-width control centred on it —
 is on a whole pixel: half a pixel left of the 599 px window's centre. The
-top-left corner of the create screen is left free. `lock_screen::rhythm` pins
+create screen's top-left corner holds the language picker and nothing else
+(see "Languages" below). `lock_screen::rhythm` pins
 all of it.
 
 ### Empty input is refused where it was typed
@@ -2677,7 +2702,7 @@ Windows call or a primitive and stay as written so they can be searched for.
 
 **Choosing a language.** A compact picker in the **top-left corner of the
 create screen** (default English), and a **Language** row in Settings, under
-Tag Names and above Backup vault. A pick applies at once (`App::set_language`):
+Tag Names and above Screen Capture. A pick applies at once (`App::set_language`):
 every string is read from the catalogue as it is painted, so the next frame is
 in the new language — nothing restarts, relocks, resizes or moves. Messages
 written in the previous language and waiting to be read (a create-screen
@@ -2741,8 +2766,8 @@ less the hint ring's inner pixel each side (38 px);
 `the_header_row_labels_fit_their_buttons` measures the same in both cuts, and
 `a_hovered_trigger_label_stays_inside_its_hit_rectangle` does it for the top
 bar's triggers in every language. Where a language's word does not fit, its
-catalogue uses a short form with a period ("Редаг.", "Збер.", "Bearb.",
-"Speich.", "Modif.", "Enreg.", "Guard."), recorded in its glossary; the Help
+catalogue uses a short form with a period ("Редаг.", "Збер.", "Speich.",
+"Modif.", "Guard."), recorded in its glossary; the Help
 entry naming the two buttons shows them as painted
 (`help_names_the_header_buttons_as_they_are_painted`). The header's `[Save]` is
 its own key, `note_save`, so the dialogs' wider buttons keep `common_save` in
@@ -2793,23 +2818,25 @@ should be read as one.** `.cargo/audit.toml` carries the review of each
 yank-driven version bump.
 
 **The compiler is pinned.** `rust-toolchain.toml` names **1.95.0** exactly, the
-`rustfmt` and `clippy` components, and both Windows targets, with
-`profile = "minimal"` so it refuses to build rather than silently falling back to
-a different toolchain. 1.95.0 is the *minimum* that satisfies `eframe 0.36.2` and
+`rustfmt` and `clippy` components, and both Windows targets. Naming the channel
+exactly is what keeps a build off a different compiler: rustup installs that
+toolchain or fails, and never substitutes another. (`profile = "minimal"` only
+chooses which components come with it.) 1.95.0 is the *minimum* that satisfies `eframe 0.36.2` and
 the `egui 0.36.2` under it, both of which declare `rust-version = "1.95"`.
 Changing it invalidates the assumption that the KATs were last verified against
 this toolchain, so a bump must be accompanied by a full `cargo test` run
 confirming they still pass.
 
-**One `[features]` entry, and it is not a door.** `#[cfg(test)]` is the only
-gate the test-only code here may use, because a feature is a gate a release
-build can be asked to open. The table holds `default = []` and the development
-frame trace, `frame-trace = []` (§12), and nothing else:
-`release::no_cargo_feature_can_switch_test_code_on` holds the table to exactly
-that and every `cfg(feature = …)` in `src/` to that one feature in the five
-files that install it. The trace module refuses to compile without debug
+**Two development `[features]`, and neither is a door.** `#[cfg(test)]` is the
+only gate the test-only code here may use, because a feature is a gate a release
+build can be asked to open. The table holds `default = []`, the development
+frame trace, `frame-trace = []` (§12), and the crash drill, `crash-drill = []`
+(`PRIV-01`, §6.4), and nothing else: `release::no_cargo_feature_can_switch_test_code_on`
+holds the table to exactly those and every `cfg(feature = …)` in `src/` to the
+files that install them. The trace module refuses to compile without debug
 assertions, which no release build has, and no workflow or packaging script
-names it (`release::the_frame_trace_is_absent_from_every_release_artefact`).
+names either (`release::the_frame_trace_is_absent_from_every_release_artefact`,
+`release::the_crash_drill_is_absent_from_every_release_artefact`).
 This is why `--all-features` is deliberately absent from every release command;
 build the trace with `cargo build --frozen --features frame-trace`.
 
@@ -2865,8 +2892,9 @@ the owner's release procedure: the owner builds the tag locally, compares
 hashes with the executables inside CI's MSIX, and **records the result with the
 date and the machine** whether or not they match — the MSVC linker embeds paths and
 timestamps, so a divergence is a measurement to be made visible, not a failure.
-`release::the_release_checklist_carries_the_hash_comparison_step` keeps the step
-in the file. On Linux, two `cargo build --release --frozen` runs from separate
+The procedure lives outside this repository (`src/docs.rs` records that the
+release guide moved to the owner's private repository on 2026-12-14), so no test
+here can keep the step in it. On Linux, two `cargo build --release --frozen` runs from separate
 directories on 2026-12-05 produced byte-identical `agamemlock` and
 `agamemlock-decrypt` — an observation about one toolchain on one platform, not
 a claim about the Windows binaries.
@@ -2991,7 +3019,7 @@ architecture, built by `packaging/msix/build-msix.ps1` from one manifest.
 
 | Item | Source | Notes |
 |---|---|---|
-| **MSIX** (Microsoft Store) | `packaging/msix/AppxManifest.xml`, `build-msix.ps1` | `runFullTrust` and nothing else. `TargetDeviceFamily MinVersion 10.0.19041.0`, `MaxVersionTested 10.0.22631.0`. Six `<Resource>` languages, the interface's (`release::the_manifest_declares_every_interface_language`). `Identity/@Version` is `Cargo.toml`'s version plus `.0`. Holds `agamemlock.exe`, `THIRD-PARTY-NOTICES.txt` and `assets\fonts\OFL.txt` — not the decryptor. Vault lives in the package family's `LocalState`, which uninstall deletes |
+| **MSIX** (Microsoft Store) | `packaging/msix/AppxManifest.xml`, `build-msix.ps1` | `runFullTrust` and nothing else. `TargetDeviceFamily MinVersion 10.0.19041.0`, `MaxVersionTested 10.0.22631.0`. Six `<Resource>` languages, the interface's (`release::the_manifest_declares_every_interface_language`). `Identity/@Version` is `Cargo.toml`'s version plus `.0`. Holds `agamemlock.exe`, `LICENSE`, `COPYRIGHT`, `THIRD-PARTY-NOTICES.txt`, `OFL.txt` and the tile images `build-msix.ps1` generates from the icon — not the decryptor. Vault lives in the package family's `LocalState`, which uninstall deletes |
 | Plain executables | `release.yml` `build-exe` | `agamemlock.exe` for x64 and ARM64, for the owner to run a build outside the Store (vault in `%APPDATA%\AgamemLock`, §4), and `agamemlock-decrypt.exe` (§11). CI artefacts and the draft build record only — never a distribution channel |
 
 The Inno Setup installer, its scripts and the GPG signing were removed on
@@ -3084,7 +3112,8 @@ uploaded. WACK installs what it tests and Windows installs only a signed MSIX, s
 the job signs a **copy** with an ephemeral self-signed certificate created and
 discarded inside the job; the uploaded packages stay unsigned. ARM64 is not
 tested by WACK: an ARM64 package does not install on the x64 runner. The first
-run (run `47634576664`, commit `d7c0a057`, 2026-12-06) reported **PASS**, with a
+run (run `47634576664`, 2026-12-06, on a commit from before the public history,
+which starts at 4.0.0) reported **PASS**, with a
 boundary stated here so it is not over-read: the kit ran "without application
 deployment", so it checked the package statically (manifest, resources, files,
 signing, capabilities, run level) and did not launch it; the launch, crash and
@@ -3323,7 +3352,7 @@ at all.
 | `M-20` | Low, **closed** | 192 random bits make a collision statistically impossible; reuse remains catastrophic (§5.2) |
 | `P-02` | Low, **closed** | No comment carries a test count; the `--skip` prefixes and the CI output determine it (§15) |
 | `P-03` | Low, **closed** | The single-instance check runs before the self-test, as `main.rs`'s comment says (§3) |
-| `P-05` | Low, **closed** | `.agasec` is the only file association either manifest declares (§14) |
+| `P-05` | Low, **closed** | `.agasec` is the only file association the manifest declares (§14) |
 | `N1` | Medium, **closed** (2026-12-14) | A file picked or saved in a native dialog is not added to Windows' recent items (`FOS_DONTADDTORECENT`, a patch to the vendored `rfd`); the dialog's own last-folder memory remains (§9) |
 | `N2` | Low, **closed** (2026-12-14) | The window title is "AgamemLock" alone; it carried the vault's name to the taskbar, Alt+Tab and screen shares |
 | `N3` | Medium, **closed** (2026-12-15) | Screen-capture protection is **on by default for every new vault** (the owner's decision of 2026-12-15; `REL-04` had made it optional and off by default), so a new vault asks Windows to leave its window out of capture — Windows Recall included, where it honours the exclusion — from its first frame; it can be turned off in Settings. Existing vaults and restored backups keep their stored value, and a version-6 payload still reads as off. Whether Recall honours `WDA_EXCLUDEFROMCAPTURE` is not verified (§6.6, §15) |
@@ -3496,8 +3525,8 @@ stated here: a number measured where the product does not ship gets quoted back
 as one that was.
 
 **The Licences view — a bound, and an instrument.** A frame lays out and paints
-only the rows in view plus one (`ScrollArea::show_rows`; 25 of 6,890 at the
-12 px pitch), so its cost does not depend on the position or on the length of
+only the rows in view plus one (`ScrollArea::show_rows`; about 25 of several
+thousand at the 12 px pitch), so its cost does not depend on the position or on the length of
 the notices file — `info_screen::tests::the_licence_view_paints_only_the_rows_in_view`
 asserts the row bound on every frame of a Page Down walk from the top to the
 end and prints the frame times on whatever machine runs it (median and worst;

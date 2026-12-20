@@ -1045,10 +1045,13 @@ const HMAC_KAT_1_TAG: [u8; 32] = [
 
 /// RFC 4231 §4.3, Test Case 2 — key `"Jefe"`, shorter than SHA-256's block.
 ///
-/// The second case for a reason: a key shorter than the 64-byte block is
-/// zero-padded rather than hashed, which is a different path through the
-/// construction from Test Case 1's, and the master key handed to
-/// [`hmac_subkey`] is 32 bytes — the short-key path.
+/// Both cases here take HMAC's short-key path — a key shorter than the 64-byte
+/// block is zero-padded, not hashed — Test Case 1's 20 bytes as much as this
+/// one's 4. That is the only path this program uses: the master key handed to
+/// [`hmac_subkey`] is 32 bytes, the counter trailer's key 16 + 32 and the
+/// machine-local counter's 16 + the 36-character `MachineGuid`. What the second
+/// case adds is a different key and different data, not a different path; the
+/// hashed long-key path (RFC 4231 Test Cases 6 and 7) is not exercised.
 const HMAC_KAT_2_KEY: &[u8] = b"Jefe";
 /// RFC 4231 §4.3, Test Case 2 — the data.
 const HMAC_KAT_2_DATA: &[u8] = b"what do ya want for nothing?";
@@ -1843,7 +1846,8 @@ mod tests {
     /// twice.
     ///
     /// A pair of vectors is only worth two if they exercise two things. The
-    /// HMAC pair differs in key length across SHA-256's block size; the HKDF
+    /// HMAC pair differs in key length and data, both keys below SHA-256's
+    /// block size — the only path this program's keys take; the HKDF
     /// pair shares an IKM and differs only in salt and info, which is what
     /// makes it prove that the salt and the info reach the derivation.
     #[test]
