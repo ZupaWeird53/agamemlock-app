@@ -207,7 +207,7 @@ symbol the call sites are in; the last column links to the section of
 | Edition / MSRV | 2021 / `rust-version = "1.95"` | `Cargo.toml` |
 | Release profile | `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"` | `Cargo.toml` |
 | Dependency supply | Fully vendored under `vendor/`; `--frozen` everywhere | `.cargo/config.toml` |
-| Advisory scanning | `cargo audit`, a dated register of acknowledged advisories, weekly schedule | `.cargo/audit.toml`, `ci.yml` |
+| Advisory scanning | `cargo audit --deny warnings` on every push and pull request (no scheduled run), a dated register of acknowledged advisories | `.cargo/audit.toml`, `ci.yml` |
 | Packaging | MSIX for the Microsoft Store — the only release channel (`REL-01`); one unsigned package per architecture (x64, ARM64). The plain executables and the decryptor are CI artefacts for the owner only | `packaging/msix/`, `release.yml`, `store-package.yml` |
 | Signing | The Store signs every package it distributes with a Microsoft certificate; no code-signing certificate and no secret anywhere in CI | `packaging/msix/`, ARCHITECTURE.md §14 |
 

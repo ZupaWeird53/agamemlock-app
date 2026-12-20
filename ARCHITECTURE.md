@@ -2895,10 +2895,27 @@ the bytes the format was verified against.
 ### CI (`.github/workflows/ci.yml`)
 
 **A pull request's own earlier runs are cancelled; a push to `main` is not.**
-The `concurrency` group is per workflow and per ref: a newer push replaces the
-commit an older run was judging, whereas the `main` run is the record for a
-merged commit. **Nothing runs on a schedule** (decided 2026-12-14): every push
-and pull request runs the gate and `cargo audit`.
+The `concurrency` group is per workflow, and per ref on a pull request — a newer
+push replaces the commit an older run was judging — but **per commit on a push**
+(`CI-03`): GitHub keeps one *pending* run per group and cancels it when a newer
+one queues, whatever `cancel-in-progress` says, so a per-ref group used to
+cancel the middle of three quick merges before it started, and that merged
+commit got no result. **Nothing runs on a schedule** (decided 2026-12-14): every
+push and pull request runs the gate and `cargo audit`.
+
+**Every workflow's token is read-only** (`CI-01`): `permissions: contents: read`
+at the top of `ci.yml`, `release.yml` and `store-package.yml`, and only
+`release.yml`'s `release` job — the one that creates the draft — has `contents:
+write`, with a checkout that does not keep the token on disk
+(`persist-credentials: false`). The build jobs run every vendored build script
+and proc-macro, with the token `actions/checkout` leaves in `.git/config`.
+
+**The build-directory caches are keyed on the vendored sources** (`CI-02`), not
+on `Cargo.lock` alone: `hashFiles('vendor/*/.cargo-checksum.json')` is in every
+key and every restore prefix. Cargo fingerprints a registry crate by its
+version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — the
+`rfd` patch (`N1`) is one — used to restore a `target/` holding the unpatched
+build, and a release or dev build could ship it.
 
 Three jobs. `ci` on **windows-latest** (x86-64), 45-minute timeout:
 

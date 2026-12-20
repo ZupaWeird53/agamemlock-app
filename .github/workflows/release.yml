@@ -8,6 +8,12 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# `CI-01`: read-only unless a job says otherwise, and only `release` does — it
+# creates the draft. The build jobs run vendored build scripts and proc-macros
+# with the token `actions/checkout` leaves in `.git/config`.
+permissions:
+  contents: read
+
 # ==============================================================================
 # WHAT THIS WORKFLOW DOES
 #
@@ -30,7 +36,8 @@ env:
 # own names, kept until the owner deletes it — where artifacts arrive as zips
 # and expire after 90 days, which is shorter than the life of a Store
 # submission. A draft is visible only to people with write access to this
-# (private) repository, so it reaches no user. It is a build record, never a
+# repository — public since 2026-12-14, but a draft release is not — so it
+# reaches no user. It is a build record, never a
 # distribution channel: it is not to be published.
 # ==============================================================================
 
@@ -124,13 +131,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-release-${{ matrix.arch }}-
+            ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       # --frozen: every dependency comes from the committed vendor/ tree.
       - name: Build both binaries
@@ -196,13 +210,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-
+            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       - name: Build the MSIX package
         shell: pwsh
@@ -223,7 +244,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The one job with a write token. The checkout does not keep it on disk
+      # for the steps after it (`CI-01`).
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download the executables and the MSIX packages
         uses: actions/download-artifact@v8
