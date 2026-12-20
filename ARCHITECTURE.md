@@ -1281,7 +1281,9 @@ When a vault already exists, the lock screen's **Replace existing vault** asks
 for `CONFIRM` and then scrubs and deletes `vault.agamemlock` and any
 `vault.agamemlock.tmp` an interrupted save left, so recovery has nothing to put
 back at the next start (`BUG-03`). Safety and unreadable copies are not
-touched.
+touched. A link standing at either name is removed and **not followed**
+(`BUG-15`, `security::wipe::must_not_follow`, the panic wipe's own check): the
+scrub used to overwrite whatever file the link pointed at.
 
 ### 7.3 Save
 

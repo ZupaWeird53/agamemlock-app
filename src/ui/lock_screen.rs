@@ -941,6 +941,16 @@ fn destroy_existing_vault() -> Result<(), String> {
     };
     let tmp = path.with_file_name(crate::vault::storage::VAULT_TMP);
     for target in [&tmp, &path] {
+        // SECURITY (`BUG-15`): the entry, never what it points at. A link
+        // standing at the vault's name — planted by whoever can write the vault
+        // folder — used to have its *target* zero-overwritten by the CONFIRM
+        // here, whatever file that was, and only the link removed. The panic wipe
+        // refuses links by the same check (`security::wipe::must_not_follow`); so
+        // does this: the link itself is removed and nothing is followed.
+        if crate::security::wipe::must_not_follow(target) {
+            std::fs::remove_file(target).map_err(|e| format!("{e}"))?;
+            continue;
+        }
         if !target.exists() {
             continue;
         }
@@ -2602,6 +2612,31 @@ mod tests {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, fill)| fill)
             .expect("nothing is painted around the text")
+    }
+
+    /// `BUG-15`: Replace removes a link standing at the vault's name and does
+    /// not overwrite the file it points at.
+    #[cfg(unix)]
+    #[test]
+    fn replace_removes_a_link_without_touching_what_it_points_at() {
+        let dir = crate::platform::redirect_vault_dir("bug15_replace_link");
+        let elsewhere = dir.parent().unwrap().join("someone-elses-file.txt");
+        std::fs::write(&elsewhere, b"not a vault, and not ours").unwrap();
+        let link = dir.join(crate::vault::storage::VAULT_FILE);
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+
+        destroy_existing_vault().expect("the replace must succeed");
+
+        assert!(
+            std::fs::symlink_metadata(&link).is_err(),
+            "the link is still there"
+        );
+        assert_eq!(
+            std::fs::read(&elsewhere).unwrap(),
+            b"not a vault, and not ours",
+            "the file the link pointed at was overwritten"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     /// `BUG-14`: while a job is out — an unlock deriving, above all — neither

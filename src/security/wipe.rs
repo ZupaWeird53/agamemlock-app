@@ -1285,7 +1285,7 @@ fn is_vault_shaped(prefix: &[u8]) -> bool {
 /// as wiped, and it cannot be done from a path at all. Rule 2 is therefore a
 /// different rule, applied in a different place, with a different outcome — the
 /// entry *is* removed — and the module doc comment states the two side by side.
-fn must_not_follow(path: &Path) -> bool {
+pub(crate) fn must_not_follow(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {
         Ok(meta) => meta.file_type().is_symlink() || is_reparse_point(&meta),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
