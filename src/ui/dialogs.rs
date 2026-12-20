@@ -3291,6 +3291,10 @@ const TPM_PARAGRAPH_GAP: f32 = 0.0;
 /// One step of the Enable TPM dialog's body.
 fn enable_tpm_step(ui: &mut egui::Ui, step: usize, password_buf: &mut String, error: Option<&str>) {
     if step == 0 {
+        // The explanation has no field to focus, so it forgets the marker:
+        // arriving at the password step again — by Next after Back — focuses
+        // the box, as a step's first field is focused everywhere else (§12).
+        window::release_focus(ui.ctx(), "enable_tpm");
         // Seven paragraphs on one step: the rhythm between them is tighter than
         // a body's usual, so all of them fit one screen at 12 px with nothing
         // removed (`the_password_dialogs_fit_every_step`).

@@ -3341,6 +3341,15 @@ fn finish_tpm_toggle(
             } else {
                 ActiveDialog::DisableTpm
             });
+            // `BUG-16`: back on the step that has the password box and the
+            // error line. `open_dialog` starts every dialog on its first step,
+            // and Enable TPM's first is the explanation, which draws no error:
+            // a failure used to land there with nothing on screen — the `T-08`
+            // sentence about what the file now carries included — and the ✕
+            // that followed wiped it unread.
+            if enabled {
+                app.dialog_step = crate::ui::dialogs::ENABLE_TPM_STEPS - 1;
+            }
             app.tpm_dialog_error = if a_failed_toggle_needs_the_binding_state(&e) {
                 fill(
                     t().two_sentences,
@@ -8958,6 +8967,41 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `BUG-16`: a failed Enable TPM comes back on the password step, with its
+    /// error, not on the explanation, which draws none.
+    #[test]
+    fn a_failed_enable_tpm_shows_its_error_on_the_password_step() {
+        crate::platform::redirect_vault_dir("bug16_enable_tpm_error");
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.open_dialog(ActiveDialog::EnableTpm);
+        app.dialog_step = crate::ui::dialogs::ENABLE_TPM_STEPS - 1;
+
+        finish_enable_tpm(&mut app, Err(crate::vault::error::UnlockFailure::Auth));
+
+        assert_eq!(app.active_dialog, ActiveDialog::EnableTpm);
+        assert_eq!(
+            app.dialog_step,
+            crate::ui::dialogs::ENABLE_TPM_STEPS - 1,
+            "the failure went back to the explanation, which shows no error"
+        );
+        assert!(!app.tpm_dialog_error.is_empty());
+        let painted: Vec<String> = frame_at(&ctx, &mut app, 0.0, Vec::new())
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        let first_line = app.tpm_dialog_error.lines().next().unwrap_or("").to_owned();
+        let head: String = first_line.chars().take(12).collect();
+        assert!(
+            painted.iter().any(|t| t.contains(&head)),
+            "the error is not on screen: {:?} not in {painted:?}",
+            app.tpm_dialog_error
+        );
+    }
+
     /// `BUG-11`: the delete prompt deletes the note it was asked about or
     /// nothing. Selecting another note, or opening the note for editing, while
     /// it is up closes it, so [Delete] can no longer be retargeted.

@@ -1512,8 +1512,10 @@ the password it was made under.
 **Failure path:** an interrupted *enable* leaves a scrubbed live vault and a
 bound temp file beside it, recovered from in-session through
 `write_vault_bytes` (§7.3); the binding the user is told about is **read back
-off the vault file** (§5.4, `T-08`). The full path cannot be exercised without a
-real TPM (§15).
+off the vault file** (§5.4, `T-08`), and a failed Enable reopens on its password
+step, where that sentence and the error are drawn (`BUG-16`; the explanation step
+draws no error line). The full path cannot be exercised without a real TPM
+(§15).
 
 **The enable dialog tells the user to take a backup first** (`T-09`), in one
 line. Requiring a backup before Enable is rejected: the application can only
