@@ -656,6 +656,18 @@ fn create_vault(
         &payload,
         &EncodeOptions::plain(vault_uuid, Some(vault_name)),
     )?;
+    // SECURITY (`BUG-09`): asked again here, immediately before the write, and
+    // not only on the form. The form's answer is a derivation — seconds — old by
+    // now, and the write below zero-overwrites and replaces whatever stands at
+    // the vault's path: a vault copied back into the folder while the key was
+    // derived would be destroyed with no CONFIRM and no safety copy. What is
+    // left between this check and the rename is the write itself.
+    match storage::vault_file_exists() {
+        Ok(false) => {}
+        Ok(true) => return Err(crate::i18n::t().create_exists.to_owned()),
+        // Shown inside `create_failed`, as the form's own check shows it.
+        Err(e) => return Err(e.to_string()),
+    }
     storage::write_vault_bytes(&bytes)?;
     Ok(Opened {
         payload: Box::new(payload),
@@ -885,6 +897,30 @@ mod tests {
         assert_ne!(
             Kind::EnableCapture.busy_label(),
             Kind::DisableCapture.busy_label()
+        );
+    }
+
+    /// `BUG-09`: the job asks again, immediately before it writes, whether a
+    /// vault stands at the path — the form's answer is a derivation old — and
+    /// refuses rather than zero-overwrite and replace it.
+    #[test]
+    fn creating_a_vault_never_replaces_one_that_appeared_meanwhile() {
+        let dir = crate::platform::redirect_vault_dir("bug09_create_job");
+        let path = dir.join(storage::VAULT_FILE);
+        let existing = b"a vault copied back while the key was being derived".to_vec();
+        std::fs::write(&path, &existing).unwrap();
+
+        let outcome = create_vault("Correct-Horse-9!", "test-1", [7u8; 16], 0);
+
+        assert_eq!(
+            outcome.err().as_deref(),
+            Some(crate::i18n::t().create_exists),
+            "the create did not refuse"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            existing,
+            "the vault that was there is not byte for byte what it was"
         );
     }
 

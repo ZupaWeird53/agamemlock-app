@@ -2054,12 +2054,23 @@ fn attempt_create(ctx: &egui::Context, app: &mut crate::app::App) {
     // Refuse to silently overwrite an existing vault — the user should unlock
     // it instead of accidentally creating a new one over it.
     //
-    // Still checked here rather than in the worker: it is one file read, and
-    // there is no reason to spend a derivation to learn something a `stat`
-    // answers.
-    if crate::vault::storage::read_vault_bytes().is_ok() {
-        t().create_exists.clone_into(&mut app.create_password_error);
-        return;
+    // Checked here so that no derivation is spent learning what a `stat`
+    // answers — and checked again by the job immediately before it writes
+    // (`BUG-09`), because a derivation is seconds long.
+    //
+    // Fail-closed: it used to ask whether the file could be *read*, so a vault
+    // held open by another process, denied by its ACL or over the size cap
+    // counted as no vault, and the create went on to overwrite it.
+    match crate::vault::storage::vault_file_exists() {
+        Ok(false) => {}
+        Ok(true) => {
+            t().create_exists.clone_into(&mut app.create_password_error);
+            return;
+        }
+        Err(e) => {
+            app.create_password_error = fill(t().create_failed, &[("error", &e.to_string())]);
+            return;
+        }
     }
 
     // `M-18`: the vault's identity comes from the one fallible randomness
@@ -2609,6 +2620,42 @@ mod tests {
     /// (`dialogs::tests::the_leftover_window_counts_lists_and_offers_to_delete`):
     /// the button is dead until the box is ticked, and the tick is reset on
     /// every opening.
+    /// `BUG-09`: the form's "is there a vault already?" fails closed. It used to
+    /// ask whether the file could be *read*, so a vault over the size cap —
+    /// like one held open by another process or denied by its ACL — counted as
+    /// no vault, and the create went on to overwrite it.
+    #[test]
+    fn create_refuses_a_vault_it_cannot_read_rather_than_overwrite_it() {
+        let dir = crate::platform::redirect_vault_dir("bug09_create_unreadable");
+        let path = dir.join(crate::vault::storage::VAULT_FILE);
+        // Sparse: as large as the cap refuses, at no cost in disk.
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(crate::vault::format::MAX_VAULT_FILE_BYTES + 1)
+            .unwrap();
+        drop(file);
+        assert!(
+            crate::vault::storage::read_vault_bytes().is_err(),
+            "the probe needs a vault the old check could not read"
+        );
+
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.startup = crate::app::Startup::Ready;
+        enter_create_mode(&mut app);
+        app.vault_name_input = "test-1".to_owned();
+        app.password_input = "Correct-Horse-9!".to_owned();
+        app.create_password_confirm = "Correct-Horse-9!".to_owned();
+        attempt_create(&ctx, &mut app);
+
+        assert!(app.pending.is_none(), "a create was started over a vault");
+        assert_eq!(app.create_password_error, crate::i18n::t().create_exists);
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            crate::vault::format::MAX_VAULT_FILE_BYTES + 1,
+            "the existing file was touched"
+        );
+    }
+
     #[test]
     fn the_create_acknowledgement_gates_creation_and_is_never_kept() {
         let dir = crate::platform::redirect_vault_dir("create_acknowledgement");

@@ -1249,12 +1249,23 @@ and strength meter, the confirmation, the standing warning (`create_warning`),
 the acknowledgement box and [Create vault], which stays disabled until the name
 is set, the password meets the policy, the confirmation matches **and the box is
 ticked**. The box says "I understand that nobody can recover this vault without
-the master password." ("Not even the author" is said once, by the warning
-above it: the box stopped repeating it on 2026-12-17.) It starts unticked every time
+the master password." The warning above it says the same in its own words
+("Your password CANNOT be recovered … Nobody can open the vault without it.");
+"not even the author" was dropped from both on 2026-12-17. It starts unticked every time
 create mode is entered and is never stored (§8, "Warnings before data loss").
 Every line that is only there some of the time has a reserved slot, so nothing
 moves as the screen is filled in, and the whole screen fits 414 px with no
 scrollbar.
+
+**A create never replaces a vault** (`BUG-09`). Whether anything stands at
+`vault.agamemlock` is asked twice — on the form, before a derivation is spent,
+and by the job immediately before it writes, because the write zero-overwrites
+and replaces whatever is at that path and the derivation between the two takes
+seconds — through `storage::vault_file_exists`, which looks at the directory
+entry and fails closed: a file that exists but cannot be read (held open, denied,
+over the size cap) is a vault, and a folder that cannot be asked is an error. It
+used to ask whether the file could be *read*, so an unreadable vault, or one
+copied back into the folder during the derivation, was overwritten.
 
 When a vault already exists, the lock screen's **Replace existing vault** asks
 for `CONFIRM` and then scrubs and deletes `vault.agamemlock` and any
@@ -1534,9 +1545,11 @@ checked against the English for meaning on 2026-12-06, and the ones the
 decisions of 2026-12-07 changed or added again on that date (the translation
 review, `packaging/translation-review/<code>.md`).
 `release::the_data_loss_warnings_are_on_the_screens_that_promise_them` pins
-that each screen still draws its key, and what the 2026-12-07 keys say: "not
-even the author" in the four that state it, and the uninstall and only-copy
-sentences in `backup_uninstall_warning`.
+that each screen still draws its key, and the uninstall and only-copy sentences
+in `backup_uninstall_warning`; `release::the_no_recovery_claims_are_still_made`
+pins what the five no-recovery keys must still claim — that *nobody* can open
+the vault, the backup or recover the password without what the user alone holds
+("not even the author" was dropped from all five on 2026-12-17).
 
 | Loss | Screen (function) | Keys |
 |---|---|---|
