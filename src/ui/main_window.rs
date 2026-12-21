@@ -4427,25 +4427,32 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
 
         ActiveDialog::UnsavedChangesConfirm { pending_note_id } => {
             let pending = *pending_note_id;
-            if let Some(save) = crate::ui::dialogs::show_unsaved_changes_dialog(ctx) {
+            if let Some(answer) = crate::ui::dialogs::show_unsaved_changes_dialog(ctx) {
+                use crate::ui::dialogs::UnsavedAnswer;
                 app.close_dialog();
-                if save {
-                    // A save that fails — a rename the model refuses, or a write
-                    // error — must not be followed by the switch: that would
-                    // discard exactly the work the dialog exists to protect. The
-                    // editor stays where it is, with the reason on screen.
-                    if apply_and_persist(app) {
+                match answer {
+                    // `DEC-2`: no switch, and the edit is left exactly as it is.
+                    UnsavedAnswer::Stay => {}
+                    UnsavedAnswer::Save => {
+                        // A save that fails — a rename the model refuses, or a
+                        // write error — must not be followed by the switch: that
+                        // would discard exactly the work the dialog exists to
+                        // protect. The editor stays where it is, with the reason
+                        // on screen.
+                        if apply_and_persist(app) {
+                            select_note_now(app, pending);
+                        }
+                    }
+                    UnsavedAnswer::Discard => {
+                        // Wipe the buffers rather than letting the next
+                        // selection assign over them — they hold this note's
+                        // plaintext, title included.
+                        app.edit_buffer.zeroize();
+                        app.edit_title_buffer.zeroize();
+                        app.edit_title_error.clear();
+                        app.edit_mode = false;
                         select_note_now(app, pending);
                     }
-                } else {
-                    // Discard: wipe the buffers rather than letting the next
-                    // selection assign over them — they hold this note's
-                    // plaintext, title included.
-                    app.edit_buffer.zeroize();
-                    app.edit_title_buffer.zeroize();
-                    app.edit_title_error.clear();
-                    app.edit_mode = false;
-                    select_note_now(app, pending);
                 }
             }
         }
@@ -9022,6 +9029,49 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `DEC-2`: Escape in the Unsaved Changes question is Stay — no switch,
+    /// the edit kept, edit mode kept — never Discard.
+    #[test]
+    fn escape_in_the_unsaved_question_keeps_the_edit() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        let mut vault = app.vault.take().unwrap();
+        vault.add_note([2u8; 16], "Other", "b", 0).unwrap();
+        app.vault = Some(vault);
+        let typed = app.edit_buffer.clone();
+        assert!(
+            !switch_to_note(&mut app, [2u8; 16]),
+            "the question was not asked"
+        );
+        // An `egui::Window` lays itself out invisibly on its first frame.
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let _ = frame_at(&ctx, &mut app, 0.1, Vec::new());
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.2,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: Some(egui::Key::Escape),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "Escape did not answer"
+        );
+        assert_eq!(
+            app.selected_note_id,
+            Some([1u8; 16]),
+            "Escape switched notes"
+        );
+        assert!(app.edit_mode, "Escape left edit mode");
+        assert_eq!(app.edit_buffer, typed, "Escape discarded the edit");
+    }
+
     /// `DEC-1`: a restore over unsaved edits is refused before the file picker,
     /// as a backup is, and nothing the editor holds is touched.
     #[test]
@@ -11156,14 +11206,21 @@ mod tests {
             app.active_dialog,
             ActiveDialog::UnsavedChangesConfirm { .. }
         ));
-        // Discard, through the dialog's own arm.
+        // Answered through the dialog's own arm — with Escape, which is Stay
+        // since `DEC-2`: no switch, and whatever the answer, the window that
+        // was closed for the question does not come back.
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
             events: vec![physical(egui::Key::Escape, egui::Modifiers::NONE)],
             ..Default::default()
         };
         let _ = crate::app::settled(ctx.run_ui(input, |ui| render_dialogs(ui.ctx(), &mut app)));
-        assert_eq!(app.selected_note_id, Some([2u8; 16]));
+        assert_eq!(
+            app.selected_note_id,
+            Some([1u8; 16]),
+            "Escape switched notes"
+        );
+        assert!(app.has_unsaved_changes(), "Escape discarded the edit");
         assert_eq!(
             app.active_dialog,
             ActiveDialog::None,

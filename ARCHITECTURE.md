@@ -2214,8 +2214,9 @@ The dialogs egui still draws keep egui's `✕`, with the hover wash added by
 `Window::show` and paints under them).
 
 **There is no [Cancel] button** where Cancel would be a pure dismissal. Dialogs
-whose second button is a real choice keep both: Unsaved Changes, Safety copy
-(**`Escape` means Keep**), Save Failed, Name your vault and the
+whose second button is a real choice keep both: Unsaved Changes (**`Escape`
+means Stay** — no switch, the edit untouched, `DEC-2`; it used to mean Discard),
+Safety copy (**`Escape` means Keep**), Save Failed, Name your vault and the
 promote-interrupted-save dialog.
 
 Every new-password field carries the same six-rule checklist and a submit button

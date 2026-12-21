@@ -2114,14 +2114,30 @@ pub fn show_delete_confirm(ctx: &egui::Context) -> Option<bool> {
 
 // ── Unsaved changes on note switch ────────────────────────────────────────────
 
+/// What the Unsaved Changes question was answered with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsavedAnswer {
+    /// [Save]: write the edit, then switch.
+    Save,
+    /// [Discard]: drop the edit, then switch.
+    Discard,
+    /// Escape: neither — stay on the note being edited, the edit untouched.
+    Stay,
+}
+
 /// Asks whether to save the open edit before switching to another note.
 ///
-/// Returns `Some(true)` for Save, `Some(false)` for Discard, and `None` while
-/// the dialog is still open. Escape is Discard: it is the way out of a modal
-/// everywhere else in the application, and treating it as Save would rewrite
-/// the vault from a key the user pressed to back out.
-pub fn show_unsaved_changes_dialog(ctx: &egui::Context) -> Option<bool> {
-    let mut result: Option<bool> = None;
+/// Returns the answer, or `None` while the dialog is still open.
+///
+/// **Escape is Stay** (`DEC-2`, the owner's decision of 2026-12-21). It used to
+/// be Discard, on the reasoning that Escape is the way out of a modal — but here
+/// that way out destroyed the edit, with no other route back: the dialog has no
+/// `✕`. Escape is the key someone presses to back out, and backing out of a
+/// question about losing work must not lose it; it must not be Save either,
+/// which would rewrite the vault from a key pressed to back out. So it answers
+/// neither: the switch is abandoned and the edit stays as it was.
+pub fn show_unsaved_changes_dialog(ctx: &egui::Context) -> Option<UnsavedAnswer> {
+    let mut result: Option<UnsavedAnswer> = None;
 
     egui::Window::new(t().unsaved_title)
         .collapsible(false)
@@ -2156,10 +2172,13 @@ pub fn show_unsaved_changes_dialog(ctx: &egui::Context) -> Option<bool> {
                     let discard = crate::ui::button(ui, t().unsaved_discard, 13.0, TEXT);
 
                     if save.clicked() {
-                        result = Some(true);
+                        result = Some(UnsavedAnswer::Save);
                     }
-                    if discard.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                        result = Some(false);
+                    if discard.clicked() {
+                        result = Some(UnsavedAnswer::Discard);
+                    }
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        result = Some(UnsavedAnswer::Stay);
                     }
                 },
             );
