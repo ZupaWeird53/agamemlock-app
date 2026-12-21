@@ -973,7 +973,10 @@ mod tests {
     /// * `dialogs::password_requirements_met` (three submit gates: Change
     ///   Master Password, Set new vault password, Back up vault) and
     ///   `dialogs::draw_password_requirements` — the checklist;
-    /// * `dialogs::password_strength` — the meter;
+    /// * `dialogs::password_strength` — the four-segment meter — and
+    ///   `dialogs::master_password_score` — Change Master Password's
+    ///   eight-segment one, which rates a refused password at its lowest
+    ///   (`DEC-7`);
     /// * `backup::restore::validate_exchange_password` — no live caller.
     ///
     /// Opening an existing file — never held to it: unlocking and the
@@ -1007,7 +1010,8 @@ mod tests {
         let expected: [(&str, &str, usize); 7] = [
             ("ui/main_window.rs", "validate_password(", 3),
             ("ui/lock_screen.rs", "validate_password(", 2),
-            ("ui/dialogs.rs", "validate_password(", 1),
+            // `password_strength` and, since `DEC-7`, `master_password_score`.
+            ("ui/dialogs.rs", "validate_password(", 2),
             ("ui/dialogs.rs", "password::validate(", 1),
             ("ui/dialogs.rs", "password_requirements_met(", 3),
             ("ui/dialogs.rs", "password::check(", 2),
