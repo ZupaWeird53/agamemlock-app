@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-21, catalogue — two new keys, `window_failed` and `core_destination_is_vault`.** The message box shown when the application's window cannot be created (`BUG-21`), and the refusal to save a backup or an exchange file over the vault in use (`BUG-22`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
+
 **2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: «Standardmäßig aus; wenn an, fehlt das Fenster in Aufnahmen.» After: «Standardmäßig an; in Einstellungen abschaltbar. Fehlt in Aufnahmen.» «Fehlt in Aufnahmen» keeps the fact under the row's own label («Aufnahmeschutz»); «fehlt das Fenster in Aufnahmen» did not fit one row beside the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: «Blockieren von Bildschirmaufnahmen, standardmäßig aktiviert: … bittet AgamemLock Windows, sein Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe auszulassen. Sie können es in den Einstellungen ausschalten. …»; and the product feature: «Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist: standardmäßig aktiviert, in den Einstellungen abschaltbar». No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
 
 **2026-12-08, Store listing — two disclaimers in the description (`DIS-01`, owner's decision (a)).** A new paragraph after the "not audited" one: the app is free and provided without support or any obligation to update it, and the user is responsible for the lawfulness of encryption software where they are. The English is the approved wording of the 2026-12-07 terms (sections 8 and 12), word for word; the translation uses this listing's own words for the app and the author. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -212,7 +214,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 622 keys
+## The catalogue — 624 keys
 
 From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -709,6 +711,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `already_running` | AgamemLock is already running. | AgamemLock läuft bereits. |
 | `already_running_with_file` | AgamemLock is already running. Please open the file from inside AgamemLock. | AgamemLock läuft bereits. Bitte öffnen Sie die Datei in AgamemLock. |
 | `selftest_failed` | AgamemLock cannot start: this copy failed its cryptographic self-test, so it could not read or write vaults correctly. Your vault file has not been touched. Reinstall AgamemLock from the Microsoft Store. | AgamemLock kann nicht starten: Diese Kopie hat ihren kryptografischen Selbsttest nicht bestanden und könnte Tresore daher nicht korrekt lesen oder schreiben. Ihre Tresordatei wurde nicht verändert. Installieren Sie AgamemLock erneut aus dem Microsoft Store. |
+| `window_failed` | AgamemLock could not open its window and has to close. Restart the computer, install the updates for Windows and for the graphics driver, and try again. Reason: {error} | AgamemLock konnte sein Fenster nicht öffnen und muss beendet werden. Starten Sie den Computer neu, installieren Sie die Updates für Windows und den Grafiktreiber und versuchen Sie es erneut. Grund: {error} |
 | `file_and_error` | {name}: {error} | {name}: {error} |
 | `core_err_auth` | Vault integrity verification failed. | Integritätsprüfung des Tresors fehlgeschlagen. |
 | `core_err_malformed` | This file is not a readable AgamemLock vault. It may be damaged, incomplete, or not an AgamemLock file at all. | Diese Datei ist kein lesbarer AgamemLock-Tresor. Sie ist vielleicht beschädigt, unvollständig oder gar keine AgamemLock-Datei. |
@@ -723,6 +726,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `core_appdata_not_set` | APPDATA environment variable not set | Umgebungsvariable APPDATA nicht gesetzt |
 | `core_cannot_read_vault` | cannot read vault: {error} | Tresor nicht lesbar: {error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | Nicht geschrieben: Eine Notlöschung hat diesen Tresorordner vernichtet. |
+| `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | Nicht gespeichert: Diese Datei ist der verwendete Tresor. Wählen Sie einen anderen Namen oder Ordner. |
 | `core_copy_needs_name` | a copy needs a file name | eine Kopie braucht einen Dateinamen |
 | `core_cannot_create_copy` | cannot create the copy: {error} | Kopie kann nicht erstellt werden: {error} |
 | `core_cannot_copy` | cannot copy: {error} | Kopieren nicht möglich: {error} |

@@ -363,10 +363,11 @@ mod imp {
         });
     }
 
-    /// A blocking warning box titled with the product's name, for the two
+    /// A blocking warning box titled with the product's name, for the three
     /// moments the process ends before or without a window of its own to say
-    /// why: a second start, and a failed cryptographic self-test
-    /// (`crate::verify_crypto_or_exit`). Wide characters, so every language's
+    /// why: a second start, a failed cryptographic self-test
+    /// (`crate::verify_crypto_or_exit`), and a window that could not be created
+    /// (`BUG-21`, `main`). Wide characters, so every language's
     /// text is shown as written.
     #[allow(unsafe_code)]
     pub fn show_error_box(text: &str) {
