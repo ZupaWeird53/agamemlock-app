@@ -141,16 +141,37 @@ impl ExchangeNote {
     /// The strings are moved out rather than cloned, so no second copy of the
     /// plaintext is made; what is left behind is empty and is wiped on drop all
     /// the same.
+    ///
+    /// SECURITY (`BUG-24`): the title is one line by the time anybody sees it.
+    /// AgamemLock's own title box cannot produce a line break, but the sender
+    /// chooses these bytes: line breaks pushed the buttons of the Incoming
+    /// window apart and drew text of the sender's choosing on lines of its own,
+    /// and a direction override shows a title that reads as another one.
     fn into_note(mut self) -> Note {
+        let mut title = std::mem::take(&mut self.title);
+        if title.contains(is_layout_control) {
+            let plain = title.replace(is_layout_control, " ");
+            title.zeroize();
+            title = plain;
+        }
         Note {
             id: self.id,
-            title: std::mem::take(&mut self.title),
+            title,
             content: std::mem::take(&mut self.content),
             created_at: self.created_at,
             modified_at: self.modified_at,
             section: None,
         }
     }
+}
+
+/// A character that changes how a line is laid out instead of being drawn on
+/// it: a control character, a line or paragraph separator, or a bidirectional
+/// embedding, override or isolate. The plain direction marks (U+200E, U+200F)
+/// are ordinary in right-to-left titles and are kept.
+fn is_layout_control(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -577,6 +598,21 @@ mod tests {
         assert_eq!(imported.title, note.title);
         assert_eq!(imported.content, note.content);
         assert_eq!(name.as_deref(), Some("Alice"));
+    }
+
+    /// `BUG-24`: a received title is one line, whatever the sender put in it,
+    /// and the body keeps its line breaks.
+    #[test]
+    fn a_received_title_cannot_carry_line_breaks_or_direction_overrides() {
+        let sender_id = make_identity();
+        let recipient_id = make_identity();
+        let mut note = sample_note();
+        note.title = "a\nb\u{202E}c\u{2028}d\u{200F}e".to_string();
+        note.content = "one\ntwo".to_string();
+        let bytes = secure_export(&sender_id, &make_contact(&recipient_id), &note).unwrap();
+        let (received, _) = secure_import(&recipient_id, &[], &bytes).unwrap();
+        assert_eq!(received.title, "a b c d\u{200F}e");
+        assert_eq!(received.content, "one\ntwo");
     }
 
     #[test]
