@@ -1042,16 +1042,21 @@ fn step_of(index: usize, count: usize) -> window::Step {
 
 /// Strength score for a candidate master password.
 ///
-/// Score 1 is reserved for a password the policy will reject outright, so the
-/// meter never shows a bar for something that cannot be submitted. Above that
-/// it grades on complexity — which the policy no longer requires, so a score of
-/// 2 is an accepted password, not a rejected one.
+/// Score 1 is reserved for **every** password the policy refuses (`DEC-7`, the
+/// owner's decision of 2026-12-21), so the meter never shows a bar for
+/// something that cannot be submitted — the rule §10 holds the four-segment
+/// meter to as well. It used to grade on length first, so a 12-character
+/// password missing a class, or with a character three times in a row, read
+/// "Weak", "Medium" or even "Strong" over a disabled button. Above that it
+/// grades on complexity, which only the long route (20 characters and more)
+/// leaves optional: a score of 2 is an accepted password, not a refused one.
 ///
 /// - 0 — empty
-/// - 1 — under [`MIN_PASSWORD_LEN`] characters ("Too short")
-/// - 2 — long enough, one character class ("Weak")
-/// - 3 — long enough, two or three classes ("Medium")
-/// - 4 — long enough, all four classes ("Strong")
+/// - 1 — refused: "Too short" under [`MIN_PASSWORD_LEN`] characters, otherwise
+///   "Very weak"
+/// - 2 — accepted, one character class ("Weak")
+/// - 3 — accepted, two or three classes ("Medium")
+/// - 4 — accepted, all four classes ("Strong")
 ///
 /// [`MIN_PASSWORD_LEN`]: crate::security::password::MIN_PASSWORD_LEN
 #[must_use]
@@ -1061,6 +1066,9 @@ pub fn master_password_score(pw: &str) -> (u8, &'static str) {
     }
     if pw.chars().count() < crate::security::password::MIN_PASSWORD_LEN {
         return (1, t().strength_too_short);
+    }
+    if validate_password(pw).is_some() {
+        return (1, t().strength_very_weak);
     }
 
     let classes = u8::from(pw.chars().any(|c| c.is_ascii_uppercase()))
@@ -3972,15 +3980,17 @@ mod tests {
         assert!(validate_password("Ab1!cdefghi").is_some());
     }
 
+    /// Only the long route accepts fewer than four classes, so a weak or
+    /// medium rating is a 20-character password (`DEC-7`).
     #[test]
-    fn single_class_at_minimum_length_is_weak() {
-        assert_eq!(master_password_score("abcdefghijkl"), (2, "Weak"));
+    fn single_class_on_the_long_route_is_weak() {
+        assert_eq!(master_password_score("correcthorsebatterys"), (2, "Weak"));
     }
 
     #[test]
-    fn two_or_three_classes_are_medium() {
-        assert_eq!(master_password_score("Abcdefghijkl"), (3, "Medium"));
-        assert_eq!(master_password_score("Abcdefghij12"), (3, "Medium"));
+    fn two_or_three_classes_on_the_long_route_are_medium() {
+        assert_eq!(master_password_score("Correcthorsebatterys"), (3, "Medium"));
+        assert_eq!(master_password_score("Correcthorsebattery1"), (3, "Medium"));
     }
 
     #[test]
@@ -4002,27 +4012,41 @@ mod tests {
     /// everything above it is long enough — but length is only one of the five
     /// rules, so a score above 1 still says nothing about acceptance.
     #[test]
-    fn score_one_is_exactly_what_the_policy_refuses_on_length() {
-        for pw in ["abcdefghijkl", "Abcdefghijkl", "Abcdefghi1!x"] {
+    fn score_one_is_exactly_what_the_policy_refuses() {
+        for pw in [
+            "correcthorsebatterys",
+            "Correcthorsebattery1",
+            "Abcdefghi1!x",
+        ] {
+            assert!(validate_password(pw).is_none(), "{pw} should pass policy");
             assert!(master_password_score(pw).0 >= 2, "{pw}");
         }
-        for pw in ["short1!", "abc", "A1!", "Abcdefgh1!x"] {
+        for pw in [
+            "short1!",
+            "abc",
+            "A1!",
+            "Abcdefgh1!x",
+            "abcdefghijkl",
+            "Abcdefghijkl",
+            "Aaa1!aaaabbb",
+        ] {
             assert_eq!(master_password_score(pw).0, 1, "{pw}");
             assert!(validate_password(pw).is_some(), "{pw} should fail policy");
         }
     }
 
-    /// A missing character class is a policy failure the length-first meter
-    /// scores well, so the meter must not be read as "this will be accepted".
-    /// That is what the live checklist beside it is for.
+    /// `DEC-7`: a password the policy refuses for a missing class or a run
+    /// reads at the eight-segment meter's lowest level, as it does on the
+    /// four-segment one — never "Medium" or "Strong" over a disabled button.
     #[test]
-    fn the_meter_does_not_promise_the_policy_will_accept() {
+    fn the_eight_segment_meter_never_rates_a_refused_password_above_its_lowest() {
         let no_special = "Abcdefghij12";
-        assert!(master_password_score(no_special).0 >= 2);
         assert_eq!(
             validate_password(no_special),
             Some("Needs a special character (!@# ...)".to_owned())
         );
+        assert_eq!(master_password_score(no_special), (1, "Very weak"));
+        assert_eq!(master_password_score("Aaa1!aaaabbb"), (1, "Very weak"));
     }
 
     // ── Policy help text ──────────────────────────────────────────────────────
