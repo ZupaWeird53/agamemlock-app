@@ -993,6 +993,54 @@ fn repeated_correct_passwords_against_a_torn_body_cost_nothing() {
 /// The genuine guess at the end is the other half of the same rule: `Auth` is
 /// charged as it always was, from the tier the damaged-body attempt left
 /// standing.
+/// `DEC-3`: an internal failure — here the memory pre-flight's "not enough
+/// memory", which whoever sits at the machine can provoke — proves nothing about
+/// the password and so clears nothing. The attempt it was charged for is given
+/// back; the count already standing stays, count and timestamp.
+#[test]
+fn an_internal_failure_does_not_clear_a_count_already_standing() {
+    use crate::security::attempts::{increment, read_state, ChargedAttempt, TrailerKey};
+
+    let dir = crate::platform::redirect_vault_dir("dec3_internal_keeps_count");
+    let path = dir.join(VAULT_FILE);
+    std::fs::write(&path, &fixtures().a).unwrap();
+    let uuid = fixtures().uuid_a;
+    let key = TrailerKey {
+        vault_uuid: &uuid,
+        tpm_supplement: None,
+    };
+    for _ in 0..10 {
+        increment(&path, &key).expect("the counter is writable");
+    }
+    let seeded = read_state(&path, &key).unwrap();
+    let before = std::fs::read(&path).unwrap();
+
+    // The charge `attempt_unlock` takes before the derivation, then the
+    // outcome the pre-flight produces.
+    let state = increment(&path, &key).expect("the charge lands");
+    let charged = ChargedAttempt::new(state, &before);
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    crate::ui::lock_screen::finish_unlock(
+        &mut app,
+        Err(crate::vault::error::UnlockFailure::Internal(
+            "Not enough memory to unlock.".to_owned(),
+        )),
+        Some(charged),
+    );
+
+    assert_eq!(
+        read_state(&path, &key).unwrap(),
+        seeded,
+        "an internal failure cleared, or kept, a charge it should have given back"
+    );
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "the file is not as it was"
+    );
+}
+
 #[test]
 fn a_damaged_body_does_not_clear_a_count_already_standing() {
     use crate::security::attempts::{

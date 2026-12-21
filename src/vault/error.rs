@@ -389,24 +389,30 @@ pub enum UnlockFailure {
 /// `ui::lock_screen::attempt_unlock`, where that ordering is the whole of what
 /// makes the throttle honest — so every failure has to say what becomes of a
 /// charge that is already on disk. Three answers, not two: giving a charge back
-/// and clearing the failures counted before it are different acts, and the
-/// difference is what [`UnlockFailure::DamagedBody`] needed.
+/// and clearing the failures counted before it are different acts.
+///
+/// **Only a proven password clears the count** (`DEC-3`, the owner's decision
+/// of 2026-12-21). A failure that proves nothing about the password gives its
+/// own charge back and leaves the attempts counted before it standing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChargeEffect {
     /// A guess. The charge stays on disk and the schedule advances.
     Counted,
-    /// Not a guess, and nothing counted before it stands either: the trailer is
-    /// removed and the schedule is reset, exactly as a correct password resets
-    /// it. Every category here is one the password is not in question for, so
-    /// the count it would have paid into has no subject left.
+    /// The password is proven right, so nothing counted before it stands either:
+    /// the trailer is removed and the schedule is reset, exactly as an unlock
+    /// that opens resets it. [`UnlockFailure::Hardware`] alone: the hardware is
+    /// consulted only after the header HMAC has verified under the password.
     Refunded,
     /// Not a guess. The charge is taken back off and whatever the counter held
     /// before the attempt stands exactly as it stood — count and timestamp.
     ///
-    /// Not charging is not the same as clearing what was already counted: this
-    /// attempt proves the password against the live vault, which says nothing
-    /// about whether the attempts counted before it were guesses. A delay
-    /// already earned is still owed.
+    /// Not charging is not the same as clearing what was already counted. A
+    /// damaged body proves the password against the live vault but says nothing
+    /// about the attempts counted before it; a structural refusal or an
+    /// internal failure — the memory pre-flight, an entropy failure — proves
+    /// nothing at all. Clearing the count on those used to hand anyone who
+    /// could provoke one (a memory hog, say) a reset of the schedule after every
+    /// ten cheap guesses. A delay already earned is still owed.
     Restored,
 }
 
@@ -418,21 +424,22 @@ impl UnlockFailure {
     ///
     /// * Only [`Self::Auth`] can be produced by guessing, so only [`Self::Auth`]
     ///   is [`ChargeEffect::Counted`].
-    /// * [`Self::Hardware`] and the three structural categories are
-    ///   [`ChargeEffect::Refunded`]: a hardware failure means the password was
-    ///   *right*, and `Legacy`, `Malformed`, `RecoveryCodeRequired` and
-    ///   `Internal` are decided before a password is used at all, so none of
-    ///   them leaves a count with anything to be a count *of*.
-    ///   `RecoveryCodeRequired` in particular must never charge: it is reached
-    ///   by handing a two-secret backup one secret, which is a thing the file
-    ///   says about itself and not a guess at anything.
-    /// * [`Self::DamagedBody`] is [`ChargeEffect::Restored`]. The password is
-    ///   proven — against the live vault's own header — so the attempt is not a
-    ///   guess and is not charged; but a damaged body is no evidence about the
+    /// * [`Self::Hardware`] alone is [`ChargeEffect::Refunded`]: a hardware
+    ///   failure means the password was *right* — the header HMAC verified under
+    ///   it before the TPM was asked — so the count has nothing left to be a
+    ///   count *of*.
+    /// * Everything else that is not a guess is [`ChargeEffect::Restored`]:
+    ///   this attempt is not charged, and nothing counted before it is cleared
+    ///   (`DEC-3`). `Legacy`, `Malformed`, `RecoveryCodeRequired` and `Internal`
+    ///   are decided before a password is used at all, so they prove nothing
+    ///   about it; `RecoveryCodeRequired` in particular must never charge — it
+    ///   is reached by handing a two-secret backup one secret, which is a thing
+    ///   the file says about itself. [`Self::DamagedBody`] proves the password
+    ///   against the live vault's own header, but is no evidence about the
     ///   attempts that came before it, and clearing them would hand anyone who
     ///   can write the vault folder a way to wipe the schedule without the
     ///   password. Putting the trailer back as it stood is the whole of what
-    ///   "not charged" means here.
+    ///   "not charged" means for all of them.
     ///
     /// Pinned by `charging_is_decided_by_the_category` in this module's tests,
     /// which states the rule over the type rather than over the implementation.
@@ -440,12 +447,12 @@ impl UnlockFailure {
     pub fn charge_effect(&self) -> ChargeEffect {
         match self {
             Self::Auth => ChargeEffect::Counted,
-            Self::Hardware(_)
-            | Self::Legacy
+            Self::Hardware(_) => ChargeEffect::Refunded,
+            Self::Legacy
             | Self::Malformed
             | Self::RecoveryCodeRequired
-            | Self::Internal(_) => ChargeEffect::Refunded,
-            Self::DamagedBody => ChargeEffect::Restored,
+            | Self::Internal(_)
+            | Self::DamagedBody => ChargeEffect::Restored,
         }
     }
 
@@ -543,12 +550,12 @@ mod tests {
         for failure in every_category() {
             let expected = match failure {
                 UnlockFailure::Auth => ChargeEffect::Counted,
-                UnlockFailure::DamagedBody => ChargeEffect::Restored,
-                UnlockFailure::Hardware(_)
+                UnlockFailure::Hardware(_) => ChargeEffect::Refunded,
+                UnlockFailure::DamagedBody
                 | UnlockFailure::Legacy
                 | UnlockFailure::Malformed
                 | UnlockFailure::RecoveryCodeRequired
-                | UnlockFailure::Internal(_) => ChargeEffect::Refunded,
+                | UnlockFailure::Internal(_) => ChargeEffect::Restored,
             };
             assert_eq!(
                 failure.charge_effect(),
@@ -563,24 +570,26 @@ mod tests {
         }
     }
 
-    /// The category that is not charged and does not clear what was counted
-    /// before it is exactly one: the damaged body.
+    /// `DEC-3`: the category that clears what was counted before it is exactly
+    /// one — the one that proves the password, a hardware failure.
     ///
     /// SECURITY: stated separately from the table above so that moving another
-    /// category onto the `Restored` side — which would leave a real refund
-    /// half-made, and a user throttled for a failure that was never theirs —
-    /// fails here even if the table were updated to match.
+    /// category onto the `Refunded` side — which would let a failure that proves
+    /// nothing about the password reset the schedule — fails here even if the
+    /// table were updated to match.
     #[test]
-    fn only_a_damaged_body_leaves_the_earlier_count_standing() {
-        let restored: Vec<UnlockFailure> = every_category()
+    fn only_a_proven_password_clears_the_earlier_count() {
+        let refunded: Vec<UnlockFailure> = every_category()
             .into_iter()
-            .filter(|f| f.charge_effect() == ChargeEffect::Restored)
+            .filter(|f| f.charge_effect() == ChargeEffect::Refunded)
             .collect();
-        assert_eq!(
-            restored,
-            vec![UnlockFailure::DamagedBody],
-            "the `Restored` side of the rule is not the one case it is for"
+        assert!(
+            refunded
+                .iter()
+                .all(|f| matches!(f, UnlockFailure::Hardware(_))),
+            "a failure that does not prove the password clears the count: {refunded:?}"
         );
+        assert!(!refunded.is_empty(), "nothing clears the count any more");
     }
 
     /// The damaged-body message says the password was right, says the file is
@@ -723,9 +732,10 @@ mod tests {
         assert_ne!(ERR_RECOVERY_CODE_REQUIRED, ERR_AUTH);
         assert_ne!(ERR_RECOVERY_CODE_REQUIRED, ERR_WRONG_PASSWORD);
         assert_ne!(ERR_RECOVERY_CODE_REQUIRED, ERR_MALFORMED);
-        // It costs nothing: no password was consulted to decide it.
+        // It costs nothing: no password was consulted to decide it — and,
+        // proving nothing, it clears nothing either (`DEC-3`).
         assert!(!failure.charges_attempt());
-        assert_eq!(failure.charge_effect(), ChargeEffect::Refunded);
+        assert_eq!(failure.charge_effect(), ChargeEffect::Restored);
     }
 
     /// A structural refusal never reads as a wrong password.

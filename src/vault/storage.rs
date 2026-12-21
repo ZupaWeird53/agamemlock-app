@@ -2811,7 +2811,7 @@ mod tests {
         );
         assert_eq!(
             failure.charge_effect(),
-            crate::vault::error::ChargeEffect::Refunded
+            crate::vault::error::ChargeEffect::Restored
         );
         // The same through the payload-only wrapper, which is what the Restore
         // flow and the decryptor call.
@@ -3088,7 +3088,7 @@ mod tests {
             );
             assert_eq!(
                 failure.charge_effect(),
-                crate::vault::error::ChargeEffect::Refunded
+                crate::vault::error::ChargeEffect::Restored
             );
             // And never the message that sends someone back to the password box.
             let message = failure.prompt_message().to_lowercase();

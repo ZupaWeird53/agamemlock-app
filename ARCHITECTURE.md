@@ -676,6 +676,19 @@ application.
 A **mistyped recovery code** charges nothing: it is caught by its check character
 before any key is derived, which makes it a typing mistake rather than a guess.
 
+**Only a proven password clears the count** (`DEC-3`, decided 2026-12-21). The
+charge is taken before the password is tested, so every outcome says what
+becomes of it (`UnlockFailure::charge_effect`): a wrong password keeps it; an
+unlock that opens, and a TPM failure — the TPM is asked only after the header
+HMAC has verified under the password — clear the whole count; **everything
+else** gives back this attempt's charge and leaves the count standing before it
+untouched, count and timestamp: a damaged body, a structural refusal, an
+internal failure such as the memory pre-flight, and a declined promotion of an
+interrupted save (§7.1). Clearing on an internal failure used to let a provoked
+"not enough memory" reset the schedule after every ten cheap guesses. Pinned by
+`vault::error::tests::only_a_proven_password_clears_the_earlier_count` and
+`stress::unlock_writes::an_internal_failure_does_not_clear_a_count_already_standing`.
+
 **The trailer fails open.** `decode_state` verifies the tag in constant time with
 `verify_slice`; `state_from_bytes` returns the zero state for a missing, short or
 unverifiable trailer. A damaged counter cannot lock an owner out of their own

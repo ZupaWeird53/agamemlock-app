@@ -1559,12 +1559,17 @@ fn confirm_the_promotion(app: &mut crate::app::App) {
 /// where it was, the live vault is where it was, and the decision is simply not
 /// made — the next unlock finds the same two files and asks again.
 ///
-/// **The charge.** A declined confirmation is not a guess, so it is refunded, by
-/// the one refund this application has: the trailer `attempt_unlock` appended
-/// before the derivation is truncated away. The live file therefore ends byte for
-/// byte as it stood before the attempt, which is what makes "not one byte in the
-/// directory changed" true of the declined branch and not merely nearly true.
-/// Declining ten times costs what declining once costs, which is nothing.
+/// **The charge.** A declined confirmation is not a guess, so the charge
+/// `attempt_unlock` took before the derivation is given back
+/// (`ChargedAttempt::give_back`): the trailer is put back exactly as it stood —
+/// count and timestamp — or removed if there was none. The live file therefore
+/// ends byte for byte as it stood before the attempt, which is what makes "not
+/// one byte in the directory changed" true of the declined branch and not
+/// merely nearly true. Declining ten times costs what declining once costs,
+/// which is nothing — and, since `DEC-3`, clears nothing either: the password
+/// opened the temp file, not the live vault, so it proves nothing about the
+/// attempts counted against the live vault before it. It used to truncate the
+/// whole trailer, wiping those too.
 ///
 /// SECURITY — what that hands whoever planted the temp file, and why it is
 /// nothing. This branch is reachable only with a **complete container carrying
@@ -1594,14 +1599,17 @@ fn decline_the_promotion(app: &mut crate::app::App) {
         return;
     };
     app.close_dialog();
+    let HeldUnlock { opened, charged } = *held;
     // Dropping it wipes the payload and releases the key — the vault this unlock
     // decoded stops existing here, before anything is drawn again.
-    drop(held);
-    if let Some(path) = &vault_file_path() {
-        let _ = crate::security::attempts::reset(path);
+    drop(opened);
+    // `DEC-3`: given back, not cleared. `failed_attempts` and `delay_until` are
+    // left as this attempt found them, the in-memory half of the same rule.
+    if let (Some(path), Some(charged)) = (&vault_file_path(), &charged) {
+        if let Err(why) = charged.give_back(path) {
+            eprintln!("[debug] the charge for a declined promotion was not given back: {why}");
+        }
     }
-    app.failed_attempts = 0;
-    app.delay_until = None;
     app.lock_error = core_message(crate::vault::recovery::NOTICE_PROMOTION_DECLINED);
 }
 
@@ -1745,14 +1753,16 @@ fn report_a_failed_unlock(
     // the password was *not* what failed:
     //
     // * `Refunded` — the count is cleared, as a correct password clears it. A
-    //   hardware failure is the case that makes this load-bearing: the decoder
-    //   consults the TPM only inside the branch where the header HMAC has already
-    //   verified, so reaching it proves the password was right. The three
-    //   structural categories are decided before any password is used at all, so
-    //   a count of them would be a count of nothing.
+    //   hardware failure, and since `DEC-3` only that: the decoder consults the
+    //   TPM only inside the branch where the header HMAC has already verified, so
+    //   reaching it proves the password was right.
     //
     // * `Restored` — the charge comes off and what was counted before it stands.
-    //   This is the damaged body (G-08): the live vault's own header HMAC
+    //   The structural categories and an internal failure (the memory
+    //   pre-flight, an entropy failure) are decided before any password is used,
+    //   so they prove nothing about it and clear nothing (`DEC-3`): clearing on
+    //   them let a provoked "not enough memory" reset the schedule after every
+    //   ten cheap guesses. The other case is the damaged body (G-08): the live vault's own header HMAC
     //   verified under a key derived from the typed password, which proves the
     //   password against the live file itself, and then the body failed its AEAD
     //   tag. The attempt is therefore not a guess and is not charged.
