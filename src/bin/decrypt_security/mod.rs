@@ -41,5 +41,10 @@ pub mod crash_guard;
 #[path = "../../security/memlock.rs"]
 pub mod memlock;
 
+// `DEC-4`: the password input rule, so the prompt takes a password exactly as
+// the GUI's boxes do.
+#[path = "../../security/password.rs"]
+pub mod password;
+
 #[path = "../../security/tpm.rs"]
 pub mod tpm;

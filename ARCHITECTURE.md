@@ -82,8 +82,8 @@ Two binaries are built from one source tree.
 | `agamemlock` | `src/main.rs` | The GUI application |
 | `agamemlock-decrypt` | `src/bin/decrypt.rs` | Emergency read-only decryptor — not in the Store package (§11) |
 
-The decryptor re-declares the `crypto`, `notes`, `platform`, `vault` and three
-`security` submodules (`crash_guard`, `memlock`, `tpm`) by `#[path]` rather than going through a shared library,
+The decryptor re-declares the `crypto`, `notes`, `platform`, `vault` and four
+`security` submodules (`crash_guard`, `memlock`, `password`, `tpm`) by `#[path]` rather than going through a shared library,
 so no UI crate is anywhere in its dependency graph and no UI breakage can stop
 it compiling. It is therefore **the same source text**, with no second
 decryption implementation.
@@ -1812,10 +1812,18 @@ backup — it is never applied, so a vault or backup made before the rule came
 back still opens.
 
 ASCII is required on both routes, because a password typed under a different
-keyboard layout would not match when you need it most. The rule is `is_ascii`
-rather than printable-only, and every password field filters out anything else as
-it is typed or pasted, so a character that could never match is never left
-sitting invisibly in a masked field.
+keyboard layout would not match when you need it most. **Every password is put
+through one input rule** (`security::password::normalize_input`, `DEC-4`/`DEC-5`,
+decided 2026-12-21) as it is typed or pasted — in every password box of the GUI
+and at `agamemlock-decrypt`'s prompt alike: **printable ASCII only** (space to
+`~`; a non-ASCII character and a control character such as a pasted TAB, which
+the Tab key could never retype, are dropped) and **at most 150 characters**
+(`MAX_PASSWORD_INPUT`; the rest is dropped, silently). A character that could
+never match is therefore never left sitting invisibly in a masked field, and a
+password pasted whole past the cap opens in the decryptor exactly what it opened
+in the application — the decryptor used to read it uncut and answer "wrong
+password". The rule used to keep every ASCII character, controls included; a
+vault whose password was pasted with one no longer opens from the GUI.
 
 The same six-line checklist is under every new-password field — the sixth is
 "No character 3 times in a row" — showing the four class lines as *not
@@ -1876,7 +1884,9 @@ Recovery code:
 ```
 
 Both are read with echo disabled (`rpassword`), so neither reaches the screen,
-the shell history or the process argument list, and there is deliberately no
+the shell history or the process argument list. The password is then put through
+the application's own input rule (§10, `security::password::normalize_input`), so
+it is taken exactly as the GUI's password boxes take it. There is deliberately no
 `--password` or `--recovery-code` option: an option would put a secret in the
 argument list of a process anybody on the machine can list.
 

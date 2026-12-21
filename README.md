@@ -90,7 +90,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `security/attempts.rs` | The failed-attempt throttle: trailer and machine-local record | `delay_secs`, `TrailerKey`, `Charge`, `initial_trailer` |
 | `security/tpm.rs` | NCrypt hardware binding and the orphan-key sweep | `seal_supplement`, `unseal_supplement`, `KeepSet`, `cleanup_orphan_tpm_keys` |
 | `security/wipe.rs` | The panic wipe | `execute_vault_wipe`, `begin_vault_destruction` |
-| `security/password.rs` | The password policy | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check` |
+| `security/password.rs` | The password policy, and the one input rule every password goes through (GUI and decryptor) | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check`, `normalize_input`, `MAX_PASSWORD_INPUT` |
 | `security/clipboard.rs` | Copy channel and auto-clear, and the recovery code's direct, fail-closed write | `CLIPBOARD_CLEAR_AFTER`, `write_recovery_code` |
 | `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer`, `MAX_LOCK_DEFERRAL` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
 | `security/memlock.rs` | `VirtualLock` / `VirtualUnlock` | `lock_memory`, `unlock_memory` |

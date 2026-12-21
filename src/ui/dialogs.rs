@@ -870,28 +870,19 @@ fn move_caret_to_end(ctx: &egui::Context, id: egui::Id, buf: &str) {
     state.store(ctx, id);
 }
 
-/// Filters a password buffer to ASCII and caps it at [`MAX_PASSWORD_INPUT`].
+/// Puts a password buffer through the one input rule,
+/// [`crate::security::password::normalize_input`]: printable ASCII, at most
+/// [`crate::security::password::MAX_PASSWORD_INPUT`] characters.
 ///
 /// Applied by [`password_field`] after every edit of every password box in the
-/// application, so no call site has to remember to. The vault password policy is
-/// ASCII-only ([`crate::security::password::validate`]); a non-ASCII character
-/// typed or pasted into a *masked* field would otherwise sit there invisibly,
-/// failing every unlock with nothing on screen to explain why.
+/// application, so no call site has to remember to. A character that could not
+/// be retyped — non-ASCII under another keyboard layout, a pasted TAB that the
+/// Tab key would only move the focus for — would otherwise sit invisibly in a
+/// *masked* field, failing every unlock with nothing on screen to explain why.
+/// The emergency decryptor applies the same function at its prompt.
 pub fn sanitize_password_input(buf: &mut String) {
-    if !buf.is_ascii() {
-        buf.retain(|c: char| c.is_ascii());
-    }
-    if buf.len() > MAX_PASSWORD_INPUT {
-        buf.truncate(MAX_PASSWORD_INPUT);
-    }
+    crate::security::password::normalize_input(buf);
 }
-
-/// Hard cap on what a password box accepts, in characters.
-///
-/// ASCII-only, so bytes and characters are the same thing here. Enforced
-/// silently: nothing in the UI states it, and the field simply stops accepting
-/// input at the cap.
-pub const MAX_PASSWORD_INPUT: usize = 150;
 
 // ── Hint (placeholder) text ───────────────────────────────────────────────────
 
@@ -4240,9 +4231,9 @@ mod tests {
     /// …and caps the buffer, so a paste cannot grow it without bound.
     #[test]
     fn a_password_field_caps_the_buffer() {
-        let mut buf = "a".repeat(MAX_PASSWORD_INPUT + 500);
+        let mut buf = "a".repeat(crate::security::password::MAX_PASSWORD_INPUT + 500);
         let _ = render_password_field(&mut buf);
-        assert_eq!(buf.len(), MAX_PASSWORD_INPUT);
+        assert_eq!(buf.len(), crate::security::password::MAX_PASSWORD_INPUT);
     }
 
     /// An all-ASCII buffer is left exactly as it is — the filter must not eat
@@ -4384,9 +4375,9 @@ mod tests {
         sanitize_password_input(&mut buf);
         assert_eq!(buf, "pass");
 
-        let mut long = "x".repeat(MAX_PASSWORD_INPUT + 50);
+        let mut long = "x".repeat(crate::security::password::MAX_PASSWORD_INPUT + 50);
         sanitize_password_input(&mut long);
-        assert_eq!(long.len(), MAX_PASSWORD_INPUT);
+        assert_eq!(long.len(), crate::security::password::MAX_PASSWORD_INPUT);
     }
 
     /// The cap is 150 characters, and nothing in the UI says so.
@@ -4398,7 +4389,7 @@ mod tests {
     /// buffer.
     #[test]
     fn the_password_cap_is_a_hundred_and_fifty_characters() {
-        assert_eq!(MAX_PASSWORD_INPUT, 150);
+        assert_eq!(crate::security::password::MAX_PASSWORD_INPUT, 150);
     }
 
     // ── Rendering a timestamp ─────────────────────────────────────────────────

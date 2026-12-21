@@ -1019,9 +1019,10 @@ fn show_create_mode(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut crate::app
 
     ui.add_space(ROW_GAP);
 
-    // Password field. Both create-vault fields get the same ASCII filter and
-    // `MAX_PASSWORD_INPUT` cap as every other password box — `password_field`
-    // applies them itself.
+    // Password field. Both create-vault fields get the same input rule as every
+    // other password box — printable ASCII, at most
+    // `security::password::MAX_PASSWORD_INPUT` characters — which
+    // `password_field` applies itself.
     ui.allocate_ui_with_layout(
         Vec2::new(input_width, FIELD_H),
         Layout::top_down(Align::Center),
