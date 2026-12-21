@@ -436,7 +436,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    eframe::run_native(
+    let outcome = eframe::run_native(
         "AgamemLock",
         native_options,
         // eframe 0.30 made the app creator fallible: it returns
@@ -457,7 +457,19 @@ fn main() -> eframe::Result<()> {
             security::crash_guard::register_owner(&mut *app);
             Ok(app)
         }),
-    )
+    );
+
+    // `BUG-21`: without a window there is nothing on screen to say why, and the
+    // GUI has no console for the error `main` returns: a machine whose graphics
+    // driver refuses Direct3D 12 saw a double-click do nothing at all.
+    #[cfg(target_os = "windows")]
+    if let Err(e) = &outcome {
+        security::single_instance::show_error_box(&i18n::fill(
+            i18n::t().window_failed,
+            &[("error", e)],
+        ));
+    }
+    outcome
 }
 
 #[cfg(test)]
@@ -497,6 +509,26 @@ mod tests {
                 "{}: {text:?}",
                 lang.code()
             );
+        }
+    }
+
+    /// `BUG-21`: a window that cannot be created is reported in a message box
+    /// before `main` returns the error, with the reason in it.
+    #[test]
+    fn a_window_that_cannot_open_is_reported() {
+        let source = include_str!("main.rs").replace("\r\n", "\n");
+        let after = source
+            .split_once("let outcome = eframe::run_native(")
+            .map(|(_, rest)| rest)
+            .expect("main keeps what run_native returns");
+        let shown = after
+            .find("i18n::t().window_failed")
+            .expect("a failed window shows no message box");
+        let returned = after.find("\n    outcome\n}").expect("main returns it");
+        assert!(shown < returned);
+        for lang in crate::i18n::Lang::ALL {
+            let text = lang.catalogue().window_failed;
+            assert!(text.contains("AgamemLock") && text.contains("{error}"));
         }
     }
 

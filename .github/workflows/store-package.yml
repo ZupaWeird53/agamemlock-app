@@ -157,11 +157,19 @@ jobs:
           $cer = Join-Path $env:RUNNER_TEMP "wack.cer"
           Export-Certificate -Cert $cert -FilePath $cer | Out-Null
           Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signtool) { throw "signtool.exe not found" }
-          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $copy
-          if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          # `CI-04`: every SDK's signtool, newest first, until one signs, as
+          # build-msix.ps1 does since `BUG-07`: the newest one can refuse a
+          # package an older one signs. Sorted by version, not by name.
+          $signtools = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending
+          if (-not $signtools) { throw "signtool.exe not found" }
+          $signed = $false
+          foreach ($signtool in $signtools) {
+            & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $copy
+            if ($LASTEXITCODE -eq 0) { $signed = $true; break }
+            Write-Host "$($signtool.FullName) did not sign it; trying the next SDK version"
+          }
+          if (-not $signed) { throw "signtool failed with every installed SDK version" }
           echo "package=$copy" >> $env:GITHUB_OUTPUT
 
       - name: Run the certification kit

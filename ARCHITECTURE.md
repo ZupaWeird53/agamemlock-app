@@ -194,6 +194,11 @@ being laid out (an application launched minimised waits until it is shown), and
 each is shut on these frames; `app::tests::no_vault_is_touched_before_the_self_test`
 proves it on disk.
 
+**A window that cannot be created is said in a message box** (`BUG-21`,
+`window_failed`): `main` returns the renderer's error, but the GUI has no console,
+so a machine whose graphics driver refuses Direct3D 12 used to show nothing at
+all. The box carries the reason; the process then exits non-zero.
+
 9. **The lock screen.** From step 8 on, this is an ordinary lock screen, and it
    is the first thing a user sees. It is not excluded from capture — no open
    vault, no protection (§6.6).
@@ -814,6 +819,16 @@ fatal — `lock_memory` logs it and carries on, and the key's pages are then as
 pageable as any other — so "not in the pagefile" holds when the lock was granted,
 which the per-process working-set limit decides, not this program.
 
+**A page is unlocked only when no other locked buffer is on it** (`SEC-02`).
+Windows keeps no lock count: `VirtualLock` and `VirtualUnlock` act on every page a
+range touches, and one unlock undoes any number of locks. The keys are 32-byte
+heap allocations, so two can share a 4 KiB page, and dropping a short-lived one
+(each save of a TPM-bound vault makes and drops one) then made the session key's
+page pageable again for the rest of the session. `security::memlock` now
+keeps the list of locked regions itself and unlocks only the pages the last region
+leaves (`security::memlock::tests::a_page_two_regions_share_is_released_with_the_second`,
+and the same against Windows itself in the test beside it).
+
 **The session holds the derived key, not the master password** — the password
 is wiped as soon as the vault opens, so a RAM dump yields a key that opens this
 vault and nothing else, not a password the user may have reused for a backup.
@@ -1340,6 +1355,10 @@ scrubs nothing, because that file is the user's. The full vault backup (§7.4) a
 the `.agasec` export (§7.6) go through it, and it is the **only** implementation
 of that sequence. Both share `rename_into_place`'s retry, `sync_directory`, the
 temp-file naming and the panic-wipe gate at its three positions.
+`write_bytes_to` refuses the vault in use as a destination, under any name that
+leads to it (`BUG-22`, `storage::ERR_DESTINATION_IS_THE_VAULT`): the picker can be
+pointed at `vault.agamemlock`, and until then only the best-effort file lock (§4)
+stood between a backup or an `.agasec` export and the live vault.
 
 **Durability is the code's own, not the filesystem's.** The rename is atomic
 when it returns, so no kill of this process exposes a half-written vault;
@@ -1499,7 +1518,8 @@ session without saving, and its safety copy holds only what was on disk.
    If writing the restored vault fails, the dialog reopens with the reason and
    the decrypted backup is handed back with it, so the same step can be
    submitted again without opening the backup a second time (`BUG-02`).
-5. Whatever it replaced is kept as a timestamped `vault-safety-…` file, and the
+5. Whatever it replaced is kept as a timestamped `vault-safety-…` file — a live
+   vault that cannot be looked at or copied stops the restore (`BUG-23`) — and the
    last step shows where it is and offers to delete it securely —
    **`Escape` there means Keep.** Keep it until you have opened the restored
    vault: it is a complete vault under the **old** password.
@@ -1517,7 +1537,9 @@ session without saving, and its safety copy holds only what was on disk.
   and the sender may be the attacker. What bounds that path is the 1 MiB cap
   applied on metadata once the 8-byte magic is read, the explicit plaintext cap in
   `decrypt_note`, and `notes::model::validate_note` re-checking the decoded note
-  against the model limits. A vault-format file picked there — the vault, a
+  against the model limits. Control characters, line separators and direction
+  overrides in a received title become spaces (`BUG-24`), so a sender cannot lay
+  out the Incoming window. A vault-format file picked there — the vault, a
   backup, a safety copy — is refused with a status line that names Restore,
   before any password is asked for and without charging anything (`IMP-01`).
 
@@ -3178,7 +3200,9 @@ packages, their sizes and the sizes of the executables in the job summary, and
 the Windows App Certification Kit run on the x64 package, whose XML report is
 uploaded. WACK installs what it tests and Windows installs only a signed MSIX, so
 the job signs a **copy** with an ephemeral self-signed certificate created and
-discarded inside the job; the uploaded packages stay unsigned. ARM64 is not
+discarded inside the job; the uploaded packages stay unsigned. It tries every
+installed SDK's `signtool`, newest version first, until one signs (`CI-04`), as
+`build-msix.ps1` does. ARM64 is not
 tested by WACK: an ARM64 package does not install on the x64 runner. The first
 run (run `47634576664`, 2026-12-06, on a commit from before the public history,
 which starts at 4.0.0) reported **PASS**, with a

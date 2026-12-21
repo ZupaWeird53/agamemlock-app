@@ -372,7 +372,15 @@ fn restore_with_reencrypt_inner(
     // copied, and the name reported is the one a copy would have been given.
     let mut safety_path = safety_backup_path(vault_dir_path);
     let current = vault_dir_path.join(VAULT_FILE);
-    if current.exists() {
+    // `BUG-23`: only an entry that is certainly absent skips the copy. `exists`
+    // answers "no" to an error as well, and `atomic_write` below would then
+    // replace a vault nobody had kept a copy of.
+    let present = match std::fs::symlink_metadata(&current) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("cannot create safety backup: {e}")),
+    };
+    if present {
         safety_path = crate::vault::storage::copy_to_unclaimed_name(&current, &safety_path)
             .map_err(|e| format!("cannot create safety backup: {e}"))?;
     }
@@ -680,6 +688,26 @@ mod tests {
         for path in [&first, &second] {
             assert!(is_leftover_vault_file(path.file_name().unwrap()));
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `BUG-23`: a live vault that cannot be looked at stops the restore; it is
+    /// not taken for "there is no vault". A link whose target is missing is
+    /// the case a test can make: something stands at the path, and following
+    /// it fails.
+    #[cfg(unix)]
+    #[test]
+    fn a_restore_over_a_vault_it_cannot_copy_changes_nothing() {
+        let dir = tmp_dir("restore_uncopyable_live");
+        let live = dir.join(VAULT_FILE);
+        std::os::unix::fs::symlink(dir.join("missing"), &live).unwrap();
+
+        let err =
+            restore_with_reencrypt_inner(&dir, &sample_payload(), TEST_UUID, None, NEW_MASTER)
+                .unwrap_err();
+
+        assert!(err.contains("cannot create safety backup"), "got: {err}");
+        assert!(std::fs::symlink_metadata(&live).unwrap().is_symlink());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

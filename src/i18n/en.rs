@@ -977,6 +977,10 @@ catalogue! {
     /// stderr carries those for a developer.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     selftest_failed: Text = "AgamemLock cannot start: this copy failed its cryptographic self-test, so it could not read or write vaults correctly. Your vault file has not been touched. Reinstall AgamemLock from the Microsoft Store.";
+    /// The message box shown when the window cannot be created (Windows only;
+    /// `main`, `BUG-21`). `error` is the renderer's own reason, in English.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    window_failed: Text = "AgamemLock could not open its window and has to close. Restart the computer, install the updates for Windows and for the graphics driver, and try again. Reason: {error}";
 
     // ── Messages of the modules the decryptor shares, and of the security and
     //    backup modules ────────────────────────────────────────────────────────
@@ -1008,6 +1012,8 @@ catalogue! {
     core_appdata_not_set: Text = "APPDATA environment variable not set";
     core_cannot_read_vault: Text = "cannot read vault: {error}";
     core_vault_destroyed: Text = "Not written: a panic wipe has destroyed this vault directory.";
+    core_destination_is_vault: Text =
+        "Not saved: this file is the vault in use. Choose another name or folder.";
     core_copy_needs_name: Text = "a copy needs a file name";
     core_cannot_create_copy: Text = "cannot create the copy: {error}";
     core_cannot_copy: Text = "cannot copy: {error}";
@@ -1162,7 +1168,7 @@ catalogue! {
 /// decryptor's shared modules and the security and backup modules can put in
 /// front of the user, read from the English catalogue as the pattern and from
 /// the language in use as the result.
-pub(super) static CORE: [fn(&Catalogue) -> Text; 130] = [
+pub(super) static CORE: [fn(&Catalogue) -> Text; 131] = [
     |c| c.core_err_auth,
     |c| c.core_err_malformed,
     |c| c.core_err_recovery_code_required,
@@ -1176,6 +1182,7 @@ pub(super) static CORE: [fn(&Catalogue) -> Text; 130] = [
     |c| c.core_appdata_not_set,
     |c| c.core_cannot_read_vault,
     |c| c.core_vault_destroyed,
+    |c| c.core_destination_is_vault,
     |c| c.core_copy_needs_name,
     |c| c.core_cannot_create_copy,
     |c| c.core_cannot_copy,

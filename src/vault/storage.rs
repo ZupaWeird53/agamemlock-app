@@ -314,6 +314,10 @@ pub fn reject_oversized_len(len: u64) -> Result<(), UnlockFailure> {
 pub const ERR_VAULT_DESTROYED: &str =
     "Not written: a panic wipe has destroyed this vault directory.";
 
+/// Why [`write_bytes_to`] refuses the vault in use as a destination (`BUG-22`).
+pub const ERR_DESTINATION_IS_THE_VAULT: &str =
+    "Not saved: this file is the vault in use. Choose another name or folder.";
+
 /// Whether *any* vault directory in this process has been marked destroyed.
 ///
 /// Read by every write below, before anything else. While it is false — which
@@ -943,6 +947,15 @@ pub fn atomic_write(dir: &Path, bytes: &[u8]) -> Result<(), String> {
 ///    the syscall. The write undoes its own work, both paths, exactly as
 ///    [`atomic_write`] does.
 ///
+/// ## Never onto the vault in use (`BUG-22`)
+///
+/// The picker lets the user choose `vault.agamemlock` itself. A backup renamed
+/// onto it would leave a vault that opens only with the backup's password and
+/// recovery code; an `.agasec` export would leave no vault at all. While the
+/// vault is open the handle [`acquire_vault_file_lock`] holds makes Windows
+/// refuse that rename, but the handle is best-effort by its own documentation
+/// and a lock during a backup lets it go, so the destination is refused here.
+///
 /// ## The temp file is cleaned up on every failure
 ///
 /// It appears in a folder of the user's own — a Documents folder, a USB stick —
@@ -962,7 +975,8 @@ pub fn atomic_write(dir: &Path, bytes: &[u8]) -> Result<(), String> {
 ///
 /// # Errors
 /// When the directory cannot be created, when the temp file cannot be created,
-/// written or fsynced, when the rename onto `dest` fails after its retries, or
+/// written or fsynced, when the rename onto `dest` fails after its retries,
+/// when `dest` is the vault in use ([`ERR_DESTINATION_IS_THE_VAULT`]), or
 /// when a panic wipe has begun destroying the directory it would land in. In
 /// every one of those cases except the last, nothing at `dest` has been read or
 /// written and the file previously there is unchanged.
@@ -981,6 +995,12 @@ pub fn write_bytes_to(dest: &Path, bytes: &[u8]) -> Result<(), String> {
         // produces either wording.
         return Err("a destination needs a file name".to_string());
     };
+    // `BUG-22`: before anything is created, because for the live vault the temp
+    // file below would be the save path's own `vault.agamemlock.tmp`.
+    if is_live_vault_file(dest) {
+        return Err(ERR_DESTINATION_IS_THE_VAULT.to_string());
+    }
+
     let mut tmp_name = name.to_os_string();
     tmp_name.push(TMP_SUFFIX);
     let tmp = dest.with_file_name(tmp_name);
@@ -5184,6 +5204,33 @@ mod tests {
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
         assert!(left.is_empty(), "the refused writes left {left:?}");
 
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// `BUG-22`: the vault in use is never a destination for a backup or an
+    /// export, under its own name or another name for the same file, and a
+    /// refusal leaves no temp file. Any other name beside it is still allowed.
+    #[test]
+    fn write_bytes_to_refuses_the_live_vault() {
+        let dir = crate::platform::redirect_vault_dir("write_bytes_to_live_vault");
+        let vault = gate_vault();
+        atomic_write(&dir, &vault).unwrap();
+        let live = dir.join(VAULT_FILE);
+        let other_name = dir.join("linked.agamemlock");
+        std::fs::hard_link(&live, &other_name).unwrap();
+
+        for dest in [&live, &dir.join(".").join(VAULT_FILE), &other_name] {
+            assert_eq!(
+                write_bytes_to(dest, b"not a vault").unwrap_err(),
+                ERR_DESTINATION_IS_THE_VAULT,
+                "{}",
+                dest.display()
+            );
+        }
+        assert_eq!(std::fs::read(&live).unwrap(), vault);
+        assert!(!dir.join(VAULT_TMP).exists());
+
+        write_bytes_to(&dir.join("backup.agamemlock"), b"a backup").unwrap();
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
