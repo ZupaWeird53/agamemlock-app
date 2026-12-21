@@ -1456,10 +1456,17 @@ process killed mid-backup is not in Settings → Delete leftover files' list
 `vault-safety-` and `vault-unreadable-` prefixes only); the panic wipe still
 destroys it, because the wipe classifies by header.
 
-A failed backup reopens the password screen with the error — unless another
-window has been opened meanwhile (the backup's own window closes once the job
-starts), in which case the error goes to the status line and that window is left
-as it is (`BUG-17`): reopening used to replace it and wipe what was typed there.
+**While the backup is written the window stays up** (`DEC-11`): the recovery-code
+screen, with the code's place left empty (the code is in the job, and is not
+copied for this), the button reading "Encrypting…", and `✕`, `← Back` and
+Escape refused, as for every window whose job is running (decision 33). It used
+to close the moment the job started, so nothing said a backup was being written.
+
+A failed backup reopens the password screen with the error — unless a window
+other than the backup's own is open by then, in which case the error goes to the
+status line and that window is left as it is (`BUG-17`): reopening used to
+replace it and wipe what was typed there. With the window now held for the
+job's length, that is a safeguard rather than the ordinary path.
 
 Backups **accumulate without bound** (`B-07`), each an independent offline
 target under its own password *and* recovery code, so the weakest password ever

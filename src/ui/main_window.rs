@@ -2680,13 +2680,14 @@ pub(crate) fn finish_backup(app: &mut crate::app::App, result: Result<(), String
             app.backup_code_saved = false;
             let backup_failed =
                 crate::i18n::fill(t().backup_error, &[("error", &core_message(&e))]);
-            // `BUG-17`: the backup's window closes once the job is spawned, so
-            // by the time the job fails the user may have opened another — Tag
-            // Names with half-typed names, Identity, Settings. Reopening the
-            // backup window here replaced it, and `open_dialog`'s clean-up of the
-            // window it replaced wiped what was typed there. With something else
-            // up, the failure is reported on the status line instead, for as
-            // long as a failed save is, and the user starts the backup again.
+            // `BUG-17`: if a window other than the backup's own is open by now —
+            // Tag Names with half-typed names, Identity, Settings — reopening the
+            // backup window here would replace it, and `open_dialog`'s clean-up
+            // of the window it replaced would wipe what was typed there. The
+            // failure goes to the status line instead, for as long as a failed
+            // save is, and the user starts the backup again. Since `DEC-11` the
+            // backup's window stays up for the whole job, so this is the
+            // safeguard, not the ordinary path; it used to close at the spawn.
             let something_else_is_open = app.active_dialog != ActiveDialog::None
                 && app.active_dialog.flow() != Some(crate::app::WindowFlow::Backup);
             if something_else_is_open {
@@ -4133,17 +4134,26 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
             // checkbox — two different fields of `app` — end before the
             // handlers below take the whole of it.
             use crate::ui::dialogs::RecoveryCodeAction;
-            let action = if let Some(code) = app.backup_recovery_code.as_ref() {
+            let busy = app
+                .busy_with(crate::jobs::Kind::Backup)
+                .then_some(crate::jobs::Kind::Backup);
+            let code = app.backup_recovery_code.as_ref();
+            let action = if code.is_some() || busy.is_some() {
+                // `DEC-11`: with the code handed to the running job, the window
+                // stays up as the job's own — "Encrypting…", nothing live —
+                // until `finish_backup` closes it or reopens the password
+                // screen with the error.
                 crate::ui::dialogs::show_backup_recovery_code_dialog(
                     ctx,
                     placement,
                     code,
                     &mut app.backup_code_saved,
+                    busy,
                 )
             } else {
-                // Nothing staged means nothing to show, and nothing to
-                // confirm: `start_staged_backup` closes the dialog rather than
-                // leaving an empty window up.
+                // Nothing staged and nothing running means nothing to show,
+                // and nothing to confirm: `start_staged_backup` closes the
+                // dialog rather than leaving an empty window up.
                 Some(RecoveryCodeAction::Create)
             };
             match action {
@@ -9029,6 +9039,62 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `DEC-11`: once [Create backup] has handed the code to the job, the
+    /// window stays up as the job's own — the busy label, no code — and Escape
+    /// does not close it; it used to close the moment the job started.
+    #[test]
+    fn the_backup_window_stays_up_while_the_backup_is_written() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.open_dialog(ActiveDialog::BackupRecoveryCode);
+        app.backup_recovery_code = None;
+        app.backup_staged = None;
+        // A backup that never reports: the worker's end is kept, never sent on.
+        let (_worker, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Backup,
+            rx,
+        ));
+
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let shapes = frame_at(&ctx, &mut app, 0.1, Vec::new());
+        let painted: Vec<String> = shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::BackupRecoveryCode,
+            "the window closed while its backup was being written"
+        );
+        let busy = crate::jobs::Kind::Backup.busy_label();
+        assert!(
+            painted.iter().any(|t| t == busy),
+            "{busy:?} is not on screen: {painted:?}"
+        );
+
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.2,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: Some(egui::Key::Escape),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::BackupRecoveryCode,
+            "Escape closed the window behind a running backup"
+        );
+    }
+
     /// `DEC-2`: Escape in the Unsaved Changes question is Stay — no switch,
     /// the edit kept, edit mode kept — never Discard.
     #[test]

@@ -3014,14 +3014,29 @@ pub enum RecoveryCodeAction {
 /// with the frame: `code.render()` returns a `Zeroizing<String>`. The 16 bytes
 /// live in `App::backup_recovery_code`, wiped on every exit from this flow.
 ///
+/// # While the backup is written (`DEC-11`)
+///
+/// [Create backup] hands the code to the job, so `code` is `None` from then on;
+/// the window stays up regardless, with `busy` set: the body disabled, the code's
+/// place left empty at its own height, the button reading the job's busy label
+/// ("Encrypting…"), and `✕`, `← Back` and Escape refused, as every window does
+/// while its own job runs (§12, decision 33). It used to close the moment the
+/// job started, so nothing said a backup was being written and another window
+/// could be opened over the flow. The code is **not** kept for this view:
+/// `RecoveryCode` is deliberately not `Clone`, and a second copy for a progress
+/// screen would be a second copy to wipe.
+///
 /// Returns `Some(action)` once the user acts, `None` while open.
 pub fn show_backup_recovery_code_dialog(
     ctx: &egui::Context,
     placement: window::Placement,
-    code: &crate::crypto::recovery_code::RecoveryCode,
+    code: Option<&crate::crypto::recovery_code::RecoveryCode>,
     saved: &mut bool,
+    busy: Busy,
 ) -> Option<RecoveryCodeAction> {
-    let spec = window::Spec::sub(t().recovery_code_title, placement, true, None).held(!*saved);
+    let spec = window::Spec::sub(t().recovery_code_title, placement, true, None)
+        .held(!*saved && busy.is_none())
+        .busy(busy);
     let mut action = None;
     let shown = window::show(ctx, &spec, |ui, footer| {
         let enter = window::enter_pressed(ui);
@@ -3031,8 +3046,12 @@ pub fn show_backup_recovery_code_dialog(
         // step, which has no height left for it — the owner's decision.
         window::text(ui, t().backup_uninstall_warning, TEXT);
         {
-            // Rendered here, used here, wiped when this scope ends.
-            let rendered = code.render();
+            // Rendered here, used here, wiped when this scope ends. With the
+            // code handed to the job, a space holds its line at the same height.
+            let rendered = code.map_or_else(
+                || zeroize::Zeroizing::new(" ".to_owned()),
+                crate::crypto::recovery_code::RecoveryCode::render,
+            );
             ui.add_space(RECOVERY_CODE_GAP);
             ui.add(
                 egui::Label::new(
@@ -3069,12 +3088,15 @@ pub fn show_backup_recovery_code_dialog(
                 .size(window::BODY_FONT),
         );
         // The gate: nothing writes a backup until the box is ticked. Enter is
-        // bound to the same condition.
-        let button = footer.add_enabled(
-            *saved,
-            window::action_button(t().create_backup_label, Some(PRIMARY)),
+        // bound to the same condition. While the job runs the button says so,
+        // and is dead.
+        let live = *saved && busy.is_none() && code.is_some();
+        let label = busy.map_or_else(
+            || t().create_backup_label.to_owned(),
+            |kind| kind.busy_label().to_owned(),
         );
-        if *saved && (button.clicked() || enter) {
+        let button = footer.add_enabled(live, window::action_button(&label, Some(PRIMARY)));
+        if live && (button.clicked() || enter) {
             action = Some(RecoveryCodeAction::Create);
         }
     });
@@ -5737,7 +5759,7 @@ mod tests {
         let code = code_with_check_residue(34);
         let on_code = one_screen_painted(crate::i18n::t().recovery_code_title, |ctx| {
             let mut saved = false;
-            let _ = show_backup_recovery_code_dialog(ctx, AREA, &code, &mut saved);
+            let _ = show_backup_recovery_code_dialog(ctx, AREA, Some(&code), &mut saved, None);
         });
         let has = |painted: &[String], phrase: &str| painted.iter().any(|t| t.contains(phrase));
         for phrase in ["opens on any computer", "Reusing your master password"] {
@@ -5767,7 +5789,7 @@ mod tests {
         ] {
             let painted = one_screen_painted(crate::i18n::t().recovery_code_title, |ctx| {
                 let mut saved = ticked;
-                let _ = show_backup_recovery_code_dialog(ctx, AREA, code, &mut saved);
+                let _ = show_backup_recovery_code_dialog(ctx, AREA, Some(code), &mut saved, None);
             });
             for control in [
                 crate::i18n::t().recovery_code_copy_label,
