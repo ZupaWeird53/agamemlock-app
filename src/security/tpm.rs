@@ -724,8 +724,8 @@ pub fn list_agamemlock_tpm_keys() -> Vec<String> {
             )
         };
         if status.is_err() {
-            // NTE_NO_MORE_ITEMS frees enum_state automatically; other errors
-            // may leak it, which is acceptable for a best-effort function.
+            // NTE_NO_MORE_ITEMS ends the enumeration; any other error ends it
+            // too. Either way `enum_state` is still ours to free, below.
             break;
         }
         if key_name_ptr.is_null() {
@@ -749,6 +749,17 @@ pub fn list_agamemlock_tpm_keys() -> Vec<String> {
         }
     }
 
+    // Freeing the enumeration state is the caller's job: the documentation of
+    // `NCryptEnumKeys`' `ppEnumState` says it "must be freed by passing this
+    // pointer to the NCryptFreeBuffer function" once it is no longer needed, and
+    // says nothing of NTE_NO_MORE_ITEMS freeing it.
+    // Without this, every orphan-key sweep (TPM enable and disable) leaked one
+    // provider allocation.
+    if !enum_state.is_null() {
+        unsafe {
+            let _ = NCryptFreeBuffer(enum_state);
+        }
+    }
     unsafe {
         let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
     }

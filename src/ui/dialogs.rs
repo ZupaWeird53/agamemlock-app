@@ -16,12 +16,12 @@
 //!
 //! **None of them scrolls**, and nothing in them is hidden past an edge. What
 //! does not fit is split into steps, and what fits is not: measured at the
-//! full-note-area window, Change Master Password, Back up vault and Set new
-//! vault password are three steps, Restoring vault two when the file needs its
-//! recovery code, **Enable TPM Protection exactly two** (every explanation and
-//! warning, then the password), and Disable TPM Protection, Backup recovery
-//! code, Tag Names (one tag a row), the wipe confirmations and
-//! Safety copy one. The Settings menu's rows, Auto-lock included, are one gap
+//! full-note-area window, every password screen — Change Master Password, Back
+//! up vault, Set new vault password, Restoring vault — is one screen (§12,
+//! `one_screen`), **Enable TPM Protection is exactly two steps** (every
+//! explanation and warning, then the password), and Disable TPM Protection,
+//! Backup recovery code, Tag Names (one tag a row), the wipe confirmations and
+//! Safety copy are one. The Settings menu's rows, Auto-lock included, are one gap
 //! apart. No line in any of them names a key combination. Nothing is dropped
 //! to fit and no type is shrunk below `window::BODY_FONT`.
 //! `no_window_in_scope_contains_a_scroll_area` fails if a `ScrollArea` is
@@ -612,8 +612,8 @@ pub fn draw_strength_bar(ui: &mut egui::Ui, pw: &str) {
         theme::STRENGTH_STRONG, // 4 bars
     ];
     let inactive = theme::METER_EMPTY;
-    // `score` is 0 only for an empty password, which returned above, so the
-    // former `if score == 0` arm here was unreachable.
+    // `score` is 0 for an empty password, which returned above, and for one
+    // the validator refuses, which lights no segment (`password_strength`).
     let active_color = bar_colors[(strength.score as usize).saturating_sub(1).min(3)];
 
     // A row exactly as tall as the slot every caller reserved
@@ -711,6 +711,12 @@ pub fn password_field(
                     .hint_text(hint)
                     .interactive(interactive),
             );
+            // SECURITY (`SEC-01`): no undo history, ever. egui keeps every
+            // state of the buffer it has seen, and Ctrl+Z puts one back even in
+            // a masked box — so a password wiped after an unlock came back on
+            // the lock screen. Here, in the one helper every password box goes
+            // through, so no box can be added without it.
+            crate::ui::clear_undo_history(ui.ctx(), field_id);
             let eye = ui.add_enabled(
                 interactive,
                 egui::Button::new(
@@ -864,28 +870,19 @@ fn move_caret_to_end(ctx: &egui::Context, id: egui::Id, buf: &str) {
     state.store(ctx, id);
 }
 
-/// Filters a password buffer to ASCII and caps it at [`MAX_PASSWORD_INPUT`].
+/// Puts a password buffer through the one input rule,
+/// [`crate::security::password::normalize_input`]: printable ASCII, at most
+/// [`crate::security::password::MAX_PASSWORD_INPUT`] characters.
 ///
 /// Applied by [`password_field`] after every edit of every password box in the
-/// application, so no call site has to remember to. The vault password policy is
-/// ASCII-only ([`crate::security::password::validate`]); a non-ASCII character
-/// typed or pasted into a *masked* field would otherwise sit there invisibly,
-/// failing every unlock with nothing on screen to explain why.
+/// application, so no call site has to remember to. A character that could not
+/// be retyped — non-ASCII under another keyboard layout, a pasted TAB that the
+/// Tab key would only move the focus for — would otherwise sit invisibly in a
+/// *masked* field, failing every unlock with nothing on screen to explain why.
+/// The emergency decryptor applies the same function at its prompt.
 pub fn sanitize_password_input(buf: &mut String) {
-    if !buf.is_ascii() {
-        buf.retain(|c: char| c.is_ascii());
-    }
-    if buf.len() > MAX_PASSWORD_INPUT {
-        buf.truncate(MAX_PASSWORD_INPUT);
-    }
+    crate::security::password::normalize_input(buf);
 }
-
-/// Hard cap on what a password box accepts, in characters.
-///
-/// ASCII-only, so bytes and characters are the same thing here. Enforced
-/// silently: nothing in the UI states it, and the field simply stops accepting
-/// input at the cap.
-pub const MAX_PASSWORD_INPUT: usize = 150;
 
 // ── Hint (placeholder) text ───────────────────────────────────────────────────
 
@@ -1045,16 +1042,21 @@ fn step_of(index: usize, count: usize) -> window::Step {
 
 /// Strength score for a candidate master password.
 ///
-/// Score 1 is reserved for a password the policy will reject outright, so the
-/// meter never shows a bar for something that cannot be submitted. Above that
-/// it grades on complexity — which the policy no longer requires, so a score of
-/// 2 is an accepted password, not a rejected one.
+/// Score 1 is reserved for **every** password the policy refuses (`DEC-7`, the
+/// owner's decision of 2026-12-21), so the meter never shows a bar for
+/// something that cannot be submitted — the rule §10 holds the four-segment
+/// meter to as well. It used to grade on length first, so a 12-character
+/// password missing a class, or with a character three times in a row, read
+/// "Weak", "Medium" or even "Strong" over a disabled button. Above that it
+/// grades on complexity, which only the long route (20 characters and more)
+/// leaves optional: a score of 2 is an accepted password, not a refused one.
 ///
 /// - 0 — empty
-/// - 1 — under [`MIN_PASSWORD_LEN`] characters ("Too short")
-/// - 2 — long enough, one character class ("Weak")
-/// - 3 — long enough, two or three classes ("Medium")
-/// - 4 — long enough, all four classes ("Strong")
+/// - 1 — refused: "Too short" under [`MIN_PASSWORD_LEN`] characters, otherwise
+///   "Very weak"
+/// - 2 — accepted, one character class ("Weak")
+/// - 3 — accepted, two or three classes ("Medium")
+/// - 4 — accepted, all four classes ("Strong")
 ///
 /// [`MIN_PASSWORD_LEN`]: crate::security::password::MIN_PASSWORD_LEN
 #[must_use]
@@ -1064,6 +1066,9 @@ pub fn master_password_score(pw: &str) -> (u8, &'static str) {
     }
     if pw.chars().count() < crate::security::password::MIN_PASSWORD_LEN {
         return (1, t().strength_too_short);
+    }
+    if validate_password(pw).is_some() {
+        return (1, t().strength_very_weak);
     }
 
     let classes = u8::from(pw.chars().any(|c| c.is_ascii_uppercase()))
@@ -2108,14 +2113,30 @@ pub fn show_delete_confirm(ctx: &egui::Context) -> Option<bool> {
 
 // ── Unsaved changes on note switch ────────────────────────────────────────────
 
+/// What the Unsaved Changes question was answered with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsavedAnswer {
+    /// [Save]: write the edit, then switch.
+    Save,
+    /// [Discard]: drop the edit, then switch.
+    Discard,
+    /// Escape: neither — stay on the note being edited, the edit untouched.
+    Stay,
+}
+
 /// Asks whether to save the open edit before switching to another note.
 ///
-/// Returns `Some(true)` for Save, `Some(false)` for Discard, and `None` while
-/// the dialog is still open. Escape is Discard: it is the way out of a modal
-/// everywhere else in the application, and treating it as Save would rewrite
-/// the vault from a key the user pressed to back out.
-pub fn show_unsaved_changes_dialog(ctx: &egui::Context) -> Option<bool> {
-    let mut result: Option<bool> = None;
+/// Returns the answer, or `None` while the dialog is still open.
+///
+/// **Escape is Stay** (`DEC-2`, the owner's decision of 2026-12-21). It used to
+/// be Discard, on the reasoning that Escape is the way out of a modal — but here
+/// that way out destroyed the edit, with no other route back: the dialog has no
+/// `✕`. Escape is the key someone presses to back out, and backing out of a
+/// question about losing work must not lose it; it must not be Save either,
+/// which would rewrite the vault from a key pressed to back out. So it answers
+/// neither: the switch is abandoned and the edit stays as it was.
+pub fn show_unsaved_changes_dialog(ctx: &egui::Context) -> Option<UnsavedAnswer> {
+    let mut result: Option<UnsavedAnswer> = None;
 
     egui::Window::new(t().unsaved_title)
         .collapsible(false)
@@ -2150,10 +2171,13 @@ pub fn show_unsaved_changes_dialog(ctx: &egui::Context) -> Option<bool> {
                     let discard = crate::ui::button(ui, t().unsaved_discard, 13.0, TEXT);
 
                     if save.clicked() {
-                        result = Some(true);
+                        result = Some(UnsavedAnswer::Save);
                     }
-                    if discard.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                        result = Some(false);
+                    if discard.clicked() {
+                        result = Some(UnsavedAnswer::Discard);
+                    }
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        result = Some(UnsavedAnswer::Stay);
                     }
                 },
             );
@@ -2461,10 +2485,22 @@ pub(crate) fn tag_names_instruction() -> String {
 /// separate, deliberate one — and its button is deliberately **not** bound to
 /// Enter: the previous dialog already consumed an Enter press, and inheriting it
 /// here would let one keystroke fall through both confirmations.
+/// How long [`show_wipe_final_confirm_dialog`]'s button stays disabled after
+/// the dialog appears (`BUG-10`).
+///
+/// [Wipe Forever], which opens this dialog, and [Permanently Wipe] are both the
+/// rightmost button of the same footer, so they overlap on screen: the second
+/// click of a double-click on the first used to land on the second, and egui
+/// reports it as a click — a wipe nobody decided on. Windows' default
+/// double-click time is 500 ms; one second is longer than that and still
+/// shorter than anyone reads the dialog's three lines in.
+pub const WIPE_FINAL_ARM_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+
 pub fn show_wipe_final_confirm_dialog(
     ctx: &egui::Context,
     placement: window::Placement,
     from_settings: bool,
+    armed_in: std::time::Duration,
 ) -> Option<Result<(), Leave>> {
     let at = step_of(0, 1);
     let spec = window::Spec::sub(
@@ -2483,7 +2519,14 @@ pub fn show_wipe_final_confirm_dialog(
         );
         window::text(ui, t().wipe_all_notes, TEXT);
         window::text(ui, t().wipe_cannot_undo, TEXT);
-        let wipe_btn = footer.add(
+        // `BUG-10`: dead until the arming delay has passed, so the destructive
+        // click cannot be the second half of the double-click that opened this.
+        let armed = armed_in.is_zero();
+        if !armed {
+            ui.ctx().request_repaint_after(armed_in);
+        }
+        let wipe_btn = footer.add_enabled(
+            armed,
             egui::Button::new(
                 RichText::new(t().wipe_permanently)
                     .color(DANGER)
@@ -2491,7 +2534,7 @@ pub fn show_wipe_final_confirm_dialog(
             )
             .min_size(Vec2::new(160.0, window::BUTTON_H)),
         );
-        if wipe_btn.clicked() {
+        if armed && wipe_btn.clicked() {
             result = Some(Ok(()));
         }
     });
@@ -2678,12 +2721,16 @@ pub fn show_restore_password_dialog(
             // typed back, so masking it helps nobody type it correctly.
             field_row(ui, |ui| {
                 field_caption(ui, t().restore_code);
-                ui.add(
+                let code = ui.add(
                     egui::TextEdit::singleline(recovery_code_buf)
                         .id_salt("restore_recovery_code")
                         .hint_text(t().restore_code_hint)
                         .desired_width(f32::INFINITY),
                 );
+                // SECURITY (`SEC-01`): the code is the second secret of a
+                // backup, and it gets the password box's treatment — no undo
+                // history for Ctrl+Z to bring back once the buffer is wiped.
+                crate::ui::clear_undo_history(ui.ctx(), code.id);
             });
         }
         // The error line and the lockout warning share one reserved block,
@@ -2967,14 +3014,29 @@ pub enum RecoveryCodeAction {
 /// with the frame: `code.render()` returns a `Zeroizing<String>`. The 16 bytes
 /// live in `App::backup_recovery_code`, wiped on every exit from this flow.
 ///
+/// # While the backup is written (`DEC-11`)
+///
+/// [Create backup] hands the code to the job, so `code` is `None` from then on;
+/// the window stays up regardless, with `busy` set: the body disabled, the code's
+/// place left empty at its own height, the button reading the job's busy label
+/// ("Encrypting…"), and `✕`, `← Back` and Escape refused, as every window does
+/// while its own job runs (§12, decision 33). It used to close the moment the
+/// job started, so nothing said a backup was being written and another window
+/// could be opened over the flow. The code is **not** kept for this view:
+/// `RecoveryCode` is deliberately not `Clone`, and a second copy for a progress
+/// screen would be a second copy to wipe.
+///
 /// Returns `Some(action)` once the user acts, `None` while open.
 pub fn show_backup_recovery_code_dialog(
     ctx: &egui::Context,
     placement: window::Placement,
-    code: &crate::crypto::recovery_code::RecoveryCode,
+    code: Option<&crate::crypto::recovery_code::RecoveryCode>,
     saved: &mut bool,
+    busy: Busy,
 ) -> Option<RecoveryCodeAction> {
-    let spec = window::Spec::sub(t().recovery_code_title, placement, true, None).held(!*saved);
+    let spec = window::Spec::sub(t().recovery_code_title, placement, true, None)
+        .held(!*saved && busy.is_none())
+        .busy(busy);
     let mut action = None;
     let shown = window::show(ctx, &spec, |ui, footer| {
         let enter = window::enter_pressed(ui);
@@ -2984,8 +3046,12 @@ pub fn show_backup_recovery_code_dialog(
         // step, which has no height left for it — the owner's decision.
         window::text(ui, t().backup_uninstall_warning, TEXT);
         {
-            // Rendered here, used here, wiped when this scope ends.
-            let rendered = code.render();
+            // Rendered here, used here, wiped when this scope ends. With the
+            // code handed to the job, a space holds its line at the same height.
+            let rendered = code.map_or_else(
+                || zeroize::Zeroizing::new(" ".to_owned()),
+                crate::crypto::recovery_code::RecoveryCode::render,
+            );
             ui.add_space(RECOVERY_CODE_GAP);
             ui.add(
                 egui::Label::new(
@@ -3022,12 +3088,15 @@ pub fn show_backup_recovery_code_dialog(
                 .size(window::BODY_FONT),
         );
         // The gate: nothing writes a backup until the box is ticked. Enter is
-        // bound to the same condition.
-        let button = footer.add_enabled(
-            *saved,
-            window::action_button(t().create_backup_label, Some(PRIMARY)),
+        // bound to the same condition. While the job runs the button says so,
+        // and is dead.
+        let live = *saved && busy.is_none() && code.is_some();
+        let label = busy.map_or_else(
+            || t().create_backup_label.to_owned(),
+            |kind| kind.busy_label().to_owned(),
         );
-        if *saved && (button.clicked() || enter) {
+        let button = footer.add_enabled(live, window::action_button(&label, Some(PRIMARY)));
+        if live && (button.clicked() || enter) {
             action = Some(RecoveryCodeAction::Create);
         }
     });
@@ -3262,6 +3331,10 @@ const TPM_PARAGRAPH_GAP: f32 = 0.0;
 /// One step of the Enable TPM dialog's body.
 fn enable_tpm_step(ui: &mut egui::Ui, step: usize, password_buf: &mut String, error: Option<&str>) {
     if step == 0 {
+        // The explanation has no field to focus, so it forgets the marker:
+        // arriving at the password step again — by Next after Back — focuses
+        // the box, as a step's first field is focused everywhere else (§12).
+        window::release_focus(ui.ctx(), "enable_tpm");
         // Seven paragraphs on one step: the rhythm between them is tighter than
         // a body's usual, so all of them fit one screen at 12 px with nothing
         // removed (`the_password_dialogs_fit_every_step`).
@@ -3929,15 +4002,17 @@ mod tests {
         assert!(validate_password("Ab1!cdefghi").is_some());
     }
 
+    /// Only the long route accepts fewer than four classes, so a weak or
+    /// medium rating is a 20-character password (`DEC-7`).
     #[test]
-    fn single_class_at_minimum_length_is_weak() {
-        assert_eq!(master_password_score("abcdefghijkl"), (2, "Weak"));
+    fn single_class_on_the_long_route_is_weak() {
+        assert_eq!(master_password_score("correcthorsebatterys"), (2, "Weak"));
     }
 
     #[test]
-    fn two_or_three_classes_are_medium() {
-        assert_eq!(master_password_score("Abcdefghijkl"), (3, "Medium"));
-        assert_eq!(master_password_score("Abcdefghij12"), (3, "Medium"));
+    fn two_or_three_classes_on_the_long_route_are_medium() {
+        assert_eq!(master_password_score("Correcthorsebatterys"), (3, "Medium"));
+        assert_eq!(master_password_score("Correcthorsebattery1"), (3, "Medium"));
     }
 
     #[test]
@@ -3959,27 +4034,41 @@ mod tests {
     /// everything above it is long enough — but length is only one of the five
     /// rules, so a score above 1 still says nothing about acceptance.
     #[test]
-    fn score_one_is_exactly_what_the_policy_refuses_on_length() {
-        for pw in ["abcdefghijkl", "Abcdefghijkl", "Abcdefghi1!x"] {
+    fn score_one_is_exactly_what_the_policy_refuses() {
+        for pw in [
+            "correcthorsebatterys",
+            "Correcthorsebattery1",
+            "Abcdefghi1!x",
+        ] {
+            assert!(validate_password(pw).is_none(), "{pw} should pass policy");
             assert!(master_password_score(pw).0 >= 2, "{pw}");
         }
-        for pw in ["short1!", "abc", "A1!", "Abcdefgh1!x"] {
+        for pw in [
+            "short1!",
+            "abc",
+            "A1!",
+            "Abcdefgh1!x",
+            "abcdefghijkl",
+            "Abcdefghijkl",
+            "Aaa1!aaaabbb",
+        ] {
             assert_eq!(master_password_score(pw).0, 1, "{pw}");
             assert!(validate_password(pw).is_some(), "{pw} should fail policy");
         }
     }
 
-    /// A missing character class is a policy failure the length-first meter
-    /// scores well, so the meter must not be read as "this will be accepted".
-    /// That is what the live checklist beside it is for.
+    /// `DEC-7`: a password the policy refuses for a missing class or a run
+    /// reads at the eight-segment meter's lowest level, as it does on the
+    /// four-segment one — never "Medium" or "Strong" over a disabled button.
     #[test]
-    fn the_meter_does_not_promise_the_policy_will_accept() {
+    fn the_eight_segment_meter_never_rates_a_refused_password_above_its_lowest() {
         let no_special = "Abcdefghij12";
-        assert!(master_password_score(no_special).0 >= 2);
         assert_eq!(
             validate_password(no_special),
             Some("Needs a special character (!@# ...)".to_owned())
         );
+        assert_eq!(master_password_score(no_special), (1, "Very weak"));
+        assert_eq!(master_password_score("Aaa1!aaaabbb"), (1, "Very weak"));
     }
 
     // ── Policy help text ──────────────────────────────────────────────────────
@@ -4188,9 +4277,9 @@ mod tests {
     /// …and caps the buffer, so a paste cannot grow it without bound.
     #[test]
     fn a_password_field_caps_the_buffer() {
-        let mut buf = "a".repeat(MAX_PASSWORD_INPUT + 500);
+        let mut buf = "a".repeat(crate::security::password::MAX_PASSWORD_INPUT + 500);
         let _ = render_password_field(&mut buf);
-        assert_eq!(buf.len(), MAX_PASSWORD_INPUT);
+        assert_eq!(buf.len(), crate::security::password::MAX_PASSWORD_INPUT);
     }
 
     /// An all-ASCII buffer is left exactly as it is — the filter must not eat
@@ -4332,9 +4421,9 @@ mod tests {
         sanitize_password_input(&mut buf);
         assert_eq!(buf, "pass");
 
-        let mut long = "x".repeat(MAX_PASSWORD_INPUT + 50);
+        let mut long = "x".repeat(crate::security::password::MAX_PASSWORD_INPUT + 50);
         sanitize_password_input(&mut long);
-        assert_eq!(long.len(), MAX_PASSWORD_INPUT);
+        assert_eq!(long.len(), crate::security::password::MAX_PASSWORD_INPUT);
     }
 
     /// The cap is 150 characters, and nothing in the UI says so.
@@ -4346,7 +4435,7 @@ mod tests {
     /// buffer.
     #[test]
     fn the_password_cap_is_a_hundred_and_fifty_characters() {
-        assert_eq!(MAX_PASSWORD_INPUT, 150);
+        assert_eq!(crate::security::password::MAX_PASSWORD_INPUT, 150);
     }
 
     // ── Rendering a timestamp ─────────────────────────────────────────────────
@@ -5670,7 +5759,7 @@ mod tests {
         let code = code_with_check_residue(34);
         let on_code = one_screen_painted(crate::i18n::t().recovery_code_title, |ctx| {
             let mut saved = false;
-            let _ = show_backup_recovery_code_dialog(ctx, AREA, &code, &mut saved);
+            let _ = show_backup_recovery_code_dialog(ctx, AREA, Some(&code), &mut saved, None);
         });
         let has = |painted: &[String], phrase: &str| painted.iter().any(|t| t.contains(phrase));
         for phrase in ["opens on any computer", "Reusing your master password"] {
@@ -5700,7 +5789,7 @@ mod tests {
         ] {
             let painted = one_screen_painted(crate::i18n::t().recovery_code_title, |ctx| {
                 let mut saved = ticked;
-                let _ = show_backup_recovery_code_dialog(ctx, AREA, code, &mut saved);
+                let _ = show_backup_recovery_code_dialog(ctx, AREA, Some(code), &mut saved, None);
             });
             for control in [
                 crate::i18n::t().recovery_code_copy_label,
@@ -6000,7 +6089,7 @@ mod tests {
                 "Permanently Wipe",
             ],
             |ctx| {
-                let _ = show_wipe_final_confirm_dialog(ctx, AREA, true);
+                let _ = show_wipe_final_confirm_dialog(ctx, AREA, true, std::time::Duration::ZERO);
             },
         );
     }
@@ -6585,6 +6674,43 @@ mod tests {
         run(vec![button(false)], &mut show).0
     }
 
+    /// `BUG-10`: [Permanently Wipe] cannot be pressed until the arming delay
+    /// has passed — so the second click of a double-click on [Wipe Forever],
+    /// which lands where this button is drawn, wipes nothing — and can be once
+    /// it has.
+    #[test]
+    fn the_final_wipe_button_ignores_clicks_until_it_is_armed() {
+        let click_on_the_button = |armed_in: std::time::Duration| {
+            let ctx = ctx();
+            let mut result = None;
+            let mut show = |ctx: &egui::Context| {
+                if let Some(r) = show_wipe_final_confirm_dialog(ctx, AREA, true, armed_in) {
+                    result = Some(r);
+                }
+            };
+            let _ = run(&ctx, Vec::new(), &mut show);
+            let out = run(&ctx, Vec::new(), &mut show);
+            let button = at(&out, crate::i18n::t().wipe_permanently)
+                .expect("the final confirmation painted no wipe button");
+            let [press, release] = click_events(button.center());
+            let _ = run(&ctx, press, &mut show);
+            let _ = run(&ctx, release, &mut show);
+            result
+        };
+        assert!(
+            click_on_the_button(WIPE_FINAL_ARM_DELAY).is_none(),
+            "a click before the arming delay reached the wipe"
+        );
+        assert!(
+            matches!(click_on_the_button(std::time::Duration::ZERO), Some(Ok(()))),
+            "an armed button did not answer its click"
+        );
+        assert!(
+            WIPE_FINAL_ARM_DELAY >= std::time::Duration::from_millis(500),
+            "the delay is shorter than Windows' default double-click time"
+        );
+    }
+
     /// Presses Escape on one dialog and reports what it returned.
     fn press_escape<T>(mut show: impl FnMut(&egui::Context) -> Option<T>) -> Option<T> {
         let ctx = ctx();
@@ -6656,7 +6782,7 @@ mod tests {
             show_wipe_confirm_dialog(ctx, AREA, &mut input, true)
         });
         same!(crate::i18n::t().wipe_final_title, |ctx| {
-            show_wipe_final_confirm_dialog(ctx, AREA, true)
+            show_wipe_final_confirm_dialog(ctx, AREA, true, std::time::Duration::ZERO)
         });
         same!(crate::i18n::t().backup_password_title, |ctx| {
             let (mut a, mut b, mut e) = (String::new(), String::new(), String::new());
@@ -7405,6 +7531,82 @@ mod tests {
             .find(|(text, _)| text == "secret")
             .expect("the field painted no text");
         assert_eq!(*color, theme::TEXT_PRIMARY);
+    }
+
+    // ── Undo history (`SEC-01`) ───────────────────────────────────────────────
+
+    /// One frame of a lone [`password_field`] at `time`, with the keyboard focus
+    /// on it and `events` delivered.
+    fn password_field_frame(
+        ctx: &egui::Context,
+        buf: &mut String,
+        time: f64,
+        events: Vec<egui::Event>,
+    ) {
+        ctx.memory_mut(|m| m.request_focus(egui::Id::new("undo_probe_pwd")));
+        let input = egui::RawInput {
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let _ = crate::app::settled(ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let _ = password_field(ui, "undo_probe_pwd", buf, "", 200.0, true);
+            });
+        }));
+    }
+
+    /// `SEC-01`: a password box keeps no undo history, so Ctrl+Z can never put
+    /// back a password that has been wiped from it.
+    ///
+    /// egui's `TextEdit` feeds every state of its buffer to an `Undoer` it keeps
+    /// in the context's memory, and a state that has stood still for a second
+    /// becomes an undo point. Before this test the master password typed on the
+    /// lock screen therefore outlived the unlock that wiped the buffer, and
+    /// outlived the next lock as well: clicking into the empty box on the lock
+    /// screen and pressing Ctrl+Z restored it, masked, ready for Enter.
+    #[test]
+    fn a_password_box_cannot_undo_back_to_a_wiped_password() {
+        use zeroize::Zeroize;
+        let ctx = crate::app::test_context();
+        let mut buf = String::new();
+
+        // Typed, then left alone for longer than the undoer's one-second
+        // `stable_time`, so a version of egui that kept a history would have
+        // made the whole password an undo point.
+        password_field_frame(
+            &ctx,
+            &mut buf,
+            0.0,
+            vec![egui::Event::Text("Secret-Passw0rd!".to_owned())],
+        );
+        assert_eq!(
+            buf, "Secret-Passw0rd!",
+            "the probe did not type into the box"
+        );
+        password_field_frame(&ctx, &mut buf, 2.0, Vec::new());
+        password_field_frame(&ctx, &mut buf, 3.0, Vec::new());
+
+        // What an unlock does to the buffer once the job has it.
+        buf.zeroize();
+        password_field_frame(&ctx, &mut buf, 3.5, Vec::new());
+
+        password_field_frame(
+            &ctx,
+            &mut buf,
+            3.7,
+            vec![egui::Event::Key {
+                key: egui::Key::Z,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+        );
+        assert!(
+            buf.is_empty(),
+            "Ctrl+Z put a wiped password back into the box: {buf:?}"
+        );
     }
 
     /// The overrides are scoped to the widget: a label added after one is still

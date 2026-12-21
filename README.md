@@ -31,7 +31,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | How does the container format / throttle / backup recovery code / panic wipe actually work? What is the threat model? What does it *not* protect? | **[ARCHITECTURE.md](ARCHITECTURE.md)** |
 | Where is a given file, which crate does what, what is the Store identity? | this file |
 | What licence is it under, and what may I do with the name and the logo? | **[LICENSE](LICENSE)** (GPL-3.0) and **[COPYRIGHT](COPYRIGHT)** (the notice and the additional terms) |
-| What changed in a release? | The repository's GitHub Releases and tags |
+| What changed in a release? | The repository's tags and commit history. A tag's GitHub Release is a draft build record for the owner and is never published (§14 of ARCHITECTURE.md) |
 | What does the Store submission say about privacy? | **[packaging/PRIVACY.md](packaging/PRIVACY.md)** |
 | What does the Store listing say, in each language? | **[packaging/STORE_LISTING.md](packaging/STORE_LISTING.md)** |
 
@@ -88,11 +88,11 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `backup/restore.rs` | Full-vault backup and re-encrypt restore | `SAFETY_PREFIX`, `backup_vault`, `default_vault_backup_name` |
 | `backup/secure_exchange.rs` | The `.agasec` point-to-point note exchange and its own wire type | `secure_export`, `secure_import`, `ExchangeNote`, `MAX_EXCHANGE_FILE_BYTES` |
 | `security/attempts.rs` | The failed-attempt throttle: trailer and machine-local record | `delay_secs`, `TrailerKey`, `Charge`, `initial_trailer` |
-| `security/tpm.rs` | NCrypt hardware binding and the orphan-key sweep | `seal`, `unseal`, `KeepSet`, `cleanup_orphan_tpm_keys` |
+| `security/tpm.rs` | NCrypt hardware binding and the orphan-key sweep | `seal_supplement`, `unseal_supplement`, `KeepSet`, `cleanup_orphan_tpm_keys` |
 | `security/wipe.rs` | The panic wipe | `execute_vault_wipe`, `begin_vault_destruction` |
-| `security/password.rs` | The password policy | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check` |
+| `security/password.rs` | The password policy, and the one input rule every password goes through (GUI and decryptor) | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check`, `normalize_input`, `MAX_PASSWORD_INPUT` |
 | `security/clipboard.rs` | Copy channel and auto-clear, and the recovery code's direct, fail-closed write | `CLIPBOARD_CLEAR_AFTER`, `write_recovery_code` |
-| `security/autolock.rs` | The auto-lock countdown | `AUTOLOCK_OPTIONS` |
+| `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer`, `MAX_LOCK_DEFERRAL` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
 | `security/memlock.rs` | `VirtualLock` / `VirtualUnlock` | `lock_memory`, `unlock_memory` |
 | `security/crash_guard.rs` | `PRIV-01`: crash reports without secrets — the panic-path wipe, the registered key buffers excluded from Windows Error Reporting, and no heap in a report | `install`, `register_owner`, `turn`, `register_secret`, `CrashWipe` |
 | `security/crash_drill.rs` | Development builds only (feature `crash-drill`, refuses a release build): crashes on purpose for the manual WER dump check | `tick`, `Mode` |
@@ -110,7 +110,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `ui/dialogs.rs` | Every dialog and the Settings window | `show_settings_dialog`, `Leave`, `SubDialogAction` |
 | `ui/info_screen.rs` | Settings' three help pages and its Vault Info block | `show_help_page`, `vault_info_block`, `VaultInfo`, `wiki`, `WIKI_PAGES` |
 | `ui/note_editor.rs`, `ui/note_list.rs`, `ui/identity_dialog.rs`, `ui/theme.rs` | Editor, list (with the tag filter), identity, styling (with the tag colours) | `section_color` |
-| `release.rs` | Release invariants | `the_changelog_has_notes_for_this_version`, `no_cargo_feature_can_switch_test_code_on`, `the_frame_trace_is_absent_from_every_release_artefact` |
+| `release.rs` | Release invariants | `no_cargo_feature_can_switch_test_code_on`, `the_frame_trace_is_absent_from_every_release_artefact`, `the_crash_drill_is_absent_from_every_release_artefact` |
 | `docs.rs` | **`cfg(test)`-only.** The documentation contract | `ROOT_MARKDOWN` |
 | `stress/` | Adversarial harnesses and the test-only allocator probe | `alloc_probe`, `hostile_fs`, `vault_decode`, `machine_counter` |
 
@@ -151,7 +151,7 @@ symbol the call sites are in; the last column links to the section of
 | CSPRNG | `rand` 0.8.8 | `getrandom` | `OsRng` — the only randomness source | `crypto::random` | §5 |
 | Zeroization | `zeroize` 1.9.0 | `derive` | `Drop` → wipe on every secret-bearing type | throughout | §6.4 |
 | Base58 | `bs58` 0.5.1 | default | Identity public-key encoding (`agamem1…`); the recovery code's Crockford base32 is the module's own code | `crypto::identity` | §5.5 |
-| Hex | `hex` 0.4.3 | default | UUID and key-name formatting | `platform::machine_store`, `security::tpm` | §6.2 |
+| Hex | `hex` 0.4.3 | default | Hex renderings: the machine-local counter's entry name, the single-instance mutex name, key fingerprints, the vault ID in Settings | `security::attempts`, `security::single_instance`, `crypto::identity`, `ui::info_screen` | §6.2 |
 
 ### Platform, UI and data
 
@@ -159,8 +159,8 @@ symbol the call sites are in; the last column links to the section of
 |---|---|---|---|---|---|
 | UI framework | `eframe` 0.36.2, `egui` 0.36.2 | default | The single 599 × 414 viewport and every window inside it | `ui::*`, `main.rs` | §12 |
 | Serialisation | `serde` 1.0.230, `bincode` 1.3.3 | `derive` | The vault payload's on-disk byte layout | `vault::format` | §4 |
-| UUIDs | `uuid` 1.26.1 | `v4` | Vault identity and TPM key names | `vault::format`, `security::tpm` | §4 |
-| Time | `chrono` 0.4.45 | `std`, `now`, `clock` (no default) | Note timestamps in local time, backup filename dates, replay window | `notes::model`, `backup::*` | §5.5, §7.4 |
+| UUIDs | `uuid` 1.26.1 | `v4` | Vault identity and TPM key names, built from `OsRng` bytes by `random_uuid_v4` | `crypto::random` (called from `ui::lock_screen`, `vault::storage`) | §4 |
+| Time | `chrono` 0.4.45 | `std`, `now`, `clock` (no default) | Note timestamps in local time, backup filename dates, replay window | `ui::*`, `backup::*`, `vault::recovery`, `security::attempts` | §5.5, §7.4 |
 | Clipboard | `arboard` 3.6.1 | default | The copy channel behind the 30-second auto-clear | `security::clipboard` | §6.5 |
 | PNG decode | `image` 0.24.9 | `png` (no default) | The embedded logo and the window icon; a decode failure degrades, it does not abort | `ui::lock_screen`, `main.rs` | §12 |
 | File dialogs | `rfd` 0.14.1 | default | Backup / restore / import / export pickers | `ui::main_window` | §6.6 |
@@ -193,8 +193,8 @@ symbol the call sites are in; the last column links to the section of
 | API | Purpose | Where | Explained in |
 |---|---|---|---|
 | NCrypt (MS Platform Crypto Provider, RSA-2048-OAEP-SHA256) | TPM 2.0 sealing of the 32-byte supplement | `security::tpm` | §5.4 |
-| DPAPI — `CryptProtectData` / `CryptUnprotectData` | Protecting the machine-local Restore counter, current-user scope | `platform::machine_store` | §6.2 |
-| `Win32_System_Registry` | `HKCU\Software\AgamemLock\RestoreAttempts` | `platform::machine_store` | §6.2 |
+| DPAPI — `CryptProtectData` / `CryptUnprotectData` | Protecting the machine-local Restore counter, current-user scope | `platform::windows` (for `platform::machine_store`) | §6.2 |
+| `Win32_System_Registry` | `HKCU\Software\AgamemLock\RestoreAttempts`, and reading `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`, which keys that counter | `platform::windows` (for `platform::machine_store`) | §6.2 |
 | `GetCurrentPackageFamilyName` | Detecting a packaged (Store) run, to resolve the vault directory | `platform::windows` | §4 |
 | `WerSetFlags`, `WerRegisterExcludedMemoryBlock` | Crash reports without heap or key buffers (`PRIV-01`) | `security::crash_guard` | §6.4 |
 
@@ -207,9 +207,9 @@ symbol the call sites are in; the last column links to the section of
 | Edition / MSRV | 2021 / `rust-version = "1.95"` | `Cargo.toml` |
 | Release profile | `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"` | `Cargo.toml` |
 | Dependency supply | Fully vendored under `vendor/`; `--frozen` everywhere | `.cargo/config.toml` |
-| Advisory scanning | `cargo audit`, a dated register of acknowledged advisories, weekly schedule | `.cargo/audit.toml`, `ci.yml` |
+| Advisory scanning | `cargo audit --deny warnings` on every push and pull request (no scheduled run), a dated register of acknowledged advisories | `.cargo/audit.toml`, `ci.yml` |
 | Packaging | MSIX for the Microsoft Store — the only release channel (`REL-01`); one unsigned package per architecture (x64, ARM64). The plain executables and the decryptor are CI artefacts for the owner only | `packaging/msix/`, `release.yml`, `store-package.yml` |
-| Signing | The Store signs every package it distributes with a Microsoft certificate; no code-signing certificate and no secret anywhere in CI | `packaging/msix/`, ARCHITECTURE.md §14 |
+| Signing | The Store signs every package it distributes with a Microsoft certificate; no code-signing certificate and no secret anywhere in CI (the WACK job signs a throwaway copy with a self-signed certificate it creates and discards in the same job) | `packaging/msix/`, ARCHITECTURE.md §14 |
 
 ### Security patterns in use
 
@@ -255,7 +255,7 @@ Each row is sourced from the project's history before its source was opened;
 | **`eframe` / `egui` 0.27** | 2.x | before 4.0.0 | Keyboard shortcuts did not work on non-Latin layouts; the fix needed 0.36, which requires Rust 1.95 | `eframe` / `egui` 0.36.2 |
 | **`ab_glyph` / `ttf-parser` as egui's font parser** | ≤0.27 | before 4.0.0 | egui 0.36's `epaint` lays out and rasterises with `skrifa`, `harfrust` and `vello_cpu` instead | `skrifa` (no font this application supplies passes through `ttf-parser` any more) |
 | **Window-mode / window-size preference** | before 4.0.0 | before 4.0.0 | Every screen is laid out for exactly 599 × 414; a resizable window meant layouts nothing verified | A fixed, non-resizable viewport |
-| **Product name “ZeldaPapa”**, `.zeldasec` extension | pre-1.0 | before 4.0.0 | Rebranded to AgamemLock | `.agasec`, and it is the only extension either manifest declares. `.zeldasec` was declared for backward compatibility and never opened anything, because `main.rs` filters `argv[1]` to `.agasec`; the declaration was removed rather than implemented (`P-05`) |
+| **Product name “ZeldaPapa”**, `.zeldasec` extension | pre-1.0 | before 4.0.0 | Rebranded to AgamemLock | `.agasec`, and it is the only extension the manifest declares. `.zeldasec` was declared for backward compatibility and never opened anything, because `main.rs` filters `argv[1]` to `.agasec`; the declaration was removed rather than implemented (`P-05`) |
 | **Inno Setup installer, GPG-signed GitHub releases** (`packaging/windows/installer.iss`, `build-release.ps1`, `sign-release.ps1`, `roman_public.gpg`, the `setup.exe` and `SHA256SUMS` steps of `release.yml`) | pre-Store | 2026-12-06 (`REL-01`) | The Microsoft Store is the only release channel and signs every package; a second channel was a second thing to sign, verify and support, and a key to keep safe | The MSIX packages; the release workflow keeps a draft build record for the owner only |
 
 ---
@@ -283,9 +283,10 @@ the number.
 
 ## Quick start
 
-Build and test exactly as CI does — **always pass `--frozen`** (`--locked
---offline`: it fails the build if `Cargo.lock` would have to change, and forbids
-network access outright):
+Build and test as CI does — **always pass `--frozen`** (`--locked --offline`: it
+fails the build if `Cargo.lock` would have to change, and forbids network access
+outright). CI lints natively on Windows and on Linux; the `--target` clippy line
+is how to lint the Windows-only code from another system:
 
 ```
 cargo build --release --frozen
@@ -297,7 +298,7 @@ cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnin
 cargo test --frozen --bin agamemlock
 cargo test --frozen --bin agamemlock-decrypt -- \
   --skip crypto:: --skip notes:: --skip platform:: --skip security:: --skip vault::
-cargo audit
+cargo audit --deny warnings
 ```
 
 Those are the commands in the order that finds a problem soonest; why the

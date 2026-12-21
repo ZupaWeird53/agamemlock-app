@@ -57,8 +57,9 @@
 //! added, and it is safe for the reason below — no existing file is ever
 //! re-checked.
 //!
-//! ASCII-only survives, and is not a strength rule: the GUI's password boxes
-//! filter non-ASCII on the way in ([`crate::ui::dialogs::sanitize_password_input`]),
+//! ASCII-only survives, and is not a strength rule: every password is put
+//! through [`normalize_input`] on the way in — printable ASCII, at most
+//! [`MAX_PASSWORD_INPUT`] characters — in the GUI's boxes and the decryptor alike,
 //! so a non-ASCII character in a password is a character the user cannot retype
 //! through this application's own fields. It is not a checklist line either —
 //! a rule the field makes unbreakable needs no tick — but it *is* now explained
@@ -295,8 +296,8 @@ pub fn longest_run(password: &str) -> usize {
 ///
 /// The space is included: it is printable, it is not alphanumeric, and a
 /// passphrase that uses spaces should not be told it needs punctuation.
-/// Control characters are not — they cannot be typed into the GUI's fields,
-/// which filter to printable ASCII.
+/// Control characters are not, and never reach a password: [`normalize_input`]
+/// drops them on the way in.
 #[must_use]
 pub fn is_special(c: char) -> bool {
     c.is_ascii() && !c.is_ascii_alphanumeric() && !c.is_ascii_control()
@@ -347,6 +348,43 @@ pub fn validate(password: &str) -> Result<(), &'static str> {
 // which is itself unused today, so the compiler sees no live caller. Kept as
 // the byte-slice half of this module's one password policy: the callers that
 // hold raw bytes must not have to re-implement it against `&str`.
+/// The longest password any password field takes, in characters — and the
+/// emergency decryptor's prompt takes no more (`DEC-4`).
+pub const MAX_PASSWORD_INPUT: usize = 150;
+
+/// Whether `c` survives [`normalize_input`]: printable ASCII, space to tilde.
+#[must_use]
+pub fn is_password_input_char(c: char) -> bool {
+    (' '..='~').contains(&c)
+}
+
+/// `DEC-4`, `DEC-5` (the owner's decisions of 2026-12-21): the one rule every
+/// typed or pasted password goes through, in the GUI's password boxes
+/// (`ui::dialogs::sanitize_password_input`) and at `agamemlock-decrypt`'s
+/// prompt alike.
+///
+/// * **Printable ASCII only.** Anything else is dropped: a non-ASCII character,
+///   which a different keyboard layout could not retype, and a control
+///   character — a pasted TAB above all, which the GUI could never retype either,
+///   since Tab moves the focus.
+/// * **At most [`MAX_PASSWORD_INPUT`] characters**; the rest is dropped.
+///
+/// One rule in both places is the point. The GUI cut a long password at the cap
+/// while the decryptor read it whole, so a password pasted at creation past the
+/// cap opened in the application and failed, as a wrong password, in the very
+/// tool meant for the day the application cannot run.
+///
+/// In place, so the secret is never copied: `retain` shifts the kept bytes
+/// within the buffer and `truncate` only shortens it.
+pub fn normalize_input(buf: &mut String) {
+    if !buf.chars().all(is_password_input_char) {
+        buf.retain(is_password_input_char);
+    }
+    if buf.len() > MAX_PASSWORD_INPUT {
+        buf.truncate(MAX_PASSWORD_INPUT);
+    }
+}
+
 #[allow(dead_code)]
 pub fn validate_bytes(password: &[u8]) -> Result<(), &'static str> {
     let s = std::str::from_utf8(password).map_err(|_| NOT_ASCII)?;
@@ -355,6 +393,27 @@ pub fn validate_bytes(password: &[u8]) -> Result<(), &'static str> {
 
 #[cfg(test)]
 mod tests {
+
+    /// `DEC-4`, `DEC-5`: the input rule keeps printable ASCII and nothing else —
+    /// a pasted TAB, a newline and a non-ASCII letter go — and cuts at the cap.
+    #[test]
+    fn the_input_rule_keeps_printable_ascii_up_to_the_cap() {
+        let mut typed = "Correct\thorse\nbattery \u{0456}staple~".to_owned();
+        normalize_input(&mut typed);
+        assert_eq!(typed, "Correcthorsebattery staple~");
+
+        let mut long = "Ab1!".repeat(60);
+        normalize_input(&mut long);
+        assert_eq!(long.len(), MAX_PASSWORD_INPUT);
+        assert!("Ab1!".repeat(60).starts_with(&long));
+
+        let mut already = "Plain-Passw0rd!".to_owned();
+        normalize_input(&mut already);
+        assert_eq!(
+            already, "Plain-Passw0rd!",
+            "a password the rule allows is changed"
+        );
+    }
     use super::*;
 
     /// A password that satisfies all six rules on the short route.
@@ -914,7 +973,10 @@ mod tests {
     /// * `dialogs::password_requirements_met` (three submit gates: Change
     ///   Master Password, Set new vault password, Back up vault) and
     ///   `dialogs::draw_password_requirements` — the checklist;
-    /// * `dialogs::password_strength` — the meter;
+    /// * `dialogs::password_strength` — the four-segment meter — and
+    ///   `dialogs::master_password_score` — Change Master Password's
+    ///   eight-segment one, which rates a refused password at its lowest
+    ///   (`DEC-7`);
     /// * `backup::restore::validate_exchange_password` — no live caller.
     ///
     /// Opening an existing file — never held to it: unlocking and the
@@ -948,7 +1010,8 @@ mod tests {
         let expected: [(&str, &str, usize); 7] = [
             ("ui/main_window.rs", "validate_password(", 3),
             ("ui/lock_screen.rs", "validate_password(", 2),
-            ("ui/dialogs.rs", "validate_password(", 1),
+            // `password_strength` and, since `DEC-7`, `master_password_score`.
+            ("ui/dialogs.rs", "validate_password(", 2),
             ("ui/dialogs.rs", "password::validate(", 1),
             ("ui/dialogs.rs", "password_requirements_met(", 3),
             ("ui/dialogs.rs", "password::check(", 2),

@@ -46,6 +46,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# `CI-01`: nothing here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   msix:
     name: MSIX ${{ matrix.arch }}
@@ -59,13 +63,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-
+            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       - name: Build the MSIX package
         shell: pwsh

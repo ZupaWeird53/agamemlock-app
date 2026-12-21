@@ -27,11 +27,22 @@ on:
 # There is no scheduled run (decided 2026-12-14): every push and pull request
 # runs the gate and `cargo audit`, and nothing runs when nothing changed.
 #
-# The group is per-workflow and per-ref, so two different pull requests never
-# cancel each other.
+# The group is per-workflow and, on a pull request, per-ref, so two different
+# pull requests never cancel each other. On a push it is **per-commit**
+# (`CI-03`): GitHub keeps at most one *pending* run per group and cancels the
+# pending one when a newer run queues, whatever `cancel-in-progress` says — so
+# with a per-ref group, three merges to `main` inside one Windows job's
+# runtime cancelled the middle one before it started, and that merged commit
+# got no gate result and no dev build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# `CI-01`: the token every job gets is read-only. Nothing here writes to the
+# repository, and every build runs vendored build scripts and proc-macros
+# with the token `actions/checkout` leaves in `.git/config`.
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -52,13 +63,20 @@ jobs:
       # ever asks a registry for anything. Packing and restoring two directories
       # that cannot have contents is pure overhead on both ends of every job,
       # and it also made the step's own name a false description of what it did.
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       - name: Check formatting
         run: cargo fmt --check
@@ -216,13 +234,20 @@ jobs:
       # ever asks a registry for anything. Packing and restoring two directories
       # that cannot have contents is pure overhead on both ends of every job,
       # and it also made the step's own name a false description of what it did.
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       # The `#[cfg(unix)]` half of the codebase, linted for the first time in
       # CI. See the long note above for why this is not a duplicate of `ci`'s

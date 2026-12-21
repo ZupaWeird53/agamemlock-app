@@ -562,7 +562,14 @@ fn show_unlock_mode(
     // once, not something the password screen has to carry every time it is
     // drawn, and the lock screen is the one screen in the application with no
     // height to spare.
-    show_recovery_actions(ui, ctx, app, INPUT_W, !verifying);
+    //
+    // `BUG-14`: and not while a job is out either. An unlock in flight lands in
+    // `finish_unlock` whatever the screen has done since, so a Create pressed
+    // behind it could destroy the vault the unlock was about to open — and that
+    // vault's first save then wrote it back — and a Restore could put its
+    // dialogs under the main window. Every other spawn site refuses rather than
+    // queueing (§12); these two now do as well.
+    show_recovery_actions(ui, ctx, app, INPUT_W, !verifying && app.pending.is_none());
 }
 
 /// What the lock screen's reserved notice slot says while the cryptographic
@@ -602,9 +609,10 @@ pub(crate) fn verifying_button() -> &'static str {
 /// The delay, in seconds, at which the button's countdown replaces the
 /// "Wrong password." line rather than sitting under it.
 ///
-/// The schedule's steps are 3 s, 600 s and 28 800 s, so this sits between the
-/// first and the second: the three-second pause keeps its explanation, the
-/// ten-minute and eight-hour ones speak for themselves.
+/// The schedule's steps are 2–11 s, 600 s and 28 800 s
+/// (`security::attempts::delay_secs`), so this sits between the first and the
+/// second: the short pauses keep their explanation, the ten-minute and
+/// eight-hour ones speak for themselves.
 const SILENT_ERROR_DELAY_SECS: u64 = 60;
 
 /// The screen's primary button: dark navy, gold under the pointer.
@@ -861,7 +869,8 @@ fn show_replace_vault_dialog(ctx: &egui::Context, app: &mut crate::app::App) {
             ui.add_space(12.0);
             crate::ui::snap_cursor_to_pixel(ui);
 
-            let armed = app.replace_vault_input == CONFIRM_WORD;
+            // `BUG-14`: never with a job in flight — see `show_recovery_actions`.
+            let armed = app.replace_vault_input == CONFIRM_WORD && app.pending.is_none();
 
             // A row exactly the button's height: in an unsized row egui
             // centred the 30 px button on an 18 px row and put it on a half
@@ -933,6 +942,16 @@ fn destroy_existing_vault() -> Result<(), String> {
     };
     let tmp = path.with_file_name(crate::vault::storage::VAULT_TMP);
     for target in [&tmp, &path] {
+        // SECURITY (`BUG-15`): the entry, never what it points at. A link
+        // standing at the vault's name — planted by whoever can write the vault
+        // folder — used to have its *target* zero-overwritten by the CONFIRM
+        // here, whatever file that was, and only the link removed. The panic wipe
+        // refuses links by the same check (`security::wipe::must_not_follow`); so
+        // does this: the link itself is removed and nothing is followed.
+        if crate::security::wipe::must_not_follow(target) {
+            std::fs::remove_file(target).map_err(|e| format!("{e}"))?;
+            continue;
+        }
         if !target.exists() {
             continue;
         }
@@ -1000,9 +1019,10 @@ fn show_create_mode(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut crate::app
 
     ui.add_space(ROW_GAP);
 
-    // Password field. Both create-vault fields get the same ASCII filter and
-    // `MAX_PASSWORD_INPUT` cap as every other password box — `password_field`
-    // applies them itself.
+    // Password field. Both create-vault fields get the same input rule as every
+    // other password box — printable ASCII, at most
+    // `security::password::MAX_PASSWORD_INPUT` characters — which
+    // `password_field` applies itself.
     ui.allocate_ui_with_layout(
         Vec2::new(input_width, FIELD_H),
         Layout::top_down(Align::Center),
@@ -1540,12 +1560,17 @@ fn confirm_the_promotion(app: &mut crate::app::App) {
 /// where it was, the live vault is where it was, and the decision is simply not
 /// made — the next unlock finds the same two files and asks again.
 ///
-/// **The charge.** A declined confirmation is not a guess, so it is refunded, by
-/// the one refund this application has: the trailer `attempt_unlock` appended
-/// before the derivation is truncated away. The live file therefore ends byte for
-/// byte as it stood before the attempt, which is what makes "not one byte in the
-/// directory changed" true of the declined branch and not merely nearly true.
-/// Declining ten times costs what declining once costs, which is nothing.
+/// **The charge.** A declined confirmation is not a guess, so the charge
+/// `attempt_unlock` took before the derivation is given back
+/// (`ChargedAttempt::give_back`): the trailer is put back exactly as it stood —
+/// count and timestamp — or removed if there was none. The live file therefore
+/// ends byte for byte as it stood before the attempt, which is what makes "not
+/// one byte in the directory changed" true of the declined branch and not
+/// merely nearly true. Declining ten times costs what declining once costs,
+/// which is nothing — and, since `DEC-3`, clears nothing either: the password
+/// opened the temp file, not the live vault, so it proves nothing about the
+/// attempts counted against the live vault before it. It used to truncate the
+/// whole trailer, wiping those too.
 ///
 /// SECURITY — what that hands whoever planted the temp file, and why it is
 /// nothing. This branch is reachable only with a **complete container carrying
@@ -1575,14 +1600,17 @@ fn decline_the_promotion(app: &mut crate::app::App) {
         return;
     };
     app.close_dialog();
+    let HeldUnlock { opened, charged } = *held;
     // Dropping it wipes the payload and releases the key — the vault this unlock
     // decoded stops existing here, before anything is drawn again.
-    drop(held);
-    if let Some(path) = &vault_file_path() {
-        let _ = crate::security::attempts::reset(path);
+    drop(opened);
+    // `DEC-3`: given back, not cleared. `failed_attempts` and `delay_until` are
+    // left as this attempt found them, the in-memory half of the same rule.
+    if let (Some(path), Some(charged)) = (&vault_file_path(), &charged) {
+        if let Err(why) = charged.give_back(path) {
+            eprintln!("[debug] the charge for a declined promotion was not given back: {why}");
+        }
     }
-    app.failed_attempts = 0;
-    app.delay_until = None;
     app.lock_error = core_message(crate::vault::recovery::NOTICE_PROMOTION_DECLINED);
 }
 
@@ -1726,14 +1754,16 @@ fn report_a_failed_unlock(
     // the password was *not* what failed:
     //
     // * `Refunded` — the count is cleared, as a correct password clears it. A
-    //   hardware failure is the case that makes this load-bearing: the decoder
-    //   consults the TPM only inside the branch where the header HMAC has already
-    //   verified, so reaching it proves the password was right. The three
-    //   structural categories are decided before any password is used at all, so
-    //   a count of them would be a count of nothing.
+    //   hardware failure, and since `DEC-3` only that: the decoder consults the
+    //   TPM only inside the branch where the header HMAC has already verified, so
+    //   reaching it proves the password was right.
     //
     // * `Restored` — the charge comes off and what was counted before it stands.
-    //   This is the damaged body (G-08): the live vault's own header HMAC
+    //   The structural categories and an internal failure (the memory
+    //   pre-flight, an entropy failure) are decided before any password is used,
+    //   so they prove nothing about it and clear nothing (`DEC-3`): clearing on
+    //   them let a provoked "not enough memory" reset the schedule after every
+    //   ten cheap guesses. The other case is the damaged body (G-08): the live vault's own header HMAC
     //   verified under a key derived from the typed password, which proves the
     //   password against the live file itself, and then the body failed its AEAD
     //   tag. The attempt is therefore not a guess and is not charged.
@@ -2054,12 +2084,23 @@ fn attempt_create(ctx: &egui::Context, app: &mut crate::app::App) {
     // Refuse to silently overwrite an existing vault — the user should unlock
     // it instead of accidentally creating a new one over it.
     //
-    // Still checked here rather than in the worker: it is one file read, and
-    // there is no reason to spend a derivation to learn something a `stat`
-    // answers.
-    if crate::vault::storage::read_vault_bytes().is_ok() {
-        t().create_exists.clone_into(&mut app.create_password_error);
-        return;
+    // Checked here so that no derivation is spent learning what a `stat`
+    // answers — and checked again by the job immediately before it writes
+    // (`BUG-09`), because a derivation is seconds long.
+    //
+    // Fail-closed: it used to ask whether the file could be *read*, so a vault
+    // held open by another process, denied by its ACL or over the size cap
+    // counted as no vault, and the create went on to overwrite it.
+    match crate::vault::storage::vault_file_exists() {
+        Ok(false) => {}
+        Ok(true) => {
+            t().create_exists.clone_into(&mut app.create_password_error);
+            return;
+        }
+        Err(e) => {
+            app.create_password_error = fill(t().create_failed, &[("error", &e.to_string())]);
+            return;
+        }
     }
 
     // `M-18`: the vault's identity comes from the one fallible randomness
@@ -2585,6 +2626,75 @@ mod tests {
             .expect("nothing is painted around the text")
     }
 
+    /// `BUG-15`: Replace removes a link standing at the vault's name and does
+    /// not overwrite the file it points at.
+    #[cfg(unix)]
+    #[test]
+    fn replace_removes_a_link_without_touching_what_it_points_at() {
+        let dir = crate::platform::redirect_vault_dir("bug15_replace_link");
+        let elsewhere = dir.parent().unwrap().join("someone-elses-file.txt");
+        std::fs::write(&elsewhere, b"not a vault, and not ours").unwrap();
+        let link = dir.join(crate::vault::storage::VAULT_FILE);
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+
+        destroy_existing_vault().expect("the replace must succeed");
+
+        assert!(
+            std::fs::symlink_metadata(&link).is_err(),
+            "the link is still there"
+        );
+        assert_eq!(
+            std::fs::read(&elsewhere).unwrap(),
+            b"not a vault, and not ours",
+            "the file the link pointed at was overwritten"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// `BUG-14`: while a job is out — an unlock deriving, above all — neither
+    /// recovery action answers a click, so a Create cannot destroy the vault the
+    /// unlock is about to open.
+    #[test]
+    fn the_recovery_actions_are_dead_while_a_job_is_out() {
+        let dir = crate::platform::redirect_vault_dir("bug14_recovery_while_busy");
+        // Only its presence matters: it is what a Create would offer to replace.
+        std::fs::write(dir.join(crate::vault::storage::VAULT_FILE), [0x5Au8; 64]).unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.startup = crate::app::Startup::Ready;
+        let labels = [
+            crate::i18n::t().lock_create_new_vault,
+            crate::i18n::t().lock_restore_from_backup,
+        ];
+        let _ = create_frame(&ctx, &mut app, Vec::new());
+        let idle = create_frame(&ctx, &mut app, Vec::new());
+        let idle_fills = labels.map(|label| fill_around(&idle, painted_at(&idle, label)));
+
+        // An unlock that never reports: the worker's end is kept, never sent on.
+        let (_worker, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Unlock,
+            rx,
+        ));
+        let _ = create_frame(&ctx, &mut app, Vec::new());
+        let out = create_frame(&ctx, &mut app, Vec::new());
+        for (label, idle_fill) in labels.iter().zip(idle_fills) {
+            assert_ne!(
+                fill_around(&out, painted_at(&out, label)),
+                idle_fill,
+                "{label:?} is drawn live while an unlock is deriving"
+            );
+        }
+        let create = painted_at(&out, crate::i18n::t().lock_create_new_vault).center();
+        click_in_create(&ctx, &mut app, create);
+        assert!(
+            !app.show_replace_vault_confirm && !app.lock_create_mode,
+            "Create answered a click behind a running unlock"
+        );
+        assert!(dir.join(crate::vault::storage::VAULT_FILE).exists());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
     /// A press and a release at `pos`, each in a frame of its own.
     fn click_in_create(ctx: &egui::Context, app: &mut crate::app::App, pos: egui::Pos2) {
         let button = |pressed| egui::Event::PointerButton {
@@ -2609,6 +2719,42 @@ mod tests {
     /// (`dialogs::tests::the_leftover_window_counts_lists_and_offers_to_delete`):
     /// the button is dead until the box is ticked, and the tick is reset on
     /// every opening.
+    /// `BUG-09`: the form's "is there a vault already?" fails closed. It used to
+    /// ask whether the file could be *read*, so a vault over the size cap —
+    /// like one held open by another process or denied by its ACL — counted as
+    /// no vault, and the create went on to overwrite it.
+    #[test]
+    fn create_refuses_a_vault_it_cannot_read_rather_than_overwrite_it() {
+        let dir = crate::platform::redirect_vault_dir("bug09_create_unreadable");
+        let path = dir.join(crate::vault::storage::VAULT_FILE);
+        // Sparse: as large as the cap refuses, at no cost in disk.
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(crate::vault::format::MAX_VAULT_FILE_BYTES + 1)
+            .unwrap();
+        drop(file);
+        assert!(
+            crate::vault::storage::read_vault_bytes().is_err(),
+            "the probe needs a vault the old check could not read"
+        );
+
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.startup = crate::app::Startup::Ready;
+        enter_create_mode(&mut app);
+        app.vault_name_input = "test-1".to_owned();
+        app.password_input = "Correct-Horse-9!".to_owned();
+        app.create_password_confirm = "Correct-Horse-9!".to_owned();
+        attempt_create(&ctx, &mut app);
+
+        assert!(app.pending.is_none(), "a create was started over a vault");
+        assert_eq!(app.create_password_error, crate::i18n::t().create_exists);
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            crate::vault::format::MAX_VAULT_FILE_BYTES + 1,
+            "the existing file was touched"
+        );
+    }
+
     #[test]
     fn the_create_acknowledgement_gates_creation_and_is_never_kept() {
         let dir = crate::platform::redirect_vault_dir("create_acknowledgement");
@@ -2983,6 +3129,10 @@ mod tests {
             crate::security::attempts::ERR_NOT_A_CONTAINER,
             crate::vault::recovery::ERR_INTERRUPTED_SAVE_NOT_MOVED,
             crate::vault::recovery::NOTICE_PROMOTION_DECLINED,
+            // `BUG-18`: Restore's refusals, which the lock screen now shows here.
+            crate::i18n::t().err_restore_from_live_vault,
+            crate::i18n::t().status_legacy_file,
+            crate::i18n::t().status_malformed_file,
         ] {
             check(
                 "the unlock error",

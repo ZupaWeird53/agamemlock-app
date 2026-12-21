@@ -29,7 +29,7 @@
 //! | interrupted save | unterbrochenes Speichern |
 //! | emergency decryptor | Notfall-Entschlüssler |
 //! | clipboard / screen capture | Zwischenablage / Bildschirmaufnahme |
-//! | [Edit] / [Save] (the note-list header, 38 px of label) | [Bearb.] / [Speich.] — in prose „Bearbeiten“, „Speichern“ |
+//! | [Edit] / [Save] (the note-list header, 38 px of label) | [Ändern] / [Speich.] — in prose „Bearbeiten“, „Speichern“ |
 //! | encrypted / plaintext | verschlüsselt / Klartext |
 
 use super::{Catalogue, Plural};
@@ -272,6 +272,7 @@ pub static DE: Catalogue = Catalogue {
     status_saved: "Gespeichert",
     status_tag_names_saved: "Tag-Namen gespeichert.",
     status_unsaved_before_backup: "Ungespeicherte Änderungen: Erst mit Ctrl+S speichern, sonst fehlen sie in der Sicherung.",
+    status_unsaved_before_restore: "Ungespeicherte Änderungen: Erst mit Ctrl+S speichern, sonst verwirft die Wiederherstellung sie.",
     common_passwords_mismatch: "Passwörter stimmen nicht überein.",
     restore_done_enter_new: "Tresor wiederhergestellt. Geben Sie Ihr neues Passwort ein.",
     vault_file_filter: "AgamemLock-Tresor",

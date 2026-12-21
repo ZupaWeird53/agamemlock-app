@@ -476,11 +476,11 @@ catalogue! {
     /// # One line, because that is what the bar holds
     ///
     /// This is the state the length is set by, and it is not the obvious one: an
-    /// indicator takes the first line of a two-line bar (§12), and
+    /// indicator shares the status bar's one line (§12), and
     /// `security::screenshot::ExclusionWatch`'s can be up for a whole session on a
-    /// display that refuses the affinity — so the notice has **one** line of
-    /// `STATUS_FONT` beside it, and `render_status_bar` clips what does not fit
-    /// rather than growing. A sentence half of which is clipped reads as a sentence
+    /// display that refuses the affinity — so the notice has what the indicator
+    /// leaves of **one** line of `STATUS_FONT`, and `render_status_row` cuts what
+    /// does not fit with "…" rather than growing. A sentence half of which is clipped reads as a sentence
     /// all of which is there, which is worse than the finding.
     ///
     /// So "on any machine" went, to pay for `B-07`'s clause in the room that
@@ -547,6 +547,7 @@ catalogue! {
     status_saved: Text = "Saved";
     status_tag_names_saved: Text = "Tag names saved.";
     status_unsaved_before_backup: Text = "Unsaved changes: save with Ctrl+S first, or the backup will not include them.";
+    status_unsaved_before_restore: Text = "Unsaved changes: save with Ctrl+S first, or the restore will discard them.";
     common_passwords_mismatch: Text = "Passwords do not match.";
     restore_done_enter_new: Text = "Vault restored. Enter your new password.";
     vault_file_filter: Text = "AgamemLock vault";

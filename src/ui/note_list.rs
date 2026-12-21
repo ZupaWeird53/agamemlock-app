@@ -790,7 +790,7 @@ fn button_font(hovered: bool, font_size: f32) -> egui::FontId {
 /// Ctrl+F toggles the bar; Escape closes it. Returns nothing — both act on
 /// `app` directly.
 /// Ctrl+F is matched on the **physical** key position, like every other binding
-/// in [`crate::ui::main_window::SHORTCUTS`].
+/// in [`crate::ui::main_window::shortcuts`].
 ///
 /// BUG FIX: this was `InputState::consume_key`, whose parameter is named
 /// `logical_key` — it matches the character the active layout produces. Every

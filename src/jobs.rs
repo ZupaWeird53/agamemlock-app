@@ -139,18 +139,18 @@ pub enum Job {
         dest: PathBuf,
     },
     /// Re-encrypt the vault under a new master password and adopt the result.
-    /// Three derivations, one job.
+    /// Two derivations (`OPT-01`), one job.
     ChangePassword {
         current: Zeroizing<String>,
         new: Zeroizing<String>,
         vault_bytes: Vec<u8>,
     },
-    /// Bind the vault to this machine's TPM. Three derivations, one job.
+    /// Bind the vault to this machine's TPM. Two derivations, one job.
     EnableTpm {
         password: Zeroizing<String>,
         vault_bytes: Vec<u8>,
     },
-    /// Remove the binding. Three derivations, one job.
+    /// Remove the binding. Two derivations, one job.
     DisableTpm {
         password: Zeroizing<String>,
         vault_bytes: Vec<u8>,
@@ -656,6 +656,18 @@ fn create_vault(
         &payload,
         &EncodeOptions::plain(vault_uuid, Some(vault_name)),
     )?;
+    // SECURITY (`BUG-09`): asked again here, immediately before the write, and
+    // not only on the form. The form's answer is a derivation — seconds — old by
+    // now, and the write below zero-overwrites and replaces whatever stands at
+    // the vault's path: a vault copied back into the folder while the key was
+    // derived would be destroyed with no CONFIRM and no safety copy. What is
+    // left between this check and the rename is the write itself.
+    match storage::vault_file_exists() {
+        Ok(false) => {}
+        Ok(true) => return Err(crate::i18n::t().create_exists.to_owned()),
+        // Shown inside `create_failed`, as the form's own check shows it.
+        Err(e) => return Err(e.to_string()),
+    }
     storage::write_vault_bytes(&bytes)?;
     Ok(Opened {
         payload: Box::new(payload),
@@ -671,8 +683,9 @@ fn create_vault(
 /// Re-encrypts the vault under `new`, writes it, and derives the key the
 /// session must carry afterwards.
 ///
-/// Three derivations — decode under `current`, encode under `new`, then adopt —
-/// and they stay together so the user sees one operation rather than three.
+/// Two derivations — decode under `current`, encode under `new` — and the key
+/// the bytes were encoded under is the one adopted (`OPT-01`); they stay
+/// together so the user sees one operation rather than two.
 ///
 /// SECURITY: adopting is not housekeeping. The session key is what every later
 /// save encrypts with, so a session left holding the key derived from the
@@ -885,6 +898,30 @@ mod tests {
         assert_ne!(
             Kind::EnableCapture.busy_label(),
             Kind::DisableCapture.busy_label()
+        );
+    }
+
+    /// `BUG-09`: the job asks again, immediately before it writes, whether a
+    /// vault stands at the path — the form's answer is a derivation old — and
+    /// refuses rather than zero-overwrite and replace it.
+    #[test]
+    fn creating_a_vault_never_replaces_one_that_appeared_meanwhile() {
+        let dir = crate::platform::redirect_vault_dir("bug09_create_job");
+        let path = dir.join(storage::VAULT_FILE);
+        let existing = b"a vault copied back while the key was being derived".to_vec();
+        std::fs::write(&path, &existing).unwrap();
+
+        let outcome = create_vault("Correct-Horse-9!", "test-1", [7u8; 16], 0);
+
+        assert_eq!(
+            outcome.err().as_deref(),
+            Some(crate::i18n::t().create_exists),
+            "the create did not refuse"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            existing,
+            "the vault that was there is not byte for byte what it was"
         );
     }
 

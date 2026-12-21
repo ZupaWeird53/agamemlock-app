@@ -10,8 +10,9 @@
 //!
 //! It therefore has two hard rules:
 //!
-//! 1. **No GUI dependency.** It pulls in `crypto`, `vault`, `notes` and the two
-//!    `security` submodules those need, and nothing else. `egui`, `eframe`,
+//! 1. **No GUI dependency.** It pulls in `crypto`, `vault`, `notes`, `platform`
+//!    and the four `security` submodules those need (`crash_guard`, `memlock`,
+//!    `password`, `tpm`), and nothing else. `egui`, `eframe`,
 //!    `arboard`, `rfd` and `image` are not in its dependency graph, so no
 //!    breaking change in any UI crate can stop it compiling. That is also why
 //!    the modules below are included by `#[path]` rather than through a shared
@@ -623,6 +624,17 @@ fn main() -> ExitCode {
     run(&args)
 }
 
+/// The typed password, put through the application's password input rule
+/// (`security::password::normalize_input`, `DEC-4`): printable ASCII, at most
+/// 150 characters. Every password box in the application applies the same
+/// function as it is typed or pasted into, so a vault's password is always one
+/// this rule leaves unchanged — and a password pasted here whole, past the cap
+/// or with a stray TAB, opens what it opened there.
+fn as_the_application_takes_it(mut typed: String) -> String {
+    security::password::normalize_input(&mut typed);
+    typed
+}
+
 /// Reads a recovery code from the terminal and parses it.
 ///
 /// Called only when the container's own header says it needs one — see [`run`].
@@ -707,7 +719,7 @@ fn run(args: &Args) -> ExitCode {
     // the password never reaches the terminal, the shell history, or a process
     // argument list.
     let mut password = match rpassword::prompt_password("Master password: ") {
-        Ok(password) => password,
+        Ok(password) => as_the_application_takes_it(password),
         Err(e) => {
             eprintln!("agamemlock-decrypt: could not read a password from the terminal: {e}");
             return ExitCode::from(EXIT_NO_TTY);
@@ -850,6 +862,18 @@ fn emit(format: Format, payload: &VaultPayload) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+
+    /// `DEC-4`: the prompt takes a password exactly as the application's boxes
+    /// do. A password pasted whole — past the 150-character cap, with a stray
+    /// TAB — becomes the one the application stored.
+    #[test]
+    fn the_prompt_takes_a_password_as_the_application_does() {
+        let pasted = format!("{}\t", "Ab1!".repeat(60));
+        let mut as_the_box_took_it = pasted.clone();
+        security::password::normalize_input(&mut as_the_box_took_it);
+        assert_eq!(as_the_application_takes_it(pasted), as_the_box_took_it);
+        assert_eq!(as_the_box_took_it.len(), 150);
+    }
     use super::*;
 
     #[test]

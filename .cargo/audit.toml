@@ -1,11 +1,13 @@
 # Configuration for `cargo audit` (RustSec advisory scanning).
 #
 # Read by the `audit` job in .github/workflows/ci.yml, which runs on every push
-# to `main`, on every pull request, and on a weekly schedule. The weekly run is
-# the point of the whole thing: a dependency that was clean when it was vendored
-# can have an advisory published against it years later, and nothing about this
-# repository would change to trigger a build. The schedule turns "a new advisory
-# was published" into a failing job by itself.
+# to `main` and on every pull request. There is **no** scheduled run: the weekly
+# one was removed on 2026-12-14 (see the note above `concurrency` in ci.yml).
+# What that costs: a dependency that was clean when it was vendored can have an
+# advisory published against it years later, and nothing about this repository
+# changes to trigger a build — so such an advisory is reported by the first push
+# or pull request after it is published, not the week it is. The dated entries
+# below that speak of "the schedule" describe the period when there was one.
 
 [advisories]
 # Advisories to ignore, by RustSec ID.

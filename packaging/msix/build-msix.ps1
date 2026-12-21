@@ -111,7 +111,12 @@ function New-MsixAssets {
                     $dh = [int]($src.Height * $scale)
                     $g.DrawImage($src, [int](($w - $dw) / 2), [int](($h - $dh) / 2), $dw, $dh)
                 } finally { $g.Dispose() }
-                $bmp.Save((Join-Path $OutDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
+                # Resolved, as the manifest write below is: .NET resolves a
+                # relative path against the process's directory, which
+                # Push-Location does not change, so a run started anywhere but
+                # the repository root saved the tiles somewhere else or failed.
+                $tile = Join-Path (Resolve-Path -LiteralPath $OutDir).Path $name
+                $bmp.Save($tile, [System.Drawing.Imaging.ImageFormat]::Png)
             } finally { $bmp.Dispose() }
         }
     } finally { $src.Dispose() }
@@ -247,7 +252,8 @@ try {
         # EPHEMERAL, SELF-SIGNED, LOCAL VALIDATION ONLY.
         #
         # Windows will not install an unsigned MSIX, so the packaged-mode pass
-        # in the release checklist needs *a* signature. This is that signature
+        # in the owner's release checklist (kept outside this repository) needs
+        # *a* signature. This is that signature
         # and nothing else: a certificate generated in this run, valid for a
         # day, trusted only because the machine performing the test put it in
         # its own root store, and removed again by the checklist's last step.

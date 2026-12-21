@@ -213,7 +213,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 621 keys
+## The catalogue — 622 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -443,6 +443,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Збережено |
 | `status_tag_names_saved` | Tag names saved. | Назви міток збережено. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше копія їх не міститиме. |
+| `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше відновлення їх відкине. |
 | `common_passwords_mismatch` | Passwords do not match. | Паролі не збігаються. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Сховище відновлено. Введіть новий пароль. |
 | `vault_file_filter` | AgamemLock vault | Сховище AgamemLock |
@@ -876,7 +877,7 @@ What you can do:
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
 • Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
-• The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
+• The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
 What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
@@ -909,7 +910,7 @@ AgamemLock — офлайн-блокнот із шифруванням для Wi
 • Створити резервну копію всього сховища. Копію зашифровано так, що для її відкриття потрібні і її пароль, і код відновлення, який показується під час її створення.
 • За бажанням прив’язати сховище до TPM 2.0 цього комп’ютера, щоб за задумом файл сховища не відкривався на іншому комп’ютері. Це обмежує, де відкривається сховище; це не другий фактор.
 • Блокування захоплення екрана, типово ввімкнене: поки сховище відкрите, AgamemLock просить Windows не показувати його вікно на знімках і в записах екрана та під час демонстрації екрана. Вимкнути його можна в Налаштуваннях. Це не зупинить камеру, спрямовану на екран, а деякі системи цього не дозволяють (віддалений робочий стіл, деякі віртуальні машини) — тоді застосунок про це повідомить.
-• Сховище блокується само через заданий час після розблокування. AgamemLock просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища.
+• Сховище блокується само через заданий час після розблокування. AgamemLock, коли це можливо, просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища, якщо ви тим часом не скопіювали щось інше.
 • Екстрене знищення видаляє сховище та його копії з теки застосунку після двох підтверджень.
 
 Чим він не є: AgamemLock — не менеджер паролів. У ньому немає автозаповнення в браузері, вкладень і кодів двофакторної автентифікації.

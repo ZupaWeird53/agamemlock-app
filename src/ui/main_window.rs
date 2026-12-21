@@ -1,11 +1,11 @@
 //! Main vault window: 144 px note-list panel + the editor panel filling the
 //! rest of the 599×414 window.
 //!
-//! Renders the top bar — Exchange's dropdown menu and the Security and Info
-//! triggers, each of which opens its panel on one click — the
+//! Renders the top bar — Exchange's dropdown menu and the Settings trigger,
+//! which opens its window on one click — the
 //! slim bar over the editor carrying the note title (editable in edit mode) and
 //! its last-modified time, the status bar with the auto-lock
-//! countdown, dispatches the keyboard shortcuts listed in [`SHORTCUTS`], and
+//! countdown, dispatches the keyboard shortcuts listed by [`shortcuts`], and
 //! coordinates note selection between the two panels. Every per-note action
 //! ([+] [🔍] [⇅] [Edit/Save] [🗑]) lives in the left panel's header row, in
 //! `ui::note_list`.
@@ -515,9 +515,19 @@ fn render_note_titlebar(ui: &mut egui::Ui, app: &mut crate::app::App) {
                             // one Save writes both. `char_limit` is the model's
                             // own `MAX_TITLE_LEN`, so an over-long title cannot
                             // even be typed, let alone submitted.
+                            //
+                            // SECURITY (`SEC-01`): one id per edit session, as
+                            // the body's `editor_id` has, so egui's undo history
+                            // for this box starts empty on every note. Under a
+                            // fixed id, Ctrl+Z in one note's title brought back
+                            // the title typed into another, and Save wrote it.
                             ui.add(
                                 egui::TextEdit::singleline(&mut app.edit_title_buffer)
-                                    .id(egui::Id::new("note_title_edit"))
+                                    .id(egui::Id::new((
+                                        "note_title_edit",
+                                        app.selected_note_id,
+                                        app.edit_session_generation,
+                                    )))
                                     .font(egui::FontId::proportional(TITLEBAR_TITLE_FONT))
                                     .text_color(TEXT)
                                     .char_limit(MAX_TITLE_LEN)
@@ -1649,6 +1659,15 @@ pub(crate) fn switch_to_note(app: &mut crate::app::App, id: [u8; 16]) -> bool {
 pub(crate) fn select_note_now(app: &mut crate::app::App, id: [u8; 16]) {
     use zeroize::Zeroize;
     if app.selected_note_id != Some(id) {
+        // `BUG-11`: "Delete permanently?" was asked about the note that was
+        // selected when it opened, and `do_delete` deletes whichever is selected
+        // when it is answered. The prompt is a small confirmation, not a window,
+        // so the note list stays live behind it: a click on another note used to
+        // retarget the [Delete] the user was about to press. The question goes
+        // with the note it was about.
+        if app.active_dialog == ActiveDialog::DeleteConfirm {
+            app.close_dialog();
+        }
         app.edit_mode = false;
         let (title, content) = app
             .vault
@@ -1748,8 +1767,10 @@ pub(crate) fn persist_vault(app: &mut crate::app::App) -> bool {
     match result {
         Ok(()) => {
             // The disk now holds what memory holds, so whatever an earlier
-            // failure recorded is answered — `R-01`. This is the only thing
-            // that clears the flag while a session is open.
+            // failure recorded is answered — `R-01`. A successful save is the
+            // only thing that clears the flag while a session is open: this one,
+            // or the Exchange's own (`ui::identity_dialog::persist_vault`,
+            // `BUG-13`), which writes the same payload.
             app.unsaved_on_disk = false;
             true
         }
@@ -2137,7 +2158,7 @@ fn cmd_backup(app: &mut crate::app::App) {
     // it is said before the dialog: the gate used to be a greyed-out
     // **Security → Backup Vault** menu item with this check behind it for the
     // other way in, and that menu item is gone. Both routes that remain —
-    // Settings → Data → [Backup vault] and Ctrl+Shift+B — arrive here, so this
+    // Settings → [Backup vault] and Ctrl+Shift+B — arrive here, so this
     // is what refuses a backup started while another job is out, **before** the
     // password dialog and therefore before the file picker. Refusing here rather
     // than at the spawn is what stops the user choosing a password and a
@@ -2657,9 +2678,24 @@ pub(crate) fn finish_backup(app: &mut crate::app::App, result: Result<(), String
             app.backup_recovery_code = None;
             app.backup_staged = None;
             app.backup_code_saved = false;
-            app.open_dialog(ActiveDialog::BackupPassword);
-            app.backup_pw_error =
+            let backup_failed =
                 crate::i18n::fill(t().backup_error, &[("error", &core_message(&e))]);
+            // `BUG-17`: if a window other than the backup's own is open by now —
+            // Tag Names with half-typed names, Identity, Settings — reopening the
+            // backup window here would replace it, and `open_dialog`'s clean-up
+            // of the window it replaced would wipe what was typed there. The
+            // failure goes to the status line instead, for as long as a failed
+            // save is, and the user starts the backup again. Since `DEC-11` the
+            // backup's window stays up for the whole job, so this is the
+            // safeguard, not the ordinary path; it used to close at the spawn.
+            let something_else_is_open = app.active_dialog != ActiveDialog::None
+                && app.active_dialog.flow() != Some(crate::app::WindowFlow::Backup);
+            if something_else_is_open {
+                app.set_status_for(backup_failed, crate::app::SECURITY_NOTICE_SECS);
+            } else {
+                app.open_dialog(ActiveDialog::BackupPassword);
+                app.backup_pw_error = backup_failed;
+            }
         }
     }
 }
@@ -2676,6 +2712,20 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
     // See `cmd_backup`. Restore is reachable from Ctrl+Shift+R *and* from the
     // unlock screen, where there is no open vault at all.
     app.opened_from_settings = false;
+
+    // `DEC-1` (owner's decision, 2026-12-21): refused with unsaved edits, as a
+    // backup is. A completed restore locks the session, and the lock does not
+    // save: the edits were simply gone, and the safety copy the restore keeps
+    // holds only what was on disk. Said before the file picker, so no file is
+    // chosen for a restore that cannot start. The lock screen has no editor, so
+    // this never fires there.
+    if app.has_unsaved_changes() {
+        app.set_status_for(
+            t().status_unsaved_before_restore,
+            crate::app::SECURITY_NOTICE_SECS,
+        );
+        return;
+    }
     let picked = rfd::FileDialog::new()
         .add_filter(t().vault_file_filter, &["agamemlock"])
         .pick_file();
@@ -2685,6 +2735,20 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
 
 /// Everything `cmd_restore` does once a file has been picked. Split out so the
 /// flow can be exercised without a native file dialog.
+/// `BUG-18`: says a Restore refusal where the user is looking.
+///
+/// [`begin_restore_from`] reports its refusals — the live vault picked as a
+/// backup, a file too large, unreadable, too old or not a vault — on the status
+/// line, and the lock screen, which offers **Restore from backup** too, draws no
+/// status line: picked there, a wrong file did nothing visible at all. On the
+/// lock screen the same sentence goes to its error line, as a restore's own
+/// outcome already does (`set_restore_outcome`).
+fn mirror_on_the_lock_screen(app: &mut crate::app::App) {
+    if app.screen == crate::app::AppScreen::Lock {
+        app.lock_error.clone_from(&app.status_message);
+    }
+}
+
 pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Path) {
     use zeroize::Zeroize;
     let path = path.to_path_buf();
@@ -2704,11 +2768,13 @@ pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Pa
             t().err_restore_from_live_vault,
             crate::app::SECURITY_NOTICE_SECS,
         );
+        mirror_on_the_lock_screen(app);
         return;
     }
 
     if let Err(e) = crate::vault::storage::reject_oversized_file(&path) {
         app.set_status(core_message(&e));
+        mirror_on_the_lock_screen(app);
         return;
     }
 
@@ -2720,6 +2786,7 @@ pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Pa
                 t().status_cannot_read_backup,
                 &[("error", &core_message(&e))],
             ));
+            mirror_on_the_lock_screen(app);
             return;
         }
     };
@@ -2733,10 +2800,12 @@ pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Pa
         Ok(h) => h,
         Err(crate::vault::error::HeaderError::Legacy) => {
             app.set_status_for(t().status_legacy_file, crate::app::SECURITY_NOTICE_SECS);
+            mirror_on_the_lock_screen(app);
             return;
         }
         Err(crate::vault::error::HeaderError::Malformed) => {
             app.set_status_for(t().status_malformed_file, crate::app::SECURITY_NOTICE_SECS);
+            mirror_on_the_lock_screen(app);
             return;
         }
     };
@@ -3065,7 +3134,7 @@ fn start_tpm_job(ctx: &egui::Context, app: &mut crate::app::App, enable: bool) {
     // rename inside it fails with os error 5 — see `apply_password_change`.
     //
     // Same window, same reasoning: the vault file is **unlocked for the whole
-    // job** — three Argon2id derivations, a file write, and on the disable path
+    // job** — two Argon2id derivations, a file write, and on the disable path
     // an NCrypt key deletion and an orphan sweep — roughly two seconds, against
     // the milliseconds a rename took. `apply_password_change` carries the
     // argument for why that is acceptable; it applies here unchanged, and the
@@ -3320,6 +3389,15 @@ fn finish_tpm_toggle(
             } else {
                 ActiveDialog::DisableTpm
             });
+            // `BUG-16`: back on the step that has the password box and the
+            // error line. `open_dialog` starts every dialog on its first step,
+            // and Enable TPM's first is the explanation, which draws no error:
+            // a failure used to land there with nothing on screen — the `T-08`
+            // sentence about what the file now carries included — and the ✕
+            // that followed wiped it unread.
+            if enabled {
+                app.dialog_step = crate::ui::dialogs::ENABLE_TPM_STEPS - 1;
+            }
             app.tpm_dialog_error = if a_failed_toggle_needs_the_binding_state(&e) {
                 fill(
                     t().two_sentences,
@@ -3969,10 +4047,19 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
         }
 
         ActiveDialog::WipeFinalConfirm => {
+            // `BUG-10`: the clock starts when this dialog is opened
+            // (`App::open_dialog`); `get_or_insert` only covers a dialog put up
+            // some other way, and starts it now rather than arming at once.
+            let shown_at = *app
+                .wipe_final_shown_at
+                .get_or_insert_with(std::time::Instant::now);
+            let armed_in =
+                crate::ui::dialogs::WIPE_FINAL_ARM_DELAY.saturating_sub(shown_at.elapsed());
             if let Some(outcome) = crate::ui::dialogs::show_wipe_final_confirm_dialog(
                 ctx,
                 placement,
                 app.opened_from_settings,
+                armed_in,
             ) {
                 match outcome {
                     Ok(()) => {
@@ -4004,7 +4091,15 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
         }
 
         ActiveDialog::SecureImportPreview => {
-            if crate::ui::identity_dialog::show_secure_import_preview(ctx, app) {
+            // `BUG-21`: closed only if it is still what is open. An import made
+            // while a note has unsaved edits selects the imported note through
+            // `switch_to_note`, which puts the Unsaved Changes question up in
+            // the preview's place; closing "the dialog" here used to close that
+            // question in the frame it opened, leaving the user on the old note
+            // with the imported one never selected.
+            if crate::ui::identity_dialog::show_secure_import_preview(ctx, app)
+                && app.active_dialog == ActiveDialog::SecureImportPreview
+            {
                 app.close_dialog();
             }
         }
@@ -4039,17 +4134,26 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
             // checkbox — two different fields of `app` — end before the
             // handlers below take the whole of it.
             use crate::ui::dialogs::RecoveryCodeAction;
-            let action = if let Some(code) = app.backup_recovery_code.as_ref() {
+            let busy = app
+                .busy_with(crate::jobs::Kind::Backup)
+                .then_some(crate::jobs::Kind::Backup);
+            let code = app.backup_recovery_code.as_ref();
+            let action = if code.is_some() || busy.is_some() {
+                // `DEC-11`: with the code handed to the running job, the window
+                // stays up as the job's own — "Encrypting…", nothing live —
+                // until `finish_backup` closes it or reopens the password
+                // screen with the error.
                 crate::ui::dialogs::show_backup_recovery_code_dialog(
                     ctx,
                     placement,
                     code,
                     &mut app.backup_code_saved,
+                    busy,
                 )
             } else {
-                // Nothing staged means nothing to show, and nothing to
-                // confirm: `start_staged_backup` closes the dialog rather than
-                // leaving an empty window up.
+                // Nothing staged and nothing running means nothing to show,
+                // and nothing to confirm: `start_staged_backup` closes the
+                // dialog rather than leaving an empty window up.
                 Some(RecoveryCodeAction::Create)
             };
             match action {
@@ -4333,25 +4437,32 @@ fn render_dialogs(ctx: &egui::Context, app: &mut crate::app::App) {
 
         ActiveDialog::UnsavedChangesConfirm { pending_note_id } => {
             let pending = *pending_note_id;
-            if let Some(save) = crate::ui::dialogs::show_unsaved_changes_dialog(ctx) {
+            if let Some(answer) = crate::ui::dialogs::show_unsaved_changes_dialog(ctx) {
+                use crate::ui::dialogs::UnsavedAnswer;
                 app.close_dialog();
-                if save {
-                    // A save that fails — a rename the model refuses, or a write
-                    // error — must not be followed by the switch: that would
-                    // discard exactly the work the dialog exists to protect. The
-                    // editor stays where it is, with the reason on screen.
-                    if apply_and_persist(app) {
+                match answer {
+                    // `DEC-2`: no switch, and the edit is left exactly as it is.
+                    UnsavedAnswer::Stay => {}
+                    UnsavedAnswer::Save => {
+                        // A save that fails — a rename the model refuses, or a
+                        // write error — must not be followed by the switch: that
+                        // would discard exactly the work the dialog exists to
+                        // protect. The editor stays where it is, with the reason
+                        // on screen.
+                        if apply_and_persist(app) {
+                            select_note_now(app, pending);
+                        }
+                    }
+                    UnsavedAnswer::Discard => {
+                        // Wipe the buffers rather than letting the next
+                        // selection assign over them — they hold this note's
+                        // plaintext, title included.
+                        app.edit_buffer.zeroize();
+                        app.edit_title_buffer.zeroize();
+                        app.edit_title_error.clear();
+                        app.edit_mode = false;
                         select_note_now(app, pending);
                     }
-                } else {
-                    // Discard: wipe the buffers rather than letting the next
-                    // selection assign over them — they hold this note's
-                    // plaintext, title included.
-                    app.edit_buffer.zeroize();
-                    app.edit_title_buffer.zeroize();
-                    app.edit_title_error.clear();
-                    app.edit_mode = false;
-                    select_note_now(app, pending);
                 }
             }
         }
@@ -4461,7 +4572,7 @@ fn refuse_blocked_shortcuts(ctx: &egui::Context, app: &mut crate::app::App) {
 
 /// The shortcuts that do nothing while an in-scope window is open but answer
 /// with "Close this window first." and the lit `✕` (I1): every binding in
-/// [`SHORTCUTS`] but `Ctrl+L`, which always locks, and Escape, which closes the
+/// [`shortcuts`] but `Ctrl+L`, which always locks, and Escape, which closes the
 /// window. `Ctrl+F` is here too; its own arm lives in `note_list`.
 /// `every_blocked_shortcut_says_close_the_window_first` presses each one.
 const BLOCKED_BEHIND_A_WINDOW: [(egui::Modifiers, egui::Key); 10] = {
@@ -4531,7 +4642,7 @@ pub fn shortcuts() -> [(&'static str, &'static str); 12] {
 /// literally named `logical_key` — it matches `Event::Key::key`, which
 /// egui-winit fills from winit's *logical* key, i.e. the character the active
 /// keyboard layout produces. On any non-Latin layout (Cyrillic, Greek, and the
-/// like) Ctrl+N arrives as Ctrl+Т and every binding in [`SHORTCUTS`] silently
+/// like) Ctrl+N arrives as Ctrl+Т and every binding in [`shortcuts`] silently
 /// stopped working — while the help screen went on telling the user they follow
 /// physical key positions. Matching `physical_key` instead makes that claim
 /// true: winit derives it from the scancode, so it is the position on the
@@ -4584,7 +4695,7 @@ pub fn shortcuts() -> [(&'static str, &'static str); 12] {
 /// ```
 ///
 /// A layout egui cannot name now falls back to the scancode, so the event is
-/// delivered, it carries `physical_key`, and every binding in [`SHORTCUTS`]
+/// delivered, it carries `physical_key`, and every binding in [`shortcuts`]
 /// fires on a Ukrainian or Greek layout exactly as it does on US QWERTY. **This
 /// function did not have to change for that**: it already read the field that
 /// was always correct and was simply never delivered. What changed is that
@@ -4640,8 +4751,15 @@ fn handle_shortcuts(ctx: &egui::Context, app: &mut crate::app::App) {
         refuse_blocked_shortcuts(ctx, app);
         return;
     }
-    // Only act when no dialog is open
+    // Every other shortcut acts only when no dialog is open. Ctrl+L is the
+    // exception here too (`BUG-12`): behind a small confirmation — New note,
+    // Delete, Unsaved Changes, Save Failed, Send Note, Name your vault, Incoming
+    // Secure Note, which shows decrypted text — it did nothing, although §12 and
+    // §16 promise it locks from anywhere in the main window, immediately.
     if app.active_dialog != ActiveDialog::None {
+        if consume_physical(ctx, egui::Modifiers::CTRL, egui::Key::L) {
+            cmd_lock_with_save(app);
+        }
         return;
     }
 
@@ -4744,7 +4862,7 @@ fn cmd_quit(ctx: &egui::Context, app: &mut crate::app::App) {
 /// ends the process after this frame otherwise.
 ///
 /// **`✕` is not a keyboard shortcut and gets no row in the shortcut table.**
-/// That table is dispatched from `SHORTCUTS` and pinned against
+/// That table is dispatched from `shortcuts()` and pinned against
 /// ARCHITECTURE.md §12 by `docs::the_architecture_shortcut_table_matches_the_application`;
 /// a row for something the dispatcher does not contain would make the pin
 /// false. §12 says where the `✕` is guarded instead, in prose.
@@ -7534,7 +7652,7 @@ mod tests {
         }
     }
 
-    /// Every key `handle_shortcuts` consumes, as it appears in [`SHORTCUTS`].
+    /// Every key `handle_shortcuts` consumes, as it appears in [`shortcuts`].
     ///
     /// Read off the source rather than maintained by hand: a binding added
     /// without a help entry, or an entry left behind after its binding went, is
@@ -8798,6 +8916,40 @@ mod tests {
         assert!(app.vault.is_none());
     }
 
+    /// `BUG-12`: Ctrl+L locks behind a small confirmation as well, the
+    /// Incoming Secure Note above all, which shows decrypted text.
+    #[test]
+    fn ctrl_l_locks_behind_a_small_confirmation() {
+        for dialog in [
+            ActiveDialog::NewNote,
+            ActiveDialog::DeleteConfirm,
+            ActiveDialog::SecureImportPreview,
+        ] {
+            let ctx = crate::app::test_context();
+            let mut app = app_with_note(&ctx, "hello", false);
+            app.open_dialog(dialog.clone());
+            let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+            let _ = frame_at(
+                &ctx,
+                &mut app,
+                0.1,
+                vec![egui::Event::Key {
+                    key: egui::Key::L,
+                    physical_key: Some(egui::Key::L),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::CTRL,
+                }],
+            );
+            assert_eq!(
+                app.screen,
+                crate::app::AppScreen::Lock,
+                "Ctrl+L did not lock behind {dialog:?}"
+            );
+            assert!(app.vault.is_none(), "{dialog:?}");
+        }
+    }
+
     /// `Ctrl+L`'s description must not name a menu item that no longer exists.
     ///
     /// The `docs::` scan over `ARCHITECTURE.md`'s shortcut table compares the
@@ -8887,6 +9039,321 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `DEC-11`: once [Create backup] has handed the code to the job, the
+    /// window stays up as the job's own — the busy label, no code — and Escape
+    /// does not close it; it used to close the moment the job started.
+    #[test]
+    fn the_backup_window_stays_up_while_the_backup_is_written() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.open_dialog(ActiveDialog::BackupRecoveryCode);
+        app.backup_recovery_code = None;
+        app.backup_staged = None;
+        // A backup that never reports: the worker's end is kept, never sent on.
+        let (_worker, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Backup,
+            rx,
+        ));
+
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let shapes = frame_at(&ctx, &mut app, 0.1, Vec::new());
+        let painted: Vec<String> = shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::BackupRecoveryCode,
+            "the window closed while its backup was being written"
+        );
+        let busy = crate::jobs::Kind::Backup.busy_label();
+        assert!(
+            painted.iter().any(|t| t == busy),
+            "{busy:?} is not on screen: {painted:?}"
+        );
+
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.2,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: Some(egui::Key::Escape),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::BackupRecoveryCode,
+            "Escape closed the window behind a running backup"
+        );
+    }
+
+    /// `DEC-2`: Escape in the Unsaved Changes question is Stay — no switch,
+    /// the edit kept, edit mode kept — never Discard.
+    #[test]
+    fn escape_in_the_unsaved_question_keeps_the_edit() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        let mut vault = app.vault.take().unwrap();
+        vault.add_note([2u8; 16], "Other", "b", 0).unwrap();
+        app.vault = Some(vault);
+        let typed = app.edit_buffer.clone();
+        assert!(
+            !switch_to_note(&mut app, [2u8; 16]),
+            "the question was not asked"
+        );
+        // An `egui::Window` lays itself out invisibly on its first frame.
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let _ = frame_at(&ctx, &mut app, 0.1, Vec::new());
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.2,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: Some(egui::Key::Escape),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "Escape did not answer"
+        );
+        assert_eq!(
+            app.selected_note_id,
+            Some([1u8; 16]),
+            "Escape switched notes"
+        );
+        assert!(app.edit_mode, "Escape left edit mode");
+        assert_eq!(app.edit_buffer, typed, "Escape discarded the edit");
+    }
+
+    /// `DEC-1`: a restore over unsaved edits is refused before the file picker,
+    /// as a backup is, and nothing the editor holds is touched.
+    #[test]
+    fn a_restore_with_unsaved_changes_is_refused() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        let typed = app.edit_buffer.clone();
+        cmd_restore(&mut app);
+        assert_eq!(app.status_message, t().status_unsaved_before_restore);
+        assert_eq!(app.active_dialog, ActiveDialog::None);
+        assert!(app.edit_mode);
+        assert_eq!(app.edit_buffer, typed);
+    }
+
+    /// `BUG-21`: importing an `.agasec` note while the open note has unsaved
+    /// edits asks the Unsaved Changes question, and the question stays up.
+    #[test]
+    fn an_import_over_unsaved_edits_keeps_the_unsaved_question_up() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        app.vault_uuid = Some([4u8; 16]);
+        app.secure_import_note = Some(crate::notes::model::Note {
+            id: [8u8; 16],
+            title: "Incoming".to_owned(),
+            content: "from a contact".to_owned(),
+            created_at: 0,
+            modified_at: 0,
+            section: None,
+        });
+        app.open_dialog(ActiveDialog::SecureImportPreview);
+        // An `egui::Window` lays itself out invisibly on its first frame.
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let shapes = frame_at(&ctx, &mut app, 0.1, Vec::new());
+        let import = shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(shape)
+                    if shape.galley.text() == crate::i18n::t().incoming_import =>
+                {
+                    Some(shape.galley.rect.translate(shape.pos.to_vec2()).center())
+                }
+                _ => None,
+            })
+            .expect("the preview painted no Import button");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: import,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.2,
+            vec![egui::Event::PointerMoved(import), button(true)],
+        );
+        let _ = frame_at(&ctx, &mut app, 0.3, vec![button(false)]);
+
+        assert!(
+            matches!(
+                app.active_dialog,
+                ActiveDialog::UnsavedChangesConfirm { .. }
+            ),
+            "the unsaved-changes question did not stay up: {:?}",
+            app.active_dialog
+        );
+    }
+
+    /// `BUG-20`: Escape that closes a window closes only the window; an
+    /// active search stays as it was, as it does when the `✕` closes it.
+    #[test]
+    fn escape_closing_a_window_leaves_the_search_alone() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.search_visible = true;
+        app.search_query = "bank".to_owned();
+        app.open_dialog(ActiveDialog::Settings);
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.1,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: Some(egui::Key::Escape),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "Escape did not close Settings"
+        );
+        assert!(app.search_visible, "the same Escape closed the search too");
+        assert_eq!(app.search_query, "bank");
+    }
+
+    /// `BUG-18`: a file Restore refuses, picked from the lock screen, says so
+    /// on the lock screen's own error line — it has no status line.
+    #[test]
+    fn a_restore_refused_on_the_lock_screen_is_said_there() {
+        let dir = crate::platform::redirect_vault_dir("bug18_restore_refusal");
+        let not_a_vault = dir.parent().unwrap().join("holiday.agamemlock");
+        std::fs::write(&not_a_vault, b"not a vault at all").unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        app.screen = crate::app::AppScreen::Lock;
+        app.lock_error.clear();
+
+        begin_restore_from(&mut app, &not_a_vault);
+
+        assert_eq!(app.lock_error, t().status_malformed_file);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// `BUG-17`: a backup that fails while another window is open does not
+    /// replace that window, and so does not wipe what was typed into it.
+    #[test]
+    fn a_failed_backup_does_not_replace_the_window_that_is_open() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.open_dialog(ActiveDialog::SectionNames);
+        app.section_names_buf[0] = "Half-typed".to_owned();
+
+        finish_backup(&mut app, Err("the USB stick was pulled".to_owned()));
+
+        assert_eq!(app.active_dialog, ActiveDialog::SectionNames);
+        assert_eq!(
+            app.section_names_buf[0], "Half-typed",
+            "the open window was wiped"
+        );
+        assert!(
+            app.status_message.contains("the USB stick was pulled"),
+            "the failure was not reported: {:?}",
+            app.status_message
+        );
+
+        // With nothing open, the backup window comes back with the error, as before.
+        app.close_dialog();
+        finish_backup(&mut app, Err("disk full".to_owned()));
+        assert_eq!(app.active_dialog, ActiveDialog::BackupPassword);
+        assert!(app.backup_pw_error.contains("disk full"));
+    }
+
+    /// `BUG-16`: a failed Enable TPM comes back on the password step, with its
+    /// error, not on the explanation, which draws none.
+    #[test]
+    fn a_failed_enable_tpm_shows_its_error_on_the_password_step() {
+        crate::platform::redirect_vault_dir("bug16_enable_tpm_error");
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "n", false);
+        app.open_dialog(ActiveDialog::EnableTpm);
+        app.dialog_step = crate::ui::dialogs::ENABLE_TPM_STEPS - 1;
+
+        finish_enable_tpm(&mut app, Err(crate::vault::error::UnlockFailure::Auth));
+
+        assert_eq!(app.active_dialog, ActiveDialog::EnableTpm);
+        assert_eq!(
+            app.dialog_step,
+            crate::ui::dialogs::ENABLE_TPM_STEPS - 1,
+            "the failure went back to the explanation, which shows no error"
+        );
+        assert!(!app.tpm_dialog_error.is_empty());
+        let painted: Vec<String> = frame_at(&ctx, &mut app, 0.0, Vec::new())
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        let first_line = app.tpm_dialog_error.lines().next().unwrap_or("").to_owned();
+        let head: String = first_line.chars().take(12).collect();
+        assert!(
+            painted.iter().any(|t| t.contains(&head)),
+            "the error is not on screen: {:?} not in {painted:?}",
+            app.tpm_dialog_error
+        );
+    }
+
+    /// `BUG-11`: the delete prompt deletes the note it was asked about or
+    /// nothing. Selecting another note, or opening the note for editing, while
+    /// it is up closes it, so [Delete] can no longer be retargeted.
+    #[test]
+    fn the_delete_prompt_goes_with_the_note_it_was_asked_about() {
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        let mut vault = crate::notes::model::VaultPayload::new(0);
+        vault.add_note([1u8; 16], "Asked about", "a", 0).unwrap();
+        vault.add_note([2u8; 16], "Clicked next", "b", 0).unwrap();
+        app.vault = Some(vault);
+        app.screen = crate::app::AppScreen::Main;
+
+        // Another note selected behind the prompt.
+        select_note_now(&mut app, [1u8; 16]);
+        cmd_delete_prompt(&mut app);
+        assert_eq!(app.active_dialog, ActiveDialog::DeleteConfirm);
+        assert!(switch_to_note(&mut app, [2u8; 16]));
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "the prompt stayed up for a note it was not asked about"
+        );
+
+        // [Edit] pressed behind the prompt.
+        cmd_delete_prompt(&mut app);
+        cmd_edit(&mut app);
+        assert_eq!(
+            app.active_dialog,
+            ActiveDialog::None,
+            "the prompt stayed up over unsaved edits"
+        );
+        assert_eq!(app.vault.as_ref().unwrap().notes.len(), 2, "a note went");
+    }
+
     fn app_with_note(ctx: &egui::Context, content: &str, edit_mode: bool) -> crate::app::App {
         let mut app = crate::app::App::with_context(ctx, None);
         let mut vault = crate::notes::model::VaultPayload::new(0);
@@ -10805,14 +11272,21 @@ mod tests {
             app.active_dialog,
             ActiveDialog::UnsavedChangesConfirm { .. }
         ));
-        // Discard, through the dialog's own arm.
+        // Answered through the dialog's own arm — with Escape, which is Stay
+        // since `DEC-2`: no switch, and whatever the answer, the window that
+        // was closed for the question does not come back.
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
             events: vec![physical(egui::Key::Escape, egui::Modifiers::NONE)],
             ..Default::default()
         };
         let _ = crate::app::settled(ctx.run_ui(input, |ui| render_dialogs(ui.ctx(), &mut app)));
-        assert_eq!(app.selected_note_id, Some([2u8; 16]));
+        assert_eq!(
+            app.selected_note_id,
+            Some([1u8; 16]),
+            "Escape switched notes"
+        );
+        assert!(app.has_unsaved_changes(), "Escape discarded the edit");
         assert_eq!(
             app.active_dialog,
             ActiveDialog::None,
@@ -11982,6 +12456,9 @@ mod tests {
             "msg" | "e.to_string()" | "core_message(&e)" | "refused.to_string()" | "status" => {
                 Vec::new()
             }
+            // `BUG-17`: a failed backup reported on the status line; the
+            // error itself is an operating-system one, exempt as `msg` is.
+            "backup_failed" => vec![fixed_part(crate::i18n::t().backup_error)],
             "save_exchange_file(&path, &bytes, &contact.name)" => vec![
                 fixed_part("Sent to {contact_name} \u{2014} file saved."),
                 fixed_part("Failed to save: {e}"),

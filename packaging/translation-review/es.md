@@ -203,7 +203,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 621 keys
+## The catalogue — 622 keys
 
 From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -433,6 +433,7 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Guardado |
 | `status_tag_names_saved` | Tag names saved. | Nombres de etiquetas guardados. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Cambios sin guardar: guarda antes con Ctrl+S o la copia no los incluirá. |
+| `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Cambios sin guardar: guarda antes con Ctrl+S o la restauración los descartará. |
 | `common_passwords_mismatch` | Passwords do not match. | Las contraseñas no coinciden. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Bóveda restaurada. Escribe tu contraseña nueva. |
 | `vault_file_filter` | AgamemLock vault | Bóveda de AgamemLock |
@@ -866,7 +867,7 @@ What you can do:
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
 • Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
-• The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
+• The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
 What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
@@ -899,7 +900,7 @@ Qué puedes hacer:
 • Hacer una copia de seguridad de toda la bóveda. Una copia está cifrada de modo que abrirla requiere tanto su contraseña como el código de recuperación que se muestra al crearla.
 • Vincular, si quieres, la bóveda al TPM 2.0 de este equipo, para que, por diseño, el archivo de la bóveda no se abra en otro equipo. Limita dónde se abre la bóveda; no es un segundo factor.
 • Bloqueo de la captura de pantalla, activado por defecto: mientras la bóveda está abierta, AgamemLock pide a Windows que deje su ventana fuera de las capturas, las grabaciones y la pantalla compartida. Puedes desactivarlo en Configuración. No sirve contra una cámara que apunte a la pantalla, y algunos sistemas lo rechazan (escritorio remoto, algunas máquinas virtuales); en ese caso la app te lo indica.
-• La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda.
+• La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows, cuando puede, que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda, salvo que hayas copiado otra cosa después.
 • El Borrado de pánico elimina la bóveda y sus copias de la carpeta de la app tras dos confirmaciones.
 
 Lo que no es: AgamemLock no es un gestor de contraseñas. No tiene autocompletado en el navegador, ni archivos adjuntos, ni códigos de verificación en dos pasos.

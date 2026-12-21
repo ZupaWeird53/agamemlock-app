@@ -51,8 +51,8 @@ pub const BORDER: Color32 = Color32::from_rgb(0xCC, 0xCC, 0xCC);
 /// Label of a tab heading that is not the open one.
 ///
 /// The one source for the headings of both tabbed windows — Identity &
-/// Contacts (My Identity, Contacts, Add Contact) and Info (Vault Info,
-/// Shortcuts, Features Wiki, About). All seven are painted by
+/// Contacts (My Identity, Contacts, Add Contact) and the help pages (Shortcuts,
+/// Features Wiki, About). All of them are painted by
 /// [`crate::ui::identity_dialog::tab_button`], so this constant is the whole
 /// of their colour rather than a value repeated per call site.
 ///
@@ -75,7 +75,9 @@ pub const BORDER: Color32 = Color32::from_rgb(0xCC, 0xCC, 0xCC);
 /// the hint-text base, the dimmed captions under the Settings rows and the tab
 /// borders, none of which this is about.
 pub const TAB_LABEL: Color32 = Color32::from_rgb(0x2B, 0x2B, 0x2B);
-/// Accent, used sparingly — currently only the hovered "Open vault" button.
+/// Accent, used sparingly: the hovered "Open vault" button, the text-selection
+/// highlight ([`SELECTION_BG`]), the padlock's hover and the Edit hint's and
+/// press outlines.
 pub const GOLD: Color32 = Color32::from_rgb(0xB8, 0x96, 0x2E);
 /// Destructive actions (the wipe flame and the delete button, both on hover).
 pub const DANGER: Color32 = Color32::from_rgb(0x8B, 0x00, 0x00);

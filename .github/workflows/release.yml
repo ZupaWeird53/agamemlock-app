@@ -8,6 +8,12 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# `CI-01`: read-only unless a job says otherwise, and only `release` does — it
+# creates the draft. The build jobs run vendored build scripts and proc-macros
+# with the token `actions/checkout` leaves in `.git/config`.
+permissions:
+  contents: read
+
 # ==============================================================================
 # WHAT THIS WORKFLOW DOES
 #
@@ -30,7 +36,8 @@ env:
 # own names, kept until the owner deletes it — where artifacts arrive as zips
 # and expire after 90 days, which is shorter than the life of a Store
 # submission. A draft is visible only to people with write access to this
-# (private) repository, so it reaches no user. It is a build record, never a
+# repository — public since 2026-12-14, but a draft release is not — so it
+# reaches no user. It is a build record, never a
 # distribution channel: it is not to be published.
 # ==============================================================================
 
@@ -51,7 +58,27 @@ jobs:
     outputs:
       VERSION: ${{ steps.check.outputs.VERSION }}
     steps:
+      # The whole history, so the tagged commit can be placed on `main` below.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # `DEC-10` (owner's decision, 2026-12-21): a release is built only from a
+      # commit that is on `main`. Every commit on `main` has been through the
+      # full gate in ci.yml — per commit since `CI-03` — so this is what makes
+      # "the release ran no tests" a non-issue rather than a gap: a tag on a
+      # branch nobody reviewed, or on a commit that never reached `main`, stops
+      # here, before anything is compiled.
+      - name: The tagged commit must be on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main. Merge it to main, let CI pass, then tag the merged commit."
+            exit 1
+          fi
+          echo "OK: ${GITHUB_SHA} is on main."
 
       - name: The tag must be v<the version in Cargo.toml>
         id: check
@@ -124,13 +151,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-release-${{ matrix.arch }}-
+            ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       # --frozen: every dependency comes from the committed vendor/ tree.
       - name: Build both binaries
@@ -196,13 +230,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
       - name: Cache the build directory
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-
+            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
 
       - name: Build the MSIX package
         shell: pwsh
@@ -223,7 +264,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The one job with a write token. The checkout does not keep it on disk
+      # for the steps after it (`CI-01`).
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download the executables and the MSIX packages
         uses: actions/download-artifact@v8
@@ -269,17 +314,28 @@ jobs:
           cat release_notes.md
 
       # DRAFT, always: a build record for the owner, never published.
+      #
+      # `DEC-9` (owner's decision, 2026-12-21): the GitHub CLI the runner image
+      # ships, not a third-party action. This is the one job with a write token,
+      # and `softprops/action-gh-release@v3` was a tag its author could move to
+      # other code; `gh` is GitHub's own and needs no `uses:` at all. Every file
+      # is named, as the presence check above named them.
       - name: Create draft release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: "AgamemLock v${{ needs.verify-tag.outputs.VERSION }} (build record)"
-          body_path: release_notes.md
-          draft: true
-          prerelease: false
-          files: |
-            dist/AgamemLock-*-x64.msix
-            dist/AgamemLock-*-arm64.msix
-            dist/agamemlock-x64.exe
-            dist/agamemlock-arm64.exe
-            dist/agamemlock-decrypt-x64.exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify-tag.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "AgamemLock v${VERSION} (build record)" \
+            --notes-file release_notes.md \
+            "dist/AgamemLock-${VERSION}-x64.msix" \
+            "dist/AgamemLock-${VERSION}-arm64.msix" \
+            dist/agamemlock-x64.exe \
+            dist/agamemlock-arm64.exe \
+            dist/agamemlock-decrypt-x64.exe \
             dist/agamemlock-decrypt-arm64.exe

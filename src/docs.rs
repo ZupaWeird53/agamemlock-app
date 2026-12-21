@@ -144,8 +144,8 @@ fn paragraphs(text: &str) -> Vec<String> {
 /// second, older copy of the interface text.
 ///
 /// Documents that were here and are gone — `BUGS_AND_OPTIMIZATION.md`,
-/// `STRATEGIC_ADVISORY.md` and its Ukrainian translation under `docs/` — are in
-/// the README's previously-used inventory with the reason. The directory list
+/// `STRATEGIC_ADVISORY.md` and its Ukrainian translation under `docs/` — are
+/// not in this repository, and nothing here refers to them. The directory list
 /// above comes out of this declaration, so a document put back under `docs/`
 /// would reopen that directory to this check in the same edit that declares it.
 const ROOT_MARKDOWN: [&str; 2] = ["ARCHITECTURE.md", "README.md"];

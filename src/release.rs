@@ -295,9 +295,26 @@ fn no_workflow_references_a_signing_secret() {
 #[test]
 fn the_release_is_a_draft_build_record() {
     let yml = read(".github/workflows/release.yml");
+    // `DEC-9`: created with `gh release create`, so the draft is a flag on that
+    // one command — and nothing else in the file may create or publish one.
+    let creating: Vec<&str> = yml
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter(|l| l.contains("gh release create") || l.contains("action-gh-release"))
+        .collect();
+    assert_eq!(
+        creating,
+        ["gh release create \"$GITHUB_REF_NAME\" \\"],
+        "the release workflow creates a release some other way than the one draft command"
+    );
     assert!(
-        yml.contains("draft: true") && !yml.contains("draft: false"),
+        yml.contains("--draft") && !yml.contains("draft: false") && !yml.contains("--draft=false"),
         "the release workflow publishes directly; it must create a draft"
+    );
+    assert!(
+        !yml.contains("gh release edit"),
+        "the release workflow publishes the draft it created"
     );
     assert!(
         yml.contains("Do not publish this release"),
@@ -1908,8 +1925,8 @@ fn the_translation_review_files_are_current() {
 /// channel and that `agamemlock-decrypt.exe` is not distributed to users: no
 /// user-facing, Store or privacy text may promise it. So the property inverts
 /// for the package and the interface, and what stays is that the owner always
-/// gets it — the release workflow and the CI dev build both upload it for both
-/// architectures, and it still builds on every commit.
+/// gets it — the release workflow uploads it for both architectures, the CI dev
+/// build for x64, and it still builds on every commit.
 #[test]
 fn the_emergency_decryptor_is_an_owner_artefact_only() {
     let decryptor = concat!("agamemlock-", "decrypt");
@@ -4240,8 +4257,7 @@ fn the_frame_trace_is_absent_from_every_release_artefact() {
 /// Four facts, each read off the file that decides it:
 ///
 /// * the feature is not a default feature;
-/// * no workflow and no packaging script names it — not even the manual
-///   frame-evidence workflow, which shares its profile;
+/// * no workflow and no packaging script names it;
 /// * the module refuses to compile without debug assertions, and the release
 ///   profile does not turn them on, so `cargo build --release --features
 ///   crash-drill` fails instead of producing a binary;

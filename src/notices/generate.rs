@@ -4,8 +4,12 @@
 //!
 //! * **which crates** — `cargo tree --frozen -e normal --target <triple>` for
 //!   both shipped targets, the source the README licence table uses; the union,
-//!   less procedural macros (they run inside the compiler and are in neither
-//!   binary) and this package itself;
+//!   less procedural macros themselves (they run inside the compiler and are in
+//!   neither binary) and this package itself. A procedural macro's own
+//!   dependencies — `syn`, `quote`, `proc-macro2` and the like — are **kept**:
+//!   `cargo tree -e normal` lists them as ordinary dependencies, so the notices
+//!   say "built from", not "compiled into", and listing a crate that only helps
+//!   build the program costs nothing a notice is for;
 //! * **each crate's licence and authors** — the `license` and `authors` fields
 //!   of its own `Cargo.toml` in `vendor/`;
 //! * **copyright lines and licence texts** — the licence files at the root of
@@ -96,7 +100,8 @@ fn root() -> PathBuf {
 /// One crate: name and version.
 type Crate = (String, String);
 
-/// Every crate compiled into either shipped binary, sorted.
+/// Every crate either shipped binary is built from, sorted — see the module
+/// doc for the procedural macros' own dependencies.
 pub(super) fn shipped_crates() -> Vec<Crate> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut set = BTreeSet::new();
@@ -660,7 +665,9 @@ pub(super) fn generate() -> (String, String) {
         fonts.len(),
         components.len()
     ));
-    line("compiled into it, each with its version, licence and copyright lines.");
+    line("it is built from, each with its version, licence and copyright lines");
+    line("(all but a few are compiled into it; those few generate code while it");
+    line("is compiled).");
     line(&format!(
         "Part 3 gives the full text of each of the {} licence texts, once, with",
         order.len()

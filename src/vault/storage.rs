@@ -201,6 +201,28 @@ pub fn write_vault_bytes(bytes: &[u8]) -> Result<(), String> {
 /// Returns an error if the file cannot be read, or if its size exceeds
 /// [`format::MAX_VAULT_FILE_BYTES`] — checked via metadata *before* the file
 /// is read, so a huge file never gets fully allocated in memory.
+/// Whether anything stands at the live vault's path — by its directory entry,
+/// not through it, so a link counts as something.
+///
+/// `BUG-09`. `Ok(false)` **only** when the entry is not there at all: a file
+/// that exists but cannot be read — held open by another process, denied by
+/// its ACL, too large to be a vault — is `Ok(true)`, and a directory that
+/// cannot be asked is the error. Creating a vault writes through
+/// [`write_vault_bytes`], whose [`atomic_write`] zero-overwrites whatever is at
+/// that path and renames the new file over it, so the question a create asks
+/// has to fail closed: "could not read it" is not "nothing is there".
+///
+/// # Errors
+/// Returns the I/O error when the entry's presence cannot be established.
+pub fn vault_file_exists() -> std::io::Result<bool> {
+    let path = vault_dir().map_err(std::io::Error::other)?.join(VAULT_FILE);
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn read_vault_bytes_at(path: &Path) -> Result<Vec<u8>, String> {
     reject_oversized_file(path).map_err(|e| e.to_string())?;
     std::fs::read(path).map_err(|e| format!("cannot read vault: {e}"))
@@ -704,7 +726,7 @@ fn rename_is_worth_retrying(e: &std::io::Error) -> bool {
 /// `R-04` — renames `from` onto `to`, retrying the two transient Windows codes.
 ///
 /// The one rename both write paths make: this module's [`atomic_write`] and
-/// `backup::restore`'s own atomic write. One function so that the retry rule
+/// [`write_bytes_to`]. One function so that the retry rule
 /// cannot be in one of them and missing from the other.
 ///
 /// Nothing is retried off Windows and nothing permanent is retried on it — see
@@ -2789,7 +2811,7 @@ mod tests {
         );
         assert_eq!(
             failure.charge_effect(),
-            crate::vault::error::ChargeEffect::Refunded
+            crate::vault::error::ChargeEffect::Restored
         );
         // The same through the payload-only wrapper, which is what the Restore
         // flow and the decryptor call.
@@ -3066,7 +3088,7 @@ mod tests {
             );
             assert_eq!(
                 failure.charge_effect(),
-                crate::vault::error::ChargeEffect::Refunded
+                crate::vault::error::ChargeEffect::Restored
             );
             // And never the message that sends someone back to the password box.
             let message = failure.prompt_message().to_lowercase();

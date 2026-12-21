@@ -911,6 +911,15 @@ impl VaultPayload {
             .iter_mut()
             .find(|n| &n.id == id)
             .ok_or(NoteError::NotFound)?;
+        // `BUG-19`: content that has not changed is not an edit. [Save] with
+        // nothing typed, and the pre-lock save of a note that was only viewed,
+        // used to stamp the note as modified now — moving it to the top of the
+        // list — and to move the vault's `modified_at`, which interrupted-save
+        // recovery reads as "which file is newer" (`vault::recovery`). A rename
+        // and a tag change already skip the same way.
+        if note.content == new_content {
+            return Ok(());
+        }
         // SECURITY: plain assignment drops the previous `String` without touching
         // its buffer, leaving the note's old plaintext in freed heap memory for
         // the next allocation to inherit. Wipe it before it is replaced.
@@ -1266,6 +1275,19 @@ pub fn compute_import_title(vault: &VaultPayload, original_title: &str) -> Strin
 
 #[cfg(test)]
 mod tests {
+
+    /// `BUG-19`: writing back the content a note already has is not an edit —
+    /// neither the note's nor the vault's `modified_at` moves.
+    #[test]
+    fn unchanged_content_does_not_count_as_an_edit() {
+        let mut vault = VaultPayload::new(100);
+        vault.add_note([1u8; 16], "Note", "same", 200).unwrap();
+        let before = (vault.notes[0].modified_at, vault.modified_at);
+        vault.edit_note_content(&[1u8; 16], "same", 900).unwrap();
+        assert_eq!((vault.notes[0].modified_at, vault.modified_at), before);
+        vault.edit_note_content(&[1u8; 16], "changed", 900).unwrap();
+        assert_eq!((vault.notes[0].modified_at, vault.modified_at), (900, 900));
+    }
     use super::*;
     use zeroize::Zeroize;
 

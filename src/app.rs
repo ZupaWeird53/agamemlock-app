@@ -572,6 +572,14 @@ pub struct App {
     /// Whether the deferred lock should save unsaved edits before it tears the
     /// session down — set by [`App::request_lock`], read once when it completes.
     pub(crate) lock_saves_edits: bool,
+    /// Set by [`App::lock`]: the next frame drops every `TextEdit` state egui
+    /// holds — see [`crate::ui::forget_every_text_edit_state`] (`SEC-01`).
+    /// `lock` itself has no `egui::Context` to do it with.
+    pub(crate) forget_text_edit_state: bool,
+    /// When the final wipe confirmation was opened, for its arming delay
+    /// (`BUG-10`, `ui::dialogs::WIPE_FINAL_ARM_DELAY`). Set by
+    /// [`App::open_dialog`] every time that dialog is opened.
+    pub(crate) wipe_final_shown_at: Option<Instant>,
     /// The job a deferred lock is waiting for, and what it reported — set by
     /// [`App::request_lock`], filled in by [`App::poll_pending_job`], and read
     /// once by [`App::complete_deferred_lock`]. `None` whenever no lock is
@@ -1661,6 +1669,8 @@ impl App {
             quit_confirm_until: None,
             unsaved_on_disk: false,
             lock_saves_edits: false,
+            forget_text_edit_state: false,
+            wipe_final_shown_at: None,
             lock_awaited_job: None,
             // Nothing is open yet, so nothing is wanted: the first sync asks for
             // no affinity, and retries until the native window exists.
@@ -2279,6 +2289,9 @@ impl App {
         // `send` fails.
         self.pending = None;
         self.lock_saves_edits = false;
+        // `SEC-01`: egui's copies of what the text boxes held go on the next
+        // frame, the first one that has a context to reach them through.
+        self.forget_text_edit_state = true;
         // Read by `complete_deferred_lock` before it calls this, so nothing is
         // lost here. Cleared for the same reason as the flag above: a report
         // about a job from a session that has ended must not be waiting for the
@@ -2480,6 +2493,12 @@ impl App {
     /// one from the selected note, the other from the title the user has just
     /// typed — and that difference is the whole reason there are two of them.
     pub fn begin_edit_session(&mut self) {
+        // `BUG-11`: a delete prompt left open behind [Edit] would delete the note
+        // with its unsaved edits in it — the very thing [🗑] being disabled in
+        // edit mode is there to prevent. Opening an edit session answers it "no".
+        if self.active_dialog == ActiveDialog::DeleteConfirm {
+            self.close_dialog();
+        }
         self.edit_mode = true;
         self.edit_session_generation = self.edit_session_generation.wrapping_add(1);
         // A new session starts with nothing to undo. This used to fall out of
@@ -2607,6 +2626,9 @@ impl App {
         }
         self.dialog_step = 0;
         self.dialog_page = 0;
+        if dialog == ActiveDialog::WipeFinalConfirm {
+            self.wipe_final_shown_at = Some(Instant::now());
+        }
         self.active_dialog = dialog;
     }
 
@@ -3182,14 +3204,15 @@ impl App {
         // waits with the vault on screen; a person pressing Lock does not, so
         // `request_lock` takes the vault off the screen first.
         //
-        // `M-10` — **and the deferral is bounded, for one kind of job only.**
+        // `M-10` — **and the deferral is bounded, for the jobs that write nothing.**
         // The paragraph above is why it cannot be bounded in general: an
         // operation that is part-way through changing durable state must finish,
         // whatever the clock says. `jobs::Kind::writes` is the one place that
         // question is answered, variant by variant, and today it answers `false`
-        // for exactly one of the nine — see that function for why `Unlock`,
-        // whose body derives a key and writes nothing, is not among them. For
-        // that one the vault stops staying open past its deadline indefinitely:
+        // for two of the ten, `EnableCapture` and `DisableCapture` — see that
+        // function for why `Unlock`, whose body derives a key and writes
+        // nothing, is not among them. For those two the vault stops staying open
+        // past its deadline indefinitely:
         // thirty seconds past it (`MAX_LOCK_DEFERRAL`, measured from the
         // deadline rather than from the start of the job, so the quantity bounded
         // is the one the user chose) the lock proceeds and the job is abandoned
@@ -3401,6 +3424,14 @@ impl App {
         // The fonts of the language in use — see `sync_fonts`.
         sync_fonts(&ctx);
         self.poll_pending_job(&ctx);
+
+        // SECURITY (`SEC-01`): the first frame after a lock — whichever path
+        // locked, the job just polled included — forgets what every text box
+        // held. Before anything is drawn, so the lock screen's own box starts
+        // clean.
+        if std::mem::take(&mut self.forget_text_edit_state) {
+            crate::ui::forget_every_text_edit_state(&ctx);
+        }
 
         // I1: whether the open window's `✕` is lit this pass, and one frame at
         // the moment it goes out — not a frame a second while it is up.
@@ -4176,6 +4207,43 @@ mod tests {
         // `with_context` installs both, and returns an App we throw away.
         let _ = App::with_context(&ctx, None);
         ctx
+    }
+
+    /// `SEC-01`: the first frame after a lock forgets every text box egui has
+    /// state for — caret, selection and, above all, undo history — whatever the
+    /// box was and whichever path locked.
+    #[test]
+    fn a_lock_forgets_every_text_box_egui_remembers() {
+        let ctx = crate::app::test_context();
+        let mut app = App::with_context(&ctx, None);
+        // A box from the session that is ending: a note's title, say, with a
+        // history behind it.
+        let id = egui::Id::new("a box from the unlocked session");
+        let mut state = egui::widgets::text_edit::TextEditState::default();
+        let mut undoer = state.undoer();
+        undoer.add_undo(&(
+            egui::text::CCursorRange::default(),
+            "Bank PIN 4411".to_owned(),
+        ));
+        state.set_undoer(undoer);
+        state.store(&ctx, id);
+        assert!(egui::widgets::text_edit::TextEditState::load(&ctx, id).is_some());
+
+        app.lock();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
+            ..Default::default()
+        };
+        let _ = settled(ctx.run_ui(input, |ui| app.show_current_screen(ui)));
+
+        assert!(
+            egui::widgets::text_edit::TextEditState::load(&ctx, id).is_none(),
+            "a text box's state outlived the lock"
+        );
+        assert!(
+            !app.forget_text_edit_state,
+            "the request was not consumed, so every frame would forget the lock screen's own box"
+        );
     }
 
     #[test]
