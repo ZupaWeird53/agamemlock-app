@@ -838,7 +838,7 @@ What you can do:
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
 • Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
-• The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
+• The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
 What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
@@ -871,7 +871,7 @@ AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウ
 • 保管庫全体をバックアップできます。バックアップは、開くのにそのパスワードと作成時に表示される回復コードの両方が必要になるよう暗号化されます。
 • 必要に応じて、保管庫をこのコンピューターの TPM 2.0 に結び付け、保管庫ファイルが設計上、他のコンピューターで開かないようにできます。これは保管庫を開ける場所を制限するもので、2 つ目の認証要素ではありません。
 • 画面キャプチャのブロックは既定で有効です。保管庫が開いている間、AgamemLock は自分のウィンドウをスクリーンショット、画面録画、画面共有から除外するよう Windows に求めます。設定でオフにできます。画面に向けたカメラは防げず、一部の環境（リモート デスクトップ、一部の仮想マシン）では利用できません。その場合はアプリが通知します。
-• 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock はコピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します。
+• 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock は可能な場合、コピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します（その間に別のものをコピーした場合を除きます）。
 • 緊急消去は、2 回の確認の後、保管庫とそのコピーをアプリのフォルダーから削除します。
 
 できないこと: AgamemLock はパスワード マネージャーではありません。ブラウザーの自動入力、添付ファイル、2 段階認証コードの機能はありません。

@@ -138,7 +138,7 @@ What you can do:
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
 • Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
-• The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
+• The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
 What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
@@ -212,7 +212,7 @@ Qué puedes hacer:
 • Hacer una copia de seguridad de toda la bóveda. Una copia está cifrada de modo que abrirla requiere tanto su contraseña como el código de recuperación que se muestra al crearla.
 • Vincular, si quieres, la bóveda al TPM 2.0 de este equipo, para que, por diseño, el archivo de la bóveda no se abra en otro equipo. Limita dónde se abre la bóveda; no es un segundo factor.
 • Bloqueo de la captura de pantalla, activado por defecto: mientras la bóveda está abierta, AgamemLock pide a Windows que deje su ventana fuera de las capturas, las grabaciones y la pantalla compartida. Puedes desactivarlo en Configuración. No sirve contra una cámara que apunte a la pantalla, y algunos sistemas lo rechazan (escritorio remoto, algunas máquinas virtuales); en ese caso la app te lo indica.
-• La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda.
+• La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows, cuando puede, que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda, salvo que hayas copiado otra cosa después.
 • El Borrado de pánico elimina la bóveda y sus copias de la carpeta de la app tras dos confirmaciones.
 
 Lo que no es: AgamemLock no es un gestor de contraseñas. No tiene autocompletado en el navegador, ni archivos adjuntos, ni códigos de verificación en dos pasos.
@@ -286,7 +286,7 @@ AgamemLock — офлайн-блокнот із шифруванням для Wi
 • Створити резервну копію всього сховища. Копію зашифровано так, що для її відкриття потрібні і її пароль, і код відновлення, який показується під час її створення.
 • За бажанням прив’язати сховище до TPM 2.0 цього комп’ютера, щоб за задумом файл сховища не відкривався на іншому комп’ютері. Це обмежує, де відкривається сховище; це не другий фактор.
 • Блокування захоплення екрана, типово ввімкнене: поки сховище відкрите, AgamemLock просить Windows не показувати його вікно на знімках і в записах екрана та під час демонстрації екрана. Вимкнути його можна в Налаштуваннях. Це не зупинить камеру, спрямовану на екран, а деякі системи цього не дозволяють (віддалений робочий стіл, деякі віртуальні машини) — тоді застосунок про це повідомить.
-• Сховище блокується само через заданий час після розблокування. AgamemLock просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища.
+• Сховище блокується само через заданий час після розблокування. AgamemLock, коли це можливо, просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища, якщо ви тим часом не скопіювали щось інше.
 • Екстрене знищення видаляє сховище та його копії з теки застосунку після двох підтверджень.
 
 Чим він не є: AgamemLock — не менеджер паролів. У ньому немає автозаповнення в браузері, вкладень і кодів двофакторної автентифікації.
@@ -360,7 +360,7 @@ Was Sie tun können:
 • Den ganzen Tresor sichern. Eine Sicherung ist so verschlüsselt, dass zum Öffnen sowohl ihr Passwort als auch der Wiederherstellungscode nötig sind, der beim Erstellen angezeigt wird.
 • Den Tresor auf Wunsch an das TPM 2.0 dieses Computers binden, damit sich die Tresordatei konstruktionsbedingt auf keinem anderen Computer öffnet. Das beschränkt, wo sich der Tresor öffnet; es ist kein zweiter Faktor.
 • Blockieren von Bildschirmaufnahmen, standardmäßig aktiviert: Solange der Tresor geöffnet ist, bittet AgamemLock Windows, sein Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe auszulassen. Sie können es in den Einstellungen ausschalten. Eine auf den Bildschirm gerichtete Kamera hält das nicht auf, und manche Systeme lehnen es ab (Remotedesktop, manche virtuellen Maschinen); die App zeigt das dann an.
-• Der Tresor sperrt sich eine festgelegte Zeit nach dem Entsperren selbst. AgamemLock bittet Windows, kopierten Text aus dem Zwischenablageverlauf herauszuhalten, und löscht ihn nach 30 Sekunden oder beim Sperren des Tresors.
+• Der Tresor sperrt sich eine festgelegte Zeit nach dem Entsperren selbst. AgamemLock bittet Windows, wo möglich, kopierten Text aus dem Zwischenablageverlauf herauszuhalten, und löscht ihn nach 30 Sekunden oder beim Sperren des Tresors, sofern Sie nicht inzwischen etwas anderes kopiert haben.
 • Die Notlöschung entfernt den Tresor und seine Kopien nach zwei Bestätigungen aus dem Ordner der App.
 
 Was es nicht ist: AgamemLock ist kein Passwort-Manager. Es gibt kein automatisches Ausfüllen im Browser, keine Anhänge und keine Zwei-Faktor-Codes.
@@ -434,7 +434,7 @@ Cosa puoi fare:
 • Eseguire il backup dell’intera cassaforte. Un backup è cifrato in modo che per aprirlo servano sia la sua password sia il codice di recupero mostrato quando lo crei.
 • Se vuoi, legare la cassaforte al TPM 2.0 di questo computer, così il file della cassaforte, per come è progettato, non si apre su un altro computer. Limita dove si apre la cassaforte; non è un secondo fattore.
 • Blocco dell’acquisizione dello schermo, attivo di default: mentre la cassaforte è aperta, AgamemLock chiede a Windows di escludere la sua finestra da screenshot, registrazioni e condivisione dello schermo. Puoi disattivarlo in Impostazioni. Non può fermare una fotocamera puntata sullo schermo, e alcuni sistemi lo rifiutano (desktop remoto, alcune macchine virtuali); in quel caso l’app te lo segnala.
-• La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte.
+• La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows, quando può, di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte, a meno che nel frattempo tu non abbia copiato altro.
 • La Cancellazione d’emergenza elimina la cassaforte e le sue copie dalla cartella dell’app dopo due conferme.
 
 Cosa non è: AgamemLock non è un gestore di password. Non ha compilazione automatica nel browser, allegati né codici a due fattori.
@@ -508,7 +508,7 @@ AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウ
 • 保管庫全体をバックアップできます。バックアップは、開くのにそのパスワードと作成時に表示される回復コードの両方が必要になるよう暗号化されます。
 • 必要に応じて、保管庫をこのコンピューターの TPM 2.0 に結び付け、保管庫ファイルが設計上、他のコンピューターで開かないようにできます。これは保管庫を開ける場所を制限するもので、2 つ目の認証要素ではありません。
 • 画面キャプチャのブロックは既定で有効です。保管庫が開いている間、AgamemLock は自分のウィンドウをスクリーンショット、画面録画、画面共有から除外するよう Windows に求めます。設定でオフにできます。画面に向けたカメラは防げず、一部の環境（リモート デスクトップ、一部の仮想マシン）では利用できません。その場合はアプリが通知します。
-• 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock はコピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します。
+• 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock は可能な場合、コピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します（その間に別のものをコピーした場合を除きます）。
 • 緊急消去は、2 回の確認の後、保管庫とそのコピーをアプリのフォルダーから削除します。
 
 できないこと: AgamemLock はパスワード マネージャーではありません。ブラウザーの自動入力、添付ファイル、2 段階認証コードの機能はありません。

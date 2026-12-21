@@ -858,7 +858,7 @@ What you can do:
 • Back up the whole vault. A backup is encrypted so that opening it needs both its password and the recovery code shown when you make it.
 • Optionally bind the vault to this computer's TPM 2.0, so that, by design, the vault file does not open on another computer. It limits where the vault opens; it is not a second factor.
 • Screen-capture blocking, on by default: while the vault is open, AgamemLock asks Windows to leave its window out of screenshots, screen recordings and screen sharing. You can turn it off in Settings. It cannot stop a camera pointed at the screen, and some systems refuse it (remote desktop, some virtual machines); the app then tells you.
-• The vault locks itself a set time after you unlock it. AgamemLock asks Windows to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks.
+• The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
 What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
@@ -891,7 +891,7 @@ Cosa puoi fare:
 • Eseguire il backup dell’intera cassaforte. Un backup è cifrato in modo che per aprirlo servano sia la sua password sia il codice di recupero mostrato quando lo crei.
 • Se vuoi, legare la cassaforte al TPM 2.0 di questo computer, così il file della cassaforte, per come è progettato, non si apre su un altro computer. Limita dove si apre la cassaforte; non è un secondo fattore.
 • Blocco dell’acquisizione dello schermo, attivo di default: mentre la cassaforte è aperta, AgamemLock chiede a Windows di escludere la sua finestra da screenshot, registrazioni e condivisione dello schermo. Puoi disattivarlo in Impostazioni. Non può fermare una fotocamera puntata sullo schermo, e alcuni sistemi lo rifiutano (desktop remoto, alcune macchine virtuali); in quel caso l’app te lo segnala.
-• La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte.
+• La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows, quando può, di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte, a meno che nel frattempo tu non abbia copiato altro.
 • La Cancellazione d’emergenza elimina la cassaforte e le sue copie dalla cartella dell’app dopo due conferme.
 
 Cosa non è: AgamemLock non è un gestore di password. Non ha compilazione automatica nel browser, allegati né codici a due fattori.
