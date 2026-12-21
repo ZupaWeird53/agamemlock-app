@@ -58,7 +58,27 @@ jobs:
     outputs:
       VERSION: ${{ steps.check.outputs.VERSION }}
     steps:
+      # The whole history, so the tagged commit can be placed on `main` below.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # `DEC-10` (owner's decision, 2026-12-21): a release is built only from a
+      # commit that is on `main`. Every commit on `main` has been through the
+      # full gate in ci.yml — per commit since `CI-03` — so this is what makes
+      # "the release ran no tests" a non-issue rather than a gap: a tag on a
+      # branch nobody reviewed, or on a commit that never reached `main`, stops
+      # here, before anything is compiled.
+      - name: The tagged commit must be on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main. Merge it to main, let CI pass, then tag the merged commit."
+            exit 1
+          fi
+          echo "OK: ${GITHUB_SHA} is on main."
 
       - name: The tag must be v<the version in Cargo.toml>
         id: check
@@ -294,17 +314,28 @@ jobs:
           cat release_notes.md
 
       # DRAFT, always: a build record for the owner, never published.
+      #
+      # `DEC-9` (owner's decision, 2026-12-21): the GitHub CLI the runner image
+      # ships, not a third-party action. This is the one job with a write token,
+      # and `softprops/action-gh-release@v3` was a tag its author could move to
+      # other code; `gh` is GitHub's own and needs no `uses:` at all. Every file
+      # is named, as the presence check above named them.
       - name: Create draft release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: "AgamemLock v${{ needs.verify-tag.outputs.VERSION }} (build record)"
-          body_path: release_notes.md
-          draft: true
-          prerelease: false
-          files: |
-            dist/AgamemLock-*-x64.msix
-            dist/AgamemLock-*-arm64.msix
-            dist/agamemlock-x64.exe
-            dist/agamemlock-arm64.exe
-            dist/agamemlock-decrypt-x64.exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify-tag.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "AgamemLock v${VERSION} (build record)" \
+            --notes-file release_notes.md \
+            "dist/AgamemLock-${VERSION}-x64.msix" \
+            "dist/AgamemLock-${VERSION}-arm64.msix" \
+            dist/agamemlock-x64.exe \
+            dist/agamemlock-arm64.exe \
+            dist/agamemlock-decrypt-x64.exe \
             dist/agamemlock-decrypt-arm64.exe

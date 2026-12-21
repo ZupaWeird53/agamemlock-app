@@ -295,9 +295,26 @@ fn no_workflow_references_a_signing_secret() {
 #[test]
 fn the_release_is_a_draft_build_record() {
     let yml = read(".github/workflows/release.yml");
+    // `DEC-9`: created with `gh release create`, so the draft is a flag on that
+    // one command — and nothing else in the file may create or publish one.
+    let creating: Vec<&str> = yml
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter(|l| l.contains("gh release create") || l.contains("action-gh-release"))
+        .collect();
+    assert_eq!(
+        creating,
+        ["gh release create \"$GITHUB_REF_NAME\" \\"],
+        "the release workflow creates a release some other way than the one draft command"
+    );
     assert!(
-        yml.contains("draft: true") && !yml.contains("draft: false"),
+        yml.contains("--draft") && !yml.contains("draft: false") && !yml.contains("--draft=false"),
         "the release workflow publishes directly; it must create a draft"
+    );
+    assert!(
+        !yml.contains("gh release edit"),
+        "the release workflow publishes the draft it created"
     );
     assert!(
         yml.contains("Do not publish this release"),

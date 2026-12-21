@@ -2967,7 +2967,12 @@ suite derives keys in the hundreds. This changes no behaviour and no output —
 Argon2id is a specification, and the KAT is what proves this build still produces
 the bytes the format was verified against.
 
-`build.rs` uses `winres` to attach the Windows icon and version resource.
+`build.rs` uses `winres` to attach the Windows icon and version resource. A
+**release** build for Windows fails if the icon is missing or the resource does
+not compile (`DEC-10`); a development build carries on with a `cargo:warning`,
+so a machine without the resource compiler can still build and test. The
+warning used to be written to stderr, where Cargo does not read it, so a failed
+resource compile was silent.
 
 ### CI (`.github/workflows/ci.yml`)
 
@@ -3134,8 +3139,11 @@ packaged-mode pass of the hand-run Windows tests is their only home
 
 ### Release: tag → draft build record → Partner Center
 
-`release.yml` runs on a `v*` tag. `verify-tag` gates every build job on the tag
-matching `Cargo.toml` and on no workflow referencing a signing secret; the
+`release.yml` runs on a `v*` tag. `verify-tag` gates every build job on the
+tagged commit being **on `main`** (`git merge-base --is-ancestor`, `DEC-10`) —
+every commit on `main` has passed the full gate in `ci.yml`, per commit since
+`CI-03`, which is why the release itself runs no tests — on the tag matching
+`Cargo.toml`, and on no workflow referencing a signing secret; the
 `build-exe` matrix (x64, ARM64) builds both binaries and checks that
 `agamemlock.exe` reports the tag's version; the `build-msix` matrix runs
 `build-msix.ps1`; the `release` job requires all six files — the two packages,
@@ -3143,6 +3151,10 @@ matching `Cargo.toml` and on no workflow referencing a signing secret; the
 attaches them to a **draft** GitHub release whose body says it is a build
 record, not a distribution channel, and that official builds are published only
 through the Microsoft Store (`release::the_release_is_a_draft_build_record`).
+The draft is created with the GitHub CLI the runner image ships
+(`gh release create --draft`, `DEC-9`), not a third-party action: this is the one
+job with a write token, and the action it replaced was referenced by a tag its
+author could move.
 The owner uploads the two `.msix` files to Partner Center.
 
 **Why a draft release rather than workflow artefacts alone** (`REL-01`): one page
