@@ -212,7 +212,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 621 keys
+## The catalogue — 622 keys
 
 From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -442,6 +442,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Gespeichert |
 | `status_tag_names_saved` | Tag names saved. | Tag-Namen gespeichert. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Ungespeicherte Änderungen: Erst mit Ctrl+S speichern, sonst fehlen sie in der Sicherung. |
+| `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Ungespeicherte Änderungen: Erst mit Ctrl+S speichern, sonst verwirft die Wiederherstellung sie. |
 | `common_passwords_mismatch` | Passwords do not match. | Passwörter stimmen nicht überein. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Tresor wiederhergestellt. Geben Sie Ihr neues Passwort ein. |
 | `vault_file_filter` | AgamemLock vault | AgamemLock-Tresor |

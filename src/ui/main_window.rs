@@ -2711,6 +2711,20 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
     // See `cmd_backup`. Restore is reachable from Ctrl+Shift+R *and* from the
     // unlock screen, where there is no open vault at all.
     app.opened_from_settings = false;
+
+    // `DEC-1` (owner's decision, 2026-12-21): refused with unsaved edits, as a
+    // backup is. A completed restore locks the session, and the lock does not
+    // save: the edits were simply gone, and the safety copy the restore keeps
+    // holds only what was on disk. Said before the file picker, so no file is
+    // chosen for a restore that cannot start. The lock screen has no editor, so
+    // this never fires there.
+    if app.has_unsaved_changes() {
+        app.set_status_for(
+            t().status_unsaved_before_restore,
+            crate::app::SECURITY_NOTICE_SECS,
+        );
+        return;
+    }
     let picked = rfd::FileDialog::new()
         .add_filter(t().vault_file_filter, &["agamemlock"])
         .pick_file();
@@ -9008,6 +9022,20 @@ mod tests {
     const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
     /// A main-window `App` with one note, optionally open for editing.
+    /// `DEC-1`: a restore over unsaved edits is refused before the file picker,
+    /// as a backup is, and nothing the editor holds is touched.
+    #[test]
+    fn a_restore_with_unsaved_changes_is_refused() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        let typed = app.edit_buffer.clone();
+        cmd_restore(&mut app);
+        assert_eq!(app.status_message, t().status_unsaved_before_restore);
+        assert_eq!(app.active_dialog, ActiveDialog::None);
+        assert!(app.edit_mode);
+        assert_eq!(app.edit_buffer, typed);
+    }
+
     /// `BUG-21`: importing an `.agasec` note while the open note has unsaved
     /// edits asks the Unsaved Changes question, and the question stays up.
     #[test]

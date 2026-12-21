@@ -271,6 +271,7 @@ pub static IT: Catalogue = Catalogue {
     status_saved: "Salvato",
     status_tag_names_saved: "Nomi delle etichette salvati.",
     status_unsaved_before_backup: "Modifiche non salvate: salva prima con Ctrl+S, o il backup non le includerà.",
+    status_unsaved_before_restore: "Modifiche non salvate: salva prima con Ctrl+S, o il ripristino le scarterà.",
     common_passwords_mismatch: "Le password non coincidono.",
     restore_done_enter_new: "Cassaforte ripristinata. Inserisci la nuova password.",
     vault_file_filter: "Cassaforte AgamemLock",

@@ -1461,7 +1461,10 @@ screens (UI pass 3, D9): Restoring vault (steps 1–3), then Set new vault
 password (step 4). A picked file that is refused before step 1 — the live vault
 itself, a file too large, unreadable, too old or not a vault — is said on the
 status line, and on the lock screen, which has none, on its error line
-(`BUG-18`, `main_window::mirror_on_the_lock_screen`).
+(`BUG-18`, `main_window::mirror_on_the_lock_screen`). With unsaved edits in the
+editor it is refused before the file picker, as a backup is
+(`status_unsaved_before_restore`, `DEC-1`): a completed restore locks the
+session without saving, and its safety copy holds only what was on disk.
 
 1. Read the backup's header; charge **its** record, not the live vault's.
 2. Ask for the password it was written under, and for the recovery code **only
