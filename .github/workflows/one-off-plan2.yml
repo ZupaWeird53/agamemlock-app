@@ -1,0 +1,46 @@
+name: One-off plan again
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. Whether the window settles in its place after quick changes.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    name: plan ${{ matrix.n }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, plan: '120,280,120,280,120,280,120,1700', set: 'NOW=1' }
+          - { n: 2, plan: '120,280,120,280,120,280,120,1700', set: 'NOW=1' }
+          - { n: 3, plan: '120,280,120,280,120,280,120,1700', set: 'NOW=1' }
+          - { n: 4, plan: '120,280,120,280,120,280,120,1700', set: 'AGAMEMLOCK_CALM=1' }
+          - { n: 5, plan: '120,280,120,280,120,280,120,1700', set: 'AGAMEMLOCK_AGAIN=2' }
+          - { n: 6, plan: '120,280,120,280,120,280,120,1700', set: 'AGAMEMLOCK_AGAIN=4' }
+          - { n: 7, plan: '120,280,120,280,120,280,120,1700', set: 'AGAMEMLOCK_SPLIT=2' }
+          - { n: 8, plan: '120,280,120,280,120,280,120,1700', set: 'AGAMEMLOCK_SPLIT=4' }
+          - { n: 9, plan: '300,1700', set: 'NOW=1' }
+          - { n: 10, plan: '120,1880', set: 'NOW=1' }
+          - { n: 11, plan: '120,1880', set: 'NOW=1' }
+          - { n: 12, plan: '120,1880', set: 'AGAMEMLOCK_NOT_NOW=1' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plan
+          path: built
+          run-id: 50995932778
+          github-token: ${{ github.token }}
+      - name: Plan
+        shell: pwsh
+        run: |
+          Copy-Item src\stress\testdata\vault-4.0.0.bin .github\scratch\vault.bin
+          .\.github\scratch\plan.ps1 -Exe "$PWD\built\plan.exe" -Set '${{ matrix.set }}' -Plan '${{ matrix.plan }}'
