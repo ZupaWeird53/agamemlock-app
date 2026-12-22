@@ -201,23 +201,12 @@ pub(crate) fn take_answer(app: &mut App) {
 
 /// Takes what the user did with the keyboard and the mouse out of `input`.
 ///
-/// For every frame a file window is open. What only ends something stays — a
-/// key or a button let go, the pointer leaving, the window losing its focus —
-/// so nothing is still held down when the window closes.
+/// For every frame a file window is open. What only ends something stays, so
+/// nothing is still held down when the window closes.
 pub(crate) fn drop_input(input: &mut egui::RawInput) {
-    use egui::Event;
-
-    input.events.retain(|event| {
-        matches!(
-            event,
-            Event::Key { pressed: false, .. }
-                | Event::PointerButton { pressed: false, .. }
-                | Event::PointerMoved(_)
-                | Event::PointerGone
-                | Event::ModifiersChanged(_)
-                | Event::WindowFocused(_)
-        )
-    });
+    input
+        .events
+        .retain(crate::ui::input_order::only_ends_something);
 }
 
 /// The operation waiting on a file window, for a test to look at.
@@ -484,14 +473,32 @@ mod tests {
             ..Default::default()
         };
 
+        // What the application gets, in as many frames as it takes (`BUG-47`).
         let ctx = crate::app::test_context();
+        let arrives = |app: &mut App, mut input: egui::RawInput| {
+            let mut arrived = Vec::new();
+            loop {
+                eframe::App::raw_input_hook(app, &ctx, &mut input);
+                if input.events.is_empty() {
+                    return arrived;
+                }
+                arrived.append(&mut input.events);
+            }
+        };
         let mut app = an_open_vault(&ctx);
-        let mut input = everything();
-        eframe::App::raw_input_hook(&mut app, &ctx, &mut input);
-        assert_eq!(input.events, everything().events, "no window was open");
+        assert_eq!(
+            arrives(&mut app, everything()),
+            everything().events,
+            "no window was open"
+        );
 
         ask(&mut app, Purpose::Get);
-        eframe::App::raw_input_hook(&mut app, &ctx, &mut input);
-        assert_eq!(input.events, done);
+        assert_eq!(arrives(&mut app, everything()), done);
+
+        // Nor does it get what still waited for its frame when the window opened.
+        let mut app = an_open_vault(&ctx);
+        eframe::App::raw_input_hook(&mut app, &ctx, &mut everything());
+        ask(&mut app, Purpose::Get);
+        assert_eq!(arrives(&mut app, egui::RawInput::default()), done);
     }
 }

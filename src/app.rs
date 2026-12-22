@@ -575,6 +575,9 @@ pub struct App {
     /// Windows draws it, on a thread of its own, so everything else here goes on
     /// while it is open. See [`crate::ui::file_window`].
     pub(crate) file_window: Option<crate::ui::file_window::FileWindow>,
+    /// `BUG-47`: input that came too close behind other input to share its frame.
+    /// See [`crate::ui::input_order`].
+    waiting_input: crate::ui::input_order::WaitingInput,
     /// Whether the deferred lock should save unsaved edits before it tears the
     /// session down — set by [`App::request_lock`], read once when it completes.
     pub(crate) lock_saves_edits: bool,
@@ -1678,6 +1681,7 @@ impl App {
             held_unlock: None,
             pending: None,
             file_window: None,
+            waiting_input: crate::ui::input_order::WaitingInput::default(),
             vault: None,
             session_key: None,
             vault_uuid: None,
@@ -2643,6 +2647,8 @@ impl App {
         // A file window asked for on a backup's behalf holds its password, and
         // one for an exchange file the name of the contact it is for.
         self.file_window = None;
+        // Letters on their way to any of the fields above.
+        self.waiting_input.forget();
         if let Some(ref mut p) = self.restore_payload {
             p.zeroize();
         }
@@ -3869,6 +3875,8 @@ impl eframe::App for App {
         // popup inherits from there. See the note on that call for what the
         // per-frame rebuild this replaced actually cost.
 
+        self.waiting_input.drawn(ui.ctx());
+
         self.show_current_screen(ui);
 
         // `SEC-03`: the file window a screen has just asked for, if one did.
@@ -3928,12 +3936,15 @@ impl eframe::App for App {
     }
 
     /// `SEC-03`: while a file window is open, the application behind it takes no
-    /// keyboard and no mouse. Runs before `logic` and before `ui`.
+    /// keyboard and no mouse. `BUG-47`: and never a letter and the shortcut after
+    /// it in one frame. Runs before `logic` and before `ui`.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let _turn = crate::security::crash_guard::turn(self);
+        self.waiting_input.put_back(raw_input);
         if self.file_window.is_some() {
             crate::ui::file_window::drop_input(raw_input);
         }
+        self.waiting_input.hold_the_rest(raw_input);
     }
 
     /// The colour the render target is cleared to before egui's geometry is

@@ -4597,6 +4597,27 @@ const BLOCKED_BEHIND_A_WINDOW: [(egui::Modifiers, egui::Key); 10] = {
     ]
 };
 
+/// Whether `event` is one of the shortcuts below being pressed: the bindings
+/// above, `Ctrl+L`, and nothing that types.
+///
+/// `ui::input_order` asks. What was typed before a shortcut has to be in its
+/// field when the shortcut is dispatched, and the dispatcher runs first.
+pub(crate) fn is_shortcut(event: &egui::Event) -> bool {
+    let egui::Event::Key {
+        physical_key: Some(physical),
+        modifiers: held,
+        pressed: true,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    BLOCKED_BEHIND_A_WINDOW
+        .into_iter()
+        .chain([(egui::Modifiers::CTRL, egui::Key::L)])
+        .any(|(modifiers, key)| *physical == key && held.matches_logically(modifiers))
+}
+
 /// Every shortcut `handle_shortcuts` dispatches, as `(keys, description)`.
 ///
 /// The Info screen renders this list rather than keeping its own copy, so the

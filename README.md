@@ -108,6 +108,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `ui/lock_screen.rs` | The lock screen and the unlock charge | `attempt_unlock` |
 | `ui/window.rs` | The one full-area rectangle, its shared `Area`, colours, type scale, chrome (tab strip included), steps and pages every in-scope window uses | `full_area_rect`, `area_id`, `show`, `show_tabbed`, `BODY_FONT`, `Step`, `Pages`, `Tabs` |
 | `ui/file_window.rs` | `SEC-03`: the four Windows file windows, each on a thread of its own, so that the locks behind them go on working | `Purpose`, `ask`, `take_answer` |
+| `ui/input_order.rs` | `BUG-47`: what was typed is in its field before a shortcut or a click acts on it | `WaitingInput` |
 | `ui/frame.rs` | Frame stability: a pass that changed what the screen shows is never presented | `settle_pass`, `LayoutState`, `MAX_PASSES` |
 | `ui/frame_trace.rs` | The development-only frame trace (cargo feature `frame-trace`; refuses a release build) | `FrameTrace`, `AGAMEMLOCK_FRAME_TRACE`, `AGAMEMLOCK_FRAME_SCRIPT` |
 | `ui/dialogs.rs` | Every dialog and the Settings window | `show_settings_dialog`, `Leave`, `SubDialogAction` |

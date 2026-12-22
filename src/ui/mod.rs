@@ -13,6 +13,7 @@ pub(crate) mod frame;
 pub(crate) mod frame_trace;
 pub mod identity_dialog;
 pub mod info_screen;
+pub(crate) mod input_order;
 pub mod lock_screen;
 pub mod main_window;
 pub mod note_editor;

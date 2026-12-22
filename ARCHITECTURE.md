@@ -830,6 +830,12 @@ for up to a minute, with the vault open behind the Windows lock screen, and once
   editor and says why: when only this application was being closed, the user is
   still there. AgamemLock never holds up a shutdown: `WM_QUERYENDSESSION` is left
   to Windows' own answer.
+* **An update of the package while it is open** depends on the Windows. Windows 11
+  sends a packaged application it has to close the same messages and waits 30
+  seconds, so the edits are saved. Windows Server 2022 and 2025 end the process
+  without a word: the vault is whole (§7.3), an edit not saved yet is gone. Both
+  were observed with forced updates on 2026-12-22. An update nobody forces waits
+  until the application has been closed.
 
 **Console and remote disconnects are not wired** (§16). A registration Windows
 refuses leaves the application as it was and is tried again on the next frame;
@@ -2605,9 +2611,12 @@ the renderer pin above.
   set), so adding, changing and removing a tag are each two clicks. The pick is
   staged and committed by Save (§7.3).
 * **The timestamp is in this machine's own timezone**, `dd/mm/yy HH:MM`, like
-  Created in Settings. Where Windows has no rules for its timezone the corner
-  stays empty and Created is a dash (`BUG-44`): `chrono` panics there, which used
-  to end the application at the first note opened (`ui::dialogs::display_time`).
+  Created in Settings. If Windows does not give the rules of its timezone the
+  corner stays empty and Created is a dash (`BUG-44`, `ui::dialogs::display_time`):
+  `chrono` panics there, which ended the application at the first note opened. The
+  call is documented as one that can fail. It was seen to under Wine; Windows
+  Server 2022 and 2025 and Windows 11 answered even without their list of
+  timezones.
 * **The note list's left accent bar is the tag's colour**, on a tagged row
   whether or not it is selected. An untagged row's bar is unchanged — the navy
   bar on the selected row, nothing otherwise — and the selection is still the
@@ -2674,6 +2683,21 @@ that the pointer has left it. Once the window was back, `winit` reported the
 pointer only after it had moved by a pixel; until then egui knew of none, and
 every click — a tap on a touchpad moves nothing — was dropped without a sign.
 The vendored `winit` is patched (§13).
+
+**What was typed is in its field before anything acts on it** (`BUG-47`,
+`ui::input_order`). A frame hands the interface everything that has happened
+since the last one, and the shortcuts are dispatched before the editor is drawn.
+So a letter and the `Ctrl+S` after it, come in one frame, saved the note without
+the letter, closed the editor over it and said "Saved"; `Ctrl+L`, a click on
+[Save], `Ctrl+Q` and another note picked in the list missed it in the same way.
+It takes a frame that lasts longer than the typing does — a long note laid out
+again, or a window drawn without a graphics driver — and it was found on such a
+Windows, where the last character of a note was missing. A frame now holds
+typing, or something that acts on what was typed (a shortcut, a click, `Escape`,
+`Tab`), and never one after the other: at the first change the input is cut, and
+the rest waits for the next frame, which is asked for at once. The order is kept
+and nothing is dropped; a lock wipes what waits. The same cut gives what is typed
+right after `Ctrl+N` or `Tab` to the field that got the focus from it.
 
 ### Closing the window
 

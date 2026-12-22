@@ -1956,3 +1956,186 @@ fn a_title_that_cannot_be_used_does_not_cost_the_text_at_a_lock() {
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 }
+
+// ── `BUG-47`: typing, and what acts on it, in one frame ──────────────────────
+
+/// Hands `events` to the application at once, as a frame that took too long
+/// finds them, and draws for as long as it asks for another frame straight away.
+/// Returns what it asked of the window.
+fn all_at_once(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    events: Vec<egui::Event>,
+) -> Vec<egui::ViewportCommand> {
+    let mut events = Some(events);
+    let mut commands = Vec::new();
+    for _ in 0..20 {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::Vec2::new(599.0, 414.0),
+            )),
+            focused: true,
+            events: events.take().unwrap_or_default(),
+            ..Default::default()
+        };
+        eframe::App::raw_input_hook(app, ctx, &mut input);
+        let mut frame = eframe::Frame::_new_kittest();
+        let output = crate::app::settled(ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame);
+        }));
+        let window = &output.viewport_output[&egui::ViewportId::ROOT];
+        commands.extend(window.commands.iter().cloned());
+        if !window.repaint_delay.is_zero() {
+            return commands;
+        }
+    }
+    panic!("the window never came to rest")
+}
+
+fn text(text: &str) -> egui::Event {
+    egui::Event::Text(text.to_owned())
+}
+
+fn press(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn click(at: (f32, f32)) -> [egui::Event; 3] {
+    let pos = egui::Pos2::from(at);
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    [egui::Event::PointerMoved(pos), button(true), button(false)]
+}
+
+/// In the text of the note, below its last line.
+const IN_THE_TEXT: (f32, f32) = (400.0, 250.0);
+
+/// The first note open in the editor, with the cursor behind its last character
+/// and nothing to save.
+fn at_the_end_of_the_note(label: &str) -> (egui::Context, crate::app::App, std::path::PathBuf) {
+    let (ctx, mut app, dir) = unlocked(label);
+    let id = app.vault.as_ref().unwrap().notes[0].id;
+    select_note_now(&mut app, id);
+    cmd_edit(&mut app);
+    all_at_once(&ctx, &mut app, Vec::new());
+    all_at_once(&ctx, &mut app, click(IN_THE_TEXT).into());
+    assert!(app.edit_mode && !app.has_unsaved_changes());
+    (ctx, app, dir)
+}
+
+/// `BUG-47`: the last letters before a save are in what is saved. Found on a
+/// real Windows whose frames took longer than typing "0" and pressing Ctrl+S:
+/// the note was written without the "0", and the status bar said "Saved".
+#[test]
+fn what_was_typed_just_before_a_save_is_saved() {
+    let ctrl = egui::Modifiers::CTRL;
+    let save_button: Vec<egui::Event> = click((102.0, 41.0)).into();
+    for (what, then) in [
+        ("Ctrl+S", vec![press(egui::Key::S, ctrl)]),
+        ("[Save]", save_button),
+        ("Ctrl+L", vec![press(egui::Key::L, ctrl)]),
+    ] {
+        let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_a_save");
+        let mut events = vec![text(" and"), text(" more")];
+        events.extend(then);
+        all_at_once(&ctx, &mut app, events);
+        assert_eq!(
+            note_on_disk(&dir, PASS).1,
+            "stress fixture and more",
+            "{what} saved the note without the letters typed before it"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// …and the ways to leave a note ask about them.
+#[test]
+fn what_was_typed_just_before_leaving_is_asked_about() {
+    let ctrl = egui::Modifiers::CTRL;
+
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_leaving");
+    let commands = all_at_once(&ctx, &mut app, vec![text("!"), press(egui::Key::Q, ctrl)]);
+    assert!(
+        !commands.contains(&egui::ViewportCommand::Close),
+        "Ctrl+Q closed the window over a letter typed just before it"
+    );
+    assert!(app.quit_confirm_until.is_some());
+
+    // Escape takes the focus from the text, and nothing else.
+    all_at_once(
+        &ctx,
+        &mut app,
+        vec![text("?"), press(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.edit_buffer, "stress fixture!?");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    // Another note, picked in the list.
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_leaving");
+    app.vault
+        .as_mut()
+        .unwrap()
+        .add_note([0xB2; 16], "Second", "x", 1)
+        .unwrap();
+    all_at_once(&ctx, &mut app, Vec::new());
+    let mut events = vec![text("!")];
+    events.extend(click((41.0, 95.0)));
+    all_at_once(&ctx, &mut app, events);
+    assert!(
+        matches!(
+            app.active_dialog,
+            ActiveDialog::UnsavedChangesConfirm { .. }
+        ),
+        "another note took the place of a letter typed just before it: {:?}",
+        app.active_dialog
+    );
+    assert_eq!(app.edit_buffer, "stress fixture!");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// The other way round: what is typed right after a shortcut or Tab is for the
+/// field that got the focus from it.
+#[test]
+fn what_is_typed_right_after_goes_to_the_next_field() {
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_right_after");
+    all_at_once(
+        &ctx,
+        &mut app,
+        vec![press(egui::Key::N, egui::Modifiers::CTRL), text("Shopping")],
+    );
+    assert_eq!(app.active_dialog, ActiveDialog::NewNote);
+    assert_eq!(app.new_note_title, "Shopping");
+    assert_eq!(app.edit_buffer, "stress fixture");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    // The screen a first start shows: a name, a password.
+    let dir = crate::platform::redirect_vault_dir("typed_right_after_tab");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    all_at_once(&ctx, &mut app, Vec::new());
+    all_at_once(&ctx, &mut app, click((280.0, 100.0)).into());
+    all_at_once(
+        &ctx,
+        &mut app,
+        vec![
+            text("Home"),
+            press(egui::Key::Tab, egui::Modifiers::NONE),
+            text("Correct-Horse-9!"),
+        ],
+    );
+    assert_eq!(app.vault_name_input, "Home");
+    assert_eq!(app.password_input, "Correct-Horse-9!");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
