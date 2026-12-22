@@ -8,7 +8,7 @@ mechanism, reasoning and limits is here. `README.md` is the entry point: it says
 works, why, and what it does not protect*. A behaviour fact lives in exactly one
 document, and that document is this one.
 
-Version `4.0.0`. Every figure below is read out of a named symbol, and the
+Version `4.0.1`. Every figure below is read out of a named symbol, and the
 tests in `src/docs.rs` and `src/release.rs` hold the ones that restate the code.
 Where something cannot be observed on a Linux CI container — Windows-only code
 paths, TPM hardware, a real display — this document says so rather than implying
@@ -633,7 +633,8 @@ One encrypted note sent to a specific person with no shared password.
   can derive.
 * **Replay protection is bounded by count, not by clock**: a ±7-day window
   (with `saturating_sub().unsigned_abs()`, so an `i64::MIN` timestamp cannot
-  abort the process) *plus* `imported_message_ids` persisted inside the
+  abort the process), which the Send Note window states before the file is
+  saved (`send_open_within`), *plus* `imported_message_ids` persisted inside the
   encrypted payload and bounded at 4096 entries.
 * **The decoder is bounded before it allocates.** `read_file_under_its_cap`
   decides the cap from the file's **magic**, not its extension — so it reads the

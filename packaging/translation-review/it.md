@@ -198,7 +198,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 626 keys
+## The catalogue — 627 keys
 
 From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -526,6 +526,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `send_no_contacts` | No contacts yet. Add a contact in Identity → Contacts. | Ancora nessun contatto. Aggiungine uno da Identità → Contatti. |
 | `send_to` | Send to: | Invia a: |
 | `send_not_verified_warning` | ⚠ Selected contact fingerprint not verified.<br>Verify in Identity → Contacts before sending. | ⚠ Impronta del contatto scelto non verificata.<br>Verificala da Identità → Contatti prima di inviare. |
+| `send_open_within` | The contact must open the file within 7 days. After that it will not open. | Il contatto deve aprire il file entro 7 giorni. Dopo non si aprirà più. |
 | `common_close` | Close | Chiudi |
 | `send_button` | Send (save file) | Invia (salva file) |
 | `send_no_identity` | No identity — generate one in the Identity dialog. | Nessuna identità: generane una nella finestra Identità. |
@@ -854,7 +855,7 @@ Italiano:
 English:
 
 ```text
-AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, keys, recovery phrases, private notes — in one encrypted file on your own computer.
+AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, private notes — in one encrypted file on your own computer.
 
 There is no account, no sign-in, no cloud and no sync. The app contains no network code: it is built not to connect to the internet.
 
@@ -887,7 +888,7 @@ Available in English, Spanish, Ukrainian, German, Italian and Japanese.
 Italiano:
 
 ```text
-AgamemLock è un blocco note cifrato e offline per Windows. Conserva ciò che preferiresti non mettere in un’app di note nel cloud — password, chiavi, frasi di recupero, note private — in un unico file cifrato sul tuo computer.
+AgamemLock è un blocco note cifrato e offline per Windows. Conserva ciò che preferiresti non mettere in un’app di note nel cloud — password, note private — in un unico file cifrato sul tuo computer.
 
 Nessun account, nessun accesso, nessun cloud e nessuna sincronizzazione. L’app non contiene codice di rete: è progettata per non connettersi a Internet.
 

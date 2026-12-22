@@ -217,7 +217,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 626 keys
+## The catalogue — 627 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -545,6 +545,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `send_no_contacts` | No contacts yet. Add a contact in Identity → Contacts. | Контактів ще немає. Додайте контакт в Ідентичність → Контакти. |
 | `send_to` | Send to: | Кому: |
 | `send_not_verified_warning` | ⚠ Selected contact fingerprint not verified.<br>Verify in Identity → Contacts before sending. | ⚠ Відбиток вибраного контакту не перевірено.<br>Перевірте його в Ідентичність → Контакти перед надсиланням. |
+| `send_open_within` | The contact must open the file within 7 days. After that it will not open. | Контакт має відкрити файл протягом 7 днів. Потім він уже не відкриється. |
 | `common_close` | Close | Закрити |
 | `send_button` | Send (save file) | Надіслати (зберегти файл) |
 | `send_no_identity` | No identity — generate one in the Identity dialog. | Немає ідентичності — створіть її у вікні «Ідентичність». |
@@ -873,7 +874,7 @@ English:
 English:
 
 ```text
-AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, keys, recovery phrases, private notes — in one encrypted file on your own computer.
+AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, private notes — in one encrypted file on your own computer.
 
 There is no account, no sign-in, no cloud and no sync. The app contains no network code: it is built not to connect to the internet.
 
@@ -906,7 +907,7 @@ Available in English, Spanish, Ukrainian, German, Italian and Japanese.
 Українська:
 
 ```text
-AgamemLock — офлайн-блокнот із шифруванням для Windows. Він зберігає те, що ви не хотіли б тримати в хмарному застосунку для нотаток, — паролі, ключі, фрази відновлення, особисті нотатки — в одному зашифрованому файлі на вашому комп’ютері.
+AgamemLock — офлайн-блокнот із шифруванням для Windows. Він зберігає те, що ви не хотіли б тримати в хмарному застосунку для нотаток, — паролі, особисті нотатки — в одному зашифрованому файлі на вашому комп’ютері.
 
 Немає облікового запису, входу, хмари й синхронізації. Застосунок не містить мережевого коду: його створено так, щоб він не підключався до інтернету.
 

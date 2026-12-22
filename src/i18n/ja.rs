@@ -370,6 +370,7 @@ pub static JA: Catalogue = Catalogue {
     send_no_contacts: "連絡先はまだありません。ID → 連絡先で追加してください。",
     send_to: "送信先：",
     send_not_verified_warning: "⚠ 選択した連絡先のフィンガープリントは未確認です。\n送信前に ID → 連絡先で確認してください。",
+    send_open_within: "連絡先は 7 日以内にこのファイルを開く必要があります。その後は開けません。",
     common_close: "閉じる",
     send_button: "送信（ファイルを保存）",
     send_no_identity: "ID がありません。「ID」ダイアログで生成してください。",

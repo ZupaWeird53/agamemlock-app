@@ -178,7 +178,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 626 keys
+## The catalogue — 627 keys
 
 From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -506,6 +506,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `send_no_contacts` | No contacts yet. Add a contact in Identity → Contacts. | 連絡先はまだありません。ID → 連絡先で追加してください。 |
 | `send_to` | Send to: | 送信先： |
 | `send_not_verified_warning` | ⚠ Selected contact fingerprint not verified.<br>Verify in Identity → Contacts before sending. | ⚠ 選択した連絡先のフィンガープリントは未確認です。<br>送信前に ID → 連絡先で確認してください。 |
+| `send_open_within` | The contact must open the file within 7 days. After that it will not open. | 連絡先は 7 日以内にこのファイルを開く必要があります。その後は開けません。 |
 | `common_close` | Close | 閉じる |
 | `send_button` | Send (save file) | 送信（ファイルを保存） |
 | `send_no_identity` | No identity — generate one in the Identity dialog. | ID がありません。「ID」ダイアログで生成してください。 |
@@ -834,7 +835,7 @@ English:
 English:
 
 ```text
-AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, keys, recovery phrases, private notes — in one encrypted file on your own computer.
+AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, private notes — in one encrypted file on your own computer.
 
 There is no account, no sign-in, no cloud and no sync. The app contains no network code: it is built not to connect to the internet.
 
@@ -867,7 +868,7 @@ Available in English, Spanish, Ukrainian, German, Italian and Japanese.
 日本語:
 
 ```text
-AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウドのメモ アプリには置きたくないもの（パスワード、鍵、回復フレーズ、個人的なメモなど）を、お使いのコンピューター上の 1 つの暗号化ファイルに保管します。
+AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウドのメモ アプリには置きたくないもの（パスワード、個人的なメモなど）を、お使いのコンピューター上の 1 つの暗号化ファイルに保管します。
 
 アカウントもサインインも、クラウドも同期もありません。アプリにはネットワーク コードが含まれておらず、インターネットに接続しない設計です。
 

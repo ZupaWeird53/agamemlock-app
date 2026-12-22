@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "agamemlock"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "arboard",
  "argon2",

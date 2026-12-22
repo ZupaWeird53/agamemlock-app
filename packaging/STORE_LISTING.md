@@ -126,7 +126,7 @@ An offline encrypted notepad for Windows. Your notes stay in one encrypted file 
 ### Description
 
 ```text
-AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, keys, recovery phrases, private notes — in one encrypted file on your own computer.
+AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, private notes — in one encrypted file on your own computer.
 
 There is no account, no sign-in, no cloud and no sync. The app contains no network code: it is built not to connect to the internet.
 
@@ -200,7 +200,7 @@ Un bloc de notas cifrado y sin conexión para Windows. Tus notas quedan en un ú
 ### Description
 
 ```text
-AgamemLock es un bloc de notas cifrado y sin conexión para Windows. Guarda lo que preferirías no dejar en una app de notas en la nube —contraseñas, claves, frases de recuperación, notas privadas— en un único archivo cifrado en tu propio equipo.
+AgamemLock es un bloc de notas cifrado y sin conexión para Windows. Guarda lo que preferirías no dejar en una app de notas en la nube —contraseñas, notas privadas— en un único archivo cifrado en tu propio equipo.
 
 No hay cuenta, ni inicio de sesión, ni nube, ni sincronización. La app no contiene código de red: está hecha para no conectarse a internet.
 
@@ -274,7 +274,7 @@ intercambio seguro
 ### Description
 
 ```text
-AgamemLock — офлайн-блокнот із шифруванням для Windows. Він зберігає те, що ви не хотіли б тримати в хмарному застосунку для нотаток, — паролі, ключі, фрази відновлення, особисті нотатки — в одному зашифрованому файлі на вашому комп’ютері.
+AgamemLock — офлайн-блокнот із шифруванням для Windows. Він зберігає те, що ви не хотіли б тримати в хмарному застосунку для нотаток, — паролі, особисті нотатки — в одному зашифрованому файлі на вашому комп’ютері.
 
 Немає облікового запису, входу, хмари й синхронізації. Застосунок не містить мережевого коду: його створено так, щоб він не підключався до інтернету.
 
@@ -348,7 +348,7 @@ Ein verschlüsselter Offline-Notizblock für Windows. Ihre Notizen bleiben in ei
 ### Description
 
 ```text
-AgamemLock ist ein verschlüsselter Offline-Notizblock für Windows. Er bewahrt auf, was Sie lieber nicht in einer Cloud-Notiz-App ablegen – Passwörter, Schlüssel, Wiederherstellungsphrasen, private Notizen –, und zwar in einer einzigen verschlüsselten Datei auf Ihrem eigenen Computer.
+AgamemLock ist ein verschlüsselter Offline-Notizblock für Windows. Er bewahrt auf, was Sie lieber nicht in einer Cloud-Notiz-App ablegen – Passwörter, private Notizen –, und zwar in einer einzigen verschlüsselten Datei auf Ihrem eigenen Computer.
 
 Es gibt kein Konto, keine Anmeldung, keine Cloud und keine Synchronisierung. Die App enthält keinen Netzwerkcode: Sie ist so gebaut, dass sie sich nicht mit dem Internet verbindet.
 
@@ -422,7 +422,7 @@ Un blocco note cifrato e offline per Windows. Le tue note restano in un unico fi
 ### Description
 
 ```text
-AgamemLock è un blocco note cifrato e offline per Windows. Conserva ciò che preferiresti non mettere in un’app di note nel cloud — password, chiavi, frasi di recupero, note private — in un unico file cifrato sul tuo computer.
+AgamemLock è un blocco note cifrato e offline per Windows. Conserva ciò che preferiresti non mettere in un’app di note nel cloud — password, note private — in un unico file cifrato sul tuo computer.
 
 Nessun account, nessun accesso, nessun cloud e nessuna sincronizzazione. L’app non contiene codice di rete: è progettata per non connettersi a Internet.
 
@@ -496,7 +496,7 @@ Windows 用のオフライン暗号化メモ帳です。ノートはお使いの
 ### Description
 
 ```text
-AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウドのメモ アプリには置きたくないもの（パスワード、鍵、回復フレーズ、個人的なメモなど）を、お使いのコンピューター上の 1 つの暗号化ファイルに保管します。
+AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウドのメモ アプリには置きたくないもの（パスワード、個人的なメモなど）を、お使いのコンピューター上の 1 つの暗号化ファイルに保管します。
 
 アカウントもサインインも、クラウドも同期もありません。アプリにはネットワーク コードが含まれておらず、インターネットに接続しない設計です。
 

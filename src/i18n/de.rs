@@ -370,6 +370,7 @@ pub static DE: Catalogue = Catalogue {
     send_no_contacts: "Noch keine Kontakte. Fügen Sie einen unter Identität → Kontakte hinzu.",
     send_to: "Senden an:",
     send_not_verified_warning: "⚠ Fingerabdruck des gewählten Kontakts nicht geprüft.\nVor dem Senden unter Identität → Kontakte prüfen.",
+    send_open_within: "Der Kontakt muss die Datei innerhalb von 7 Tagen öffnen. Danach lässt sie sich nicht mehr öffnen.",
     common_close: "Schließen",
     send_button: "Senden (Datei speichern)",
     send_no_identity: "Keine Identität – erzeugen Sie eine im Fenster Identität.",

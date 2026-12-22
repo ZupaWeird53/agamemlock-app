@@ -1,6 +1,6 @@
 # AgamemLock
 
-**Windows 10/11 · x86-64 and ARM64 · Offline · 599 × 414 fixed window · v4.0.0**
+**Windows 10/11 · x86-64 and ARM64 · Offline · 599 × 414 fixed window · v4.0.1**
 
 AgamemLock is an offline encrypted notepad for Windows. It keeps passwords, keys,
 recovery phrases and anything else you would rather not put in a cloud notes app
