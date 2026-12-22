@@ -74,9 +74,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
+            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
 
       - name: Build the MSIX package
         shell: pwsh

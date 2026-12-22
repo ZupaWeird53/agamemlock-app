@@ -56,7 +56,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `.github/workflows/` | `ci.yml` (the gate, on every push to `main` and every pull request), `release.yml` (tag → a draft build record: the two unsigned MSIX packages, the plain `agamemlock.exe` for x64 and ARM64, and the emergency decryptor; never published as a release), `store-package.yml` (by hand, or the `store-package` label on a pull request: both MSIX packages plus the Windows App Certification Kit report). Nothing runs on a schedule |
 | `.cargo/config.toml` | Vendored-source replacement, and the procedure for adding or bumping a dependency |
 | `.cargo/audit.toml` | The dated `cargo audit` debt register — every acknowledged advisory with its rationale, the date it was analysed and its way out |
-| `rust-toolchain.toml` | The pinned compiler (1.95.0), required components, and both Windows targets |
+| `rust-toolchain.toml` | The pinned compiler (1.97.1), required components, and both Windows targets |
 | `Cargo.toml` | The one place a version number is written; dependency tables; profile overrides |
 | `build.rs` | `winres`: attaches the Windows icon and version resource |
 | `Logo_Agam.png` | The logo embedded in the lock screen — Roman Ivat's own work, as are the icons in `assets/icons/` |
@@ -213,7 +213,7 @@ symbol the call sites are in; the last column links to the section of
 
 | Item | Value | Where |
 |---|---|---|
-| Rust toolchain | **1.95.0**, pinned, `profile = "minimal"`, components `rustfmt` + `clippy` | `rust-toolchain.toml` |
+| Rust toolchain | **1.97.1**, pinned, `profile = "minimal"`, components `rustfmt` + `clippy` | `rust-toolchain.toml` |
 | Targets | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | `rust-toolchain.toml` |
 | Edition / MSRV | 2021 / `rust-version = "1.95"` | `Cargo.toml` |
 | Release profile | `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"` | `Cargo.toml` |
@@ -383,14 +383,16 @@ are Roman Ivat's own work.
 in either binary — version, licence, copyright lines, each distinct licence text
 once — together with `assets/fonts/OFL.txt`. Procedural macros and build-time
 crates run during the build and are in neither binary, so they are not listed.
+The Rust standard library, which no `cargo tree` names, is listed after the
+crates with the version of the pinned compiler (`LIC-04`).
 
 ```
 cargo test --frozen --bin agamemlock -- --ignored regenerate_third_party_notices
 ```
 
 `notices::generate::tests::the_committed_notices_are_what_the_generator_writes`
-runs it on every test run, so a change to `Cargo.lock`, `vendor/` or the font
-set that is not followed by that command fails the suite. Commit both files.
+runs it on every test run, so a change to `Cargo.lock`, `vendor/`, the pinned
+compiler or the font set that is not followed by that command fails the suite. Commit both files.
 
 **What the licences ask** (re-checked against `vendor/` on 2026-12-06,
 `LIC-01`, `LIC-02`). Every crate is under a permissive licence; `self_cell`

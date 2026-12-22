@@ -2997,7 +2997,7 @@ line is centred on the ink of its glyphs, within 0.5 px
 4. **the message**, in what is left between them. Every message the
    application writes fits that space at 599 px beside the countdown and the
    padlock — 462.8 px — (`every_status_message_fits_one_line` enumerates every
-   string and format given to the status line, 95 of them). With an indicator
+   string and format given to the status line). With an indicator
    on the line the message takes what the indicator leaves, so a message can
    then be cut; that, and text the application did not write (an
    operating-system error) that does not fit, ends in "…" and is shown whole
@@ -3382,15 +3382,30 @@ library (§6.3), whose two prototypes are written out where they are used.
 should be read as one.** `.cargo/audit.toml` carries the review of each
 yank-driven version bump.
 
-**The compiler is pinned.** `rust-toolchain.toml` names **1.95.0** exactly, the
+**The compiler is pinned.** `rust-toolchain.toml` names **1.97.1** exactly, the
 `rustfmt` and `clippy` components, and both Windows targets. Naming the channel
 exactly is what keeps a build off a different compiler: rustup installs that
 toolchain or fails, and never substitutes another. (`profile = "minimal"` only
-chooses which components come with it.) 1.95.0 is the *minimum* that satisfies `eframe 0.36.2` and
-the `egui 0.36.2` under it, both of which declare `rust-version = "1.95"`.
-Changing it invalidates the assumption that the KATs were last verified against
-this toolchain, so a bump must be accompanied by a full `cargo test` run
-confirming they still pass.
+chooses which components come with it.) `eframe 0.36.2` and the `egui 0.36.2`
+under it need at least 1.95 (`rust-version`, which `Cargo.toml` repeats).
+Changing the compiler invalidates the assumption that the KATs were last
+verified against this toolchain, so a bump must be accompanied by a full
+`cargo test` run confirming they still pass.
+
+**Why 1.97.1 and neither older nor newer (`BUG-64`).** 1.95.0, the version named
+here before, has two known faults that can turn correct source into wrong
+machine code, both only in an optimised build. An MIR pass can remove a
+comparison whose result the same block still reads (rust-lang/rust#158214,
+fixed in 1.96.1), and the x86-64 backend can merge loads into one that reads
+past the end of the object (rust-lang/rust#159035, fixed in 1.97.1). No symptom
+was seen in this program, but reading the source cannot rule it out, and a
+program meant to stay unchanged for years should not carry the question. 1.97.1
+is the first release with both fixes. It keeps the LLVM major version that built
+4.0.0, and it is older than the regressions 1.98.0 and 1.99.0 brought (each
+corrected a release later). A bump is therefore a decision about known faults,
+not a matter of keeping up: read the release notes of every point release after
+the candidate before taking it. The suite was run with it in the release profile
+too, because faults of this kind do not show in a debug build.
 
 **Two development `[features]`, and neither is a door.** `#[cfg(test)]` is the
 only gate the test-only code here may use, because a feature is a gate a release
@@ -3437,7 +3452,7 @@ changes — so both are pinned rather than only written down:
 | `RUSTSEC-2026-0370` | `zvariant` 4.2.0, 5.15.0 | The zbus/D-Bus family, arrived 2026-10-16 when the advisory database moved against an unchanged lockfile — exactly what a scheduled audit run would catch, and what the next push now catches. Both paths in (`rfd → ashpd → zbus`, and `eframe → … → accesskit_unix → atspi → zbus`) are gated to Unix **in the vendored manifests' dependency declarations**, so the code is not built for either shipped target | a port to any Unix platform; `rfd` dropping `ashpd` or `accesskit_winit` dropping `accesskit_unix`; an upgrade to an actual vulnerability |
 | `RUSTSEC-2026-0371` | `zbus_names` 3.0.0, 4.3.4 | same argument | same |
 | `RUSTSEC-2026-0372` | `zvariant_derive` 4.2.0, 5.15.0 | same argument | same |
-| `RUSTSEC-2026-0620` | `curve25519-dalek` 4.1.3 | **A vulnerability, and in the crate under this product's identity keys** — `ed25519-dalek` signs with it and `x25519-dalek` does the `.agasec` ECDH. Acknowledged because **the affected code is not compiled**: every AVX-512 path is behind `cfg(all(curve25519_dalek_backend = "simd", nightly))`, the crate's `build.rs` emits `nightly` only on a nightly channel, and `rust-toolchain.toml` pins stable `1.95.0`. Read out of what the build script actually emitted — `target/*/build/curve25519-dalek-*/output` carries `curve25519_dalek_bits` and `curve25519_dalek_backend` and **no `nightly`**, in debug, in release, and in the `aarch64-pc-windows-msvc` cross, where the backend is `serial` and AVX-512 is doubly unreachable. The upgrade to `>=5.1.0` is **rejected**: a major bump of the key path, new majors of both dalek wrappers, `vendor/` rebuilt from the network and both KATs re-verified, to replace code that is not in the binary | `rust-toolchain.toml` naming a nightly channel — pinned by `crypto::identity::tests::the_dalek_avx512_advisory_analysis_still_holds`, which goes red before this register is read; or the dalek stack being upgraded, which removes the entry |
+| `RUSTSEC-2026-0620` | `curve25519-dalek` 4.1.3 | **A vulnerability, and in the crate under this product's identity keys** — `ed25519-dalek` signs with it and `x25519-dalek` does the `.agasec` ECDH. Acknowledged because **the affected code is not compiled**: every AVX-512 path is behind `cfg(all(curve25519_dalek_backend = "simd", nightly))`, the crate's `build.rs` emits `nightly` only on a nightly channel, and `rust-toolchain.toml` pins stable `1.97.1`. Read out of what the build script actually emitted — `target/*/build/curve25519-dalek-*/output` carries `curve25519_dalek_bits` and `curve25519_dalek_backend` and **no `nightly`**, in debug, in release, and in the `aarch64-pc-windows-msvc` cross, where the backend is `serial` and AVX-512 is doubly unreachable. The upgrade to `>=5.1.0` is **rejected**: a major bump of the key path, new majors of both dalek wrappers, `vendor/` rebuilt from the network and both KATs re-verified, to replace code that is not in the binary | `rust-toolchain.toml` naming a nightly channel — pinned by `crypto::identity::tests::the_dalek_avx512_advisory_analysis_still_holds`, which goes red before this register is read; or the dalek stack being upgraded, which removes the entry |
 | `RUSTSEC-2026-0592` | `url` 2.5.8 | **A vulnerability** — stack overflow in `Url::origin()` on nested `blob:` URLs — and unlike the rows above the crate **is** compiled in, through `url → webbrowser → egui-winit → eframe`. Acknowledged on reachability: `Url::origin()` is reached only by parsing a URL and asking for its origin, and this application parses none. There is no `Hyperlink` widget, no `ctx.open_url` call, and no network code anywhere in `src/`; `webbrowser` is linked because `egui-winit` declares it unconditionally and is never handed a string | any route that gives a URL to a parser — a hyperlink, an "open the manual" button, an update check. Pinned by `app::tests::nothing_in_this_application_opens_a_url` |
 | `RUSTSEC-2026-0543` | `chrono` 0.4.45 | `unmaintained`, and **no fixed version exists**, so the only responses are to keep it or to replace a date library — which is not a security fix. A direct and load-bearing dependency: every note's timestamp is a UTC moment rendered in the machine's own zone (§12). What reaches hostile input is narrow, because the vault format stores moments as **integers** and no user-supplied string is parsed as a date anywhere | an advisory carrying an actual vulnerability; or a date arriving from outside the vault, which an import format with textual timestamps would be |
 | `RUSTSEC-2026-0486` | `rustix` | `unsound` — the xattr functions mark unwritten bytes as initialized on a zero-length buffer. **Not compiled for either shipped target**: `cargo tree --target x86_64-pc-windows-msvc -i` prints nothing for either version in the lockfile, so it is Linux-only and present because Cargo resolves the union of all targets. Where it *is* built — the Linux test jobs — the unsoundness is still unreachable: `grep -rn xattr src/` is empty, and `vault::storage` uses plain reads, writes, renames and fsyncs. The fix is `>=1.1.6` and this project does not choose the version; it arrives through `winit`/`ashpd` | a port to any Unix platform; anything that starts reading extended attributes, such as a "was this downloaded" check on an imported vault |
@@ -3525,8 +3540,9 @@ write`, with a checkout that does not keep the token on disk
 and proc-macro, with the token `actions/checkout` leaves in `.git/config`.
 
 **The build-directory caches are keyed on the vendored sources** (`CI-02`), not
-on `Cargo.lock` alone: `hashFiles('vendor/*/.cargo-checksum.json')` is in every
-key and every restore prefix. Cargo fingerprints a registry crate by its
+on `Cargo.lock` alone: `hashFiles('rust-toolchain.toml',
+'vendor/*/.cargo-checksum.json')` is in every key and every restore prefix, so a
+new compiler starts from an empty directory too. Cargo fingerprints a registry crate by its
 version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — all
 the patches of §13 do — used to restore a `target/` holding the
 unpatched build, and a release or dev build could ship it. A `target/` on a
@@ -3616,9 +3632,10 @@ The Inno Setup installer, its scripts and the GPG signing were removed on
 fails if any build file, workflow, packaging file, source file or current
 document names them again.
 
-**The third-party notices travel in the package** (`LIC-01`, `LIC-02`).
+**The third-party notices travel in the package** (`LIC-01`, `LIC-02`, `LIC-04`).
 `THIRD-PARTY-NOTICES.txt` — every crate in either binary (`cargo tree -e normal`
-for both targets) and every font compiled in, egui's defaults included: version,
+for both targets), the Rust standard library, and every font compiled in, egui's
+defaults included: version,
 licence, copyright lines, and each distinct licence text once — and
 `assets/fonts/OFL.txt` are written by a test-only generator
 (`src/notices/generate.rs`) from `cargo tree`, `vendor/` and the font files,
@@ -3628,7 +3645,8 @@ packaged file and the in-app view cannot differ
 (`notices::tests::the_lines_are_the_packaged_file_and_nothing_else`).
 `notices::generate::tests::the_committed_notices_are_what_the_generator_writes`
 regenerates and compares on every test run, so a change to `Cargo.lock`,
-`vendor/` or the font set without a regeneration fails the suite. The procedure
+`vendor/`, the pinned compiler or the font set without a regeneration fails the
+suite. The procedure
 is in README.md, "Third-party licences".
 
 **The application cannot network, and a test says so** (`TST-01`).

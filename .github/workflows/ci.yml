@@ -74,9 +74,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
+            ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
 
       - name: Check formatting
         run: cargo fmt --check
@@ -251,9 +251,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
+            ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
 
       # The `#[cfg(unix)]` half of the codebase, linted for the first time in
       # CI. See the long note above for why this is not a duplicate of `ci`'s

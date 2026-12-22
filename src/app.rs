@@ -4422,7 +4422,7 @@ mod tests {
         }
         // The two must differ, or a language change across them would not make
         // egui rebuild its glyph atlas (`sync_fonts`).
-        assert!(japanese != other);
+        assert_ne!(japanese, other);
     }
 
     /// Every language's own name, as the pickers write it, is drawable in every

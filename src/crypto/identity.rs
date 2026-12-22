@@ -533,7 +533,7 @@ mod tests {
 
         // The probe, before the check that depends on it.
         for (declared, is_nightly) in [
-            ("[toolchain]\nchannel = \"1.95.0\"\n", false),
+            ("[toolchain]\nchannel = \"1.97.1\"\n", false),
             ("[toolchain]\nchannel = \"nightly\"\n", true),
             ("[toolchain]\nchannel = \"nightly-2026-01-01\"\n", true),
             ("[toolchain]\r\nchannel = \"beta\"\r\n", false),

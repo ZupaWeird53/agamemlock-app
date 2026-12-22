@@ -326,6 +326,8 @@ fn classify(text: &str) -> Option<&'static str> {
         && lines < 30
     {
         Some("MIT")
+    } else if text.contains("UNICODE LICENSE V3") {
+        Some("Unicode-3.0")
     } else if text.contains("SIL OPEN FONT LICENSE Version 1.1") {
         Some("OFL-1.1")
     } else if text.contains("UBUNTU FONT LICENCE Version 1.0") {
@@ -467,6 +469,38 @@ struct Raw {
     copyright: Vec<String>,
     texts: Vec<String>,
     notes: Vec<String>,
+}
+
+/// The Rust standard library, which every Rust program carries and no
+/// `cargo tree` names (`LIC-04`).
+///
+/// Its version is the pinned compiler's, so a new toolchain without a
+/// regeneration fails the suite like a changed crate does. The copyright lines
+/// are those of `COPYRIGHT-library.html`, which comes with the toolchain, for
+/// the parts a Windows build contains; `compiler_builtins` is under
+/// `Apache-2.0 WITH LLVM-exception`, which asks for no notice in object code.
+fn standard_library(text_of: impl Fn(&str) -> String) -> Component {
+    let toolchain = read_text(&root().join("rust-toolchain.toml"));
+    let version = toolchain
+        .lines()
+        .find_map(|l| l.strip_prefix("channel = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("rust-toolchain.toml names a channel");
+    Component {
+        heading: format!("The Rust standard library {version}"),
+        facts: vec!["Licence: (MIT OR Apache-2.0) AND Unicode-3.0".to_owned()],
+        copyright: [
+            "Copyright (c) The Rust Project Developers (see https://thanks.rust-lang.org)",
+            "Copyright (c) 2014 Alex Crichton (library/backtrace, cfg-if, rustc-demangle)",
+            "Copyright (c) 2016 Amanieu d'Antras (hashbrown)",
+            "Copyright (c) 2019 The Crossbeam Project Developers (library/std/src/sync/mpmc)",
+            "Copyright (c) 1991-2024 Unicode, Inc. (library/core/src/unicode/unicode_data.rs)",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        texts: ["MIT", "Apache-2.0", "Unicode-3.0"].map(text_of).to_vec(),
+        notes: Vec::new(),
+    }
 }
 
 /// The two generated files: `(THIRD-PARTY-NOTICES.txt, assets/fonts/OFL.txt)`.
@@ -621,10 +655,20 @@ pub(super) fn generate() -> (String, String) {
         });
     }
 
-    // Number the texts in order of first use: fonts, then crates.
+    let std_lib = standard_library(|id| canonical[id].1.clone());
+
+    // Number the texts in order of first use: fonts, then crates, then the
+    // standard library, all of whose texts a crate has used by then.
     let mut numbers: BTreeMap<String, usize> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
-    for c in fonts.iter().map(|f| &f.3).chain(components.iter()) {
+    let all = || {
+        fonts
+            .iter()
+            .map(|f| &f.3)
+            .chain(components.iter())
+            .chain(std::iter::once(&std_lib))
+    };
+    for c in all() {
         for key in &c.texts {
             if !numbers.contains_key(key) {
                 order.push(key.clone());
@@ -633,7 +677,7 @@ pub(super) fn generate() -> (String, String) {
         }
     }
     let mut used_by: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for c in fonts.iter().map(|f| &f.3).chain(components.iter()) {
+    for c in all() {
         let short = c
             .facts
             .iter()
@@ -667,7 +711,8 @@ pub(super) fn generate() -> (String, String) {
     ));
     line("it is built from, each with its version, licence and copyright lines");
     line("(all but a few are compiled into it; those few generate code while it");
-    line("is compiled).");
+    line("is compiled) and the Rust standard library, which every Rust program");
+    line("contains.");
     line(&format!(
         "Part 3 gives the full text of each of the {} licence texts, once, with",
         order.len()
@@ -686,7 +731,7 @@ pub(super) fn generate() -> (String, String) {
     line("");
     line("PART 2. RUST CRATES");
     line(&rule);
-    for c in &components {
+    for c in components.iter().chain(std::iter::once(&std_lib)) {
         write_component(&mut line, c, &numbers, &thin);
     }
     line("");
