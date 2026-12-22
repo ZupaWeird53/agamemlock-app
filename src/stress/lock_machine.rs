@@ -491,7 +491,7 @@ fn second_process_child() {
         // Read the live path in a tight loop until told to stop, and fail if it
         // is ever missing.
         "watch" => {
-            std::fs::write(dir.join("child.ready"), b"").unwrap();
+            std::fs::write(dir.join("child.ready"), b"watching").unwrap();
             // Bounded like "hold": a parent that failed before saying stop must
             // not leave this spinning on the machine for good.
             let deadline = Instant::now() + Duration::from_mins(2);
@@ -556,10 +556,12 @@ fn spawn_child(action: &str, dir: &Path, mutex: bool) -> std::process::Child {
     cmd.spawn().expect("the test binary can start itself")
 }
 
+/// What the child wrote to `path`, once it has. A file is there before its text
+/// is, so an empty one is still being written.
 fn wait_for(path: &Path) -> String {
     let deadline = Instant::now() + Duration::from_mins(1);
     loop {
-        if let Ok(s) = std::fs::read_to_string(path) {
+        if let Some(s) = std::fs::read_to_string(path).ok().filter(|s| !s.is_empty()) {
             return s;
         }
         assert!(Instant::now() < deadline, "the child never became ready");
