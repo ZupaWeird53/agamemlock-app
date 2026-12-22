@@ -3714,7 +3714,7 @@ root (one test reads `.cargo/audit.toml` and one reads
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets --frozen -- -D warnings` | pass |
 | `cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnings` | pass |
-| `cargo test --frozen --bin agamemlock` | 1631 passed, 0 failed, 26 ignored |
+| `cargo test --frozen --bin agamemlock` | 1632 passed, 0 failed, 26 ignored |
 | `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 16 passed, 0 failed |
 
 `windows-latest` runs the `cfg(target_os = "windows")` tests on top, so its
@@ -3795,11 +3795,10 @@ observed, once and by hand, is in "Observed on real Windows" below.
 * **A lost graphics device on real hardware** (`BUG-26`). `windows-latest` has no
   GPU: the test there removes a WARP device. A driver update, a driver reset
   (`Win+Ctrl+Shift+B`) and a docked GPU being pulled out are manual checks.
-* **Two monitors with different scales** (`BUG-53`). One scale was changed under the
-  window in every way there is (below); a window dragged from one monitor to the
-  other, and a monitor unplugged from under it, have not been observed.
-* **A real touch screen** (`BUG-54`, `BUG-56`). The suite hands egui the events that
-  `egui-winit` makes of a finger.
+* **Two real monitors** (`BUG-57`). The second one was a virtual monitor so far (below).
+* **A real touch screen** (`BUG-54`, `BUG-56`). The finger below was injected
+  (`InjectTouchInput`), and the suite hands egui the events that `egui-winit` makes of
+  one.
 * **What a TPM says when it cannot be used** (`BUG-32`). The status codes come
   from `winerror.h` and Microsoft's documentation and are compared by name on
   `windows-latest`. One that is switched off was seen once (below); one that is
@@ -3821,8 +3820,8 @@ observed, once and by hand, is in "Observed on real Windows" below.
   a decrypted note's text was seen once, with `security::crash_drill` (§6.4), and no
   workflow repeats it.
 * **ARM64.** `release.yml` cross-builds `aarch64-pc-windows-msvc` and runs no
-  tests on it, and no workflow runs them on an ARM64 host since 2026-12-14. The
-  one run there was is below, on a server-class machine: not the low-end ARM64
+  tests on it, and no workflow runs them on an ARM64 host since 2026-12-14. They
+  were run there by hand (below), on a server-class machine: not the low-end ARM64
   tablet the Store reaches.
 * **Reproducibility of the signed artefact** — `M-14`.
 * **FAT32**, the filesystem the directory `fsync` in §7.3 exists for. Pinned:
@@ -3871,8 +3870,10 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   without the fix never. Windows 10 showed the same: the menu bar of an open vault lay
   under the title without the fix, and in its place with it.
 * **The locks** (§6.3): locking the desktop locked the vault within 0.3 seconds,
-  with a file window open too, and behind a file window the auto-lock and the
-  30-second clipboard clear kept their time (`SEC-03`).
+  with a file window open too. The auto-lock and the 30-second clipboard clear kept
+  their time behind a file window (`SEC-03`), behind the menu of the window, which
+  stayed open over the lock screen, and while the window was held by its title bar
+  (`SEC-05`).
 * **The end of the session** (§6.3, `BUG-27`): an edit was in the vault before
   `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
   Windows then signed an account out for real, in a session of its own, while a note
@@ -3887,15 +3888,27 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   note, while the window was minimised (`BUG-53`; without the fix it came back empty
   on Windows 11 and on Server 2025) and while the desktop was locked, the window took
   the new size and the note kept its text.
+* **Two monitors with different scales** (`BUG-57`), on the two servers, the second
+  one virtual: beside each other at 100 and 150 %, 150 and 100, 125 and 175, and 100
+  and 200, and one above the other at 125 and 150. The window was dragged slowly,
+  thrown, and shaken over the edge, 55 times on each server, and sent with `Win+Shift`
+  and an arrow; the scale was changed under it; its monitor was unplugged and plugged in
+  again, also while the window was minimised. It had its exact size every time, stayed
+  under the cursor, and the note kept its text. On Server 2025 most of that went wrong
+  without the fix.
 * **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
   letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
-  a build without `BUG-47` saved none. On Windows 11 ARM64 a click was lost when the
-  machine stood still for over a second, which is how `BUG-54` was found. That fix and
-  the one of `BUG-55` were tried in the program under Wine, not on Windows, beside a
-  build without them. Stopped for a second in the middle of a click, it picked the
-  note. Closed twice at once, with `Alt+F4` or `Ctrl+Q` held down, or twice while it
-  was minimised, it asked and kept the edit. The other build did neither. `BUG-56` has
-  been checked by the suite alone.
+  a build without `BUG-47` saved none. The program was stopped for 0.7 to 2.5 seconds
+  in the middle of a click on a note, and right before one, with the pointer on
+  [Settings] by the time it went on: it opened the note every time (`BUG-54`, found
+  when a machine stood still for over a second).
+* **Closing over unsaved text** (§12, `BUG-55`): with a double click on `✕`, with
+  `Alt+F4` and with `Ctrl+Q` held down for three seconds, with letters typed in the same
+  moment, and with the message the taskbar sends, twice, to the minimised window. The
+  window stayed, asked, and had every letter; one more press, a second or more after the
+  question, closed it. A build without the fix, tried under Wine, was gone each time.
+* **A finger** (`BUG-56`), injected: held on the text for a second it opened the menu,
+  and [Copy] there copied the note, both in and out of edit mode.
 * **Fonts** (§12): a note in Japanese is readable in the Japanese interface with
   the face each of the three Windows brings (`BUG-45`).
 * **Typing in Japanese** (§12), with Microsoft's input method: words composed,
@@ -3916,8 +3929,9 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   takes its folder with it when it is removed.
 * **A display adapter switched off and on again** under an open editor, on Server
   2025: the window went on and the edit was saved (`BUG-26`).
-* **The suite**: 1610 passed, 0 failed, 29 ignored on Windows 11 ARM64, the first
-  run on that architecture, and the same on `windows-latest`.
+* **The suite**: 1646 passed, 0 failed, 29 ignored on Windows 11 ARM64, and the same on
+  `windows-latest`; the decryptor's own, with no `--skip`: 491 passed, 0 failed, 10
+  ignored on Windows 11 ARM64.
 
 ---
 
