@@ -1,0 +1,107 @@
+name: One-off checks
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. What the first walk on real Windows left open.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          if ($arch -eq 'arm64') { rustup target add aarch64-pc-windows-msvc }
+          .\packaging\msix\build-msix.ps1 -Architecture $arch -SignForLocalTest
+          New-Item -ItemType Directory out | Out-Null
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64"
+          $makeappx = Get-ChildItem "$kits\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          $signtools = Get-ChildItem "$kits\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending
+          $certs = Get-ChildItem Cert:\CurrentUser\My | Where-Object FriendlyName -eq 'AgamemLock LOCAL TEST ONLY'
+          foreach ($cert in $certs) { Export-Certificate -Cert $cert -FilePath "out\$($cert.Thumbprint).cer" | Out-Null }
+          function Pack([string]$from, [string]$to) {
+            & $makeappx.FullName pack /d $from /p $to /o | Select-Object -Last 1
+            foreach ($signtool in $signtools) {
+              & $signtool.FullName sign /fd SHA256 /sha1 @($certs)[0].Thumbprint $to
+              if ($LASTEXITCODE -eq 0) { break }
+            }
+          }
+          Copy-Item "dist\msix\AgamemLock-*-$arch.msix" "out\this-$arch.msix"
+          Copy-Item "dist\msix\layout-$arch\agamemlock.exe" "out\new-$arch.exe"
+          $manifest = (Resolve-Path "dist\msix\layout-$arch\AppxManifest.xml").Path
+          $text = [IO.File]::ReadAllText($manifest)
+          [IO.File]::WriteAllText($manifest, ($text -creplace '(\s)Version="[\d.]+"', '$1Version="9.9.9.0"'))
+          Pack "dist\msix\layout-$arch" "out\next-$arch.msix"
+          if ($arch -eq 'x64') {
+            New-Item -ItemType Directory probe | Out-Null
+            Copy-Item -Recurse "dist\msix\layout-$arch\Assets" probe\Assets
+            & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:probe\probe.exe .github\scratch\probe.cs
+            $text = $text -replace 'Name="RomanIvat.AgamemLockOfflineEncryptedNotes"', 'Name="AgamemLock.Probe"' -replace 'ProcessorArchitecture="\w+"', 'ProcessorArchitecture="neutral"' -replace 'Executable="agamemlock\.exe"', 'Executable="probe.exe"' -replace 'Application Id="AgamemLock"', 'Application Id="Probe"' -replace '(?s)<Extensions>.*?</Extensions>', ''
+            foreach ($n in 1, 2) {
+              [IO.File]::WriteAllText("$PWD\probe\AppxManifest.xml", ($text -creplace '(\s)Version="[\d.]+"', "`$1Version=`"$n.0.0.0`""))
+              Pack probe "out\probe-$n.msix"
+            }
+          }
+          Get-ChildItem out | Format-Table Name, Length
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: next-${{ matrix.arch }}
+          path: out
+          retention-days: 1
+
+  more:
+    name: ${{ matrix.what }} on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        what: [more, signout, package2, walk]
+        exclude:
+          - os: windows-2022
+            what: walk
+          - os: windows-2025
+            what: walk
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: next-*
+          merge-multiple: true
+          path: built
+      - uses: actions/download-artifact@v8
+        with:
+          name: old
+          path: old
+          run-id: 50958242471
+          github-token: ${{ github.token }}
+      - name: Walk
+        shell: pwsh
+        run: |
+          $arch = if ('${{ matrix.os }}' -like '*arm') { 'arm64' } else { 'x64' }
+          $vault = "$PWD\src\stress\testdata\vault-4.0.0.bin"
+          Get-ChildItem built, old -Recurse -File | Format-Table FullName, Length
+          if ('${{ matrix.what }}' -eq 'package2') {
+            .\.github\scratch\package2.ps1 -Packages "$PWD\built" -Arch $arch -Vault $vault
+          } else {
+            .\.github\scratch\${{ matrix.what }}.ps1 -Exe "$PWD\built\new-$arch.exe" -Old "$PWD\old\$arch.exe" -Vault $vault
+          }
