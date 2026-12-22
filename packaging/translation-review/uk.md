@@ -217,7 +217,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 628 keys
+## The catalogue — 623 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -596,37 +596,33 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `lock_job_incomplete_why` | The vault was locked. The operation it waited for did not complete: {reason} | Сховище заблоковано. Операція, на яку воно чекало, не завершилася: {reason} |
 | `wiki_1_title` | Note list | Список нотаток |
 | `wiki_1_1_label` | [+]  New note | [+]  Нова нотатка |
-| `wiki_1_1_text` | Creates a note; greyed out at 999 notes. | Створює нотатку; неактивна при 999 нотатках. |
+| `wiki_1_1_text` | Creates a note, up to 999. | Створює нотатку, до 999. |
 | `wiki_1_2_label` | [🔍]  Search | [🔍]  Пошук |
-| `wiki_1_2_text` | Opens the search bar, which filters the list. | Відкриває рядок пошуку, що фільтрує список. |
+| `wiki_1_2_text` | Finds notes by title; tick Content to search the text too. | Шукає за назвою; з «Вміст» і в тексті нотаток. |
 | `wiki_1_3_label` | [⇅]  Sort | [⇅]  Сортування |
-| `wiki_1_3_text` | Newest or oldest first, by most recently changed. | Спершу новіші або старіші, за часом зміни. |
-| `wiki_1_4_label` | [Edit] / [Save] | [Редаг.] / [Збер.] |
-| `wiki_1_4_text` | Edit the selected note, then save it. | Редагуйте вибрану нотатку й збережіть. |
-| `wiki_1_5_label` | [🗑]  Delete | [🗑]  Видалити |
-| `wiki_1_5_text` | Deletes the selected note after a confirmation. | Видаляє вибрану нотатку після підтвердження. |
-| `wiki_1_6_label` | Search: titles or content | Пошук: назви або вміст |
-| `wiki_1_6_text` | Content reads every note on each keystroke. | «Вміст» читає всі нотатки за кожного натискання клавіші. |
+| `wiki_1_3_text` | Puts the newest or the oldest changes first. | Спершу новіші або спершу старіші зміни. |
+| `wiki_1_4_label` | [🗑]  Delete | [🗑]  Видалити |
+| `wiki_1_4_text` | Deletes the selected note after a confirmation. | Видаляє вибрану нотатку після підтвердження. |
 | `wiki_2_title` | Editing | Редагування |
 | `wiki_2_1_label` | Viewing | Перегляд |
-| `wiki_2_1_text` | A note opens read-only; you can select and copy. | Нотатка відкривається для читання; можна виділити й скопіювати. |
-| `wiki_2_2_label` | Editing | Редагування |
-| `wiki_2_2_text` | Opens the note to edit; one Save writes title and text. | Відкриває нотатку для змін; одне «Зберегти» записує назву й текст. |
-| `wiki_2_3_label` | [↩] [↪]  Undo and Redo | [↩] [↪]  Скасувати й повторити |
-| `wiki_2_3_text` | Takes back or redoes a change, while editing. | Скасовує або повторює зміну під час редагування. |
+| `wiki_2_1_text` | A note opens read-only; you can select and copy. | Нотатку можна читати, виділяти й копіювати. |
+| `wiki_2_2_label` | [Edit] / [Save] | [Редаг.] / [Збер.] |
+| `wiki_2_2_text` | Opens the note for changes; saves its title and text. | Відкриває нотатку для змін; зберігає назву й текст. |
+| `wiki_2_3_label` | [↩] [↪]  Undo, Redo | [↩] [↪]  Скасувати |
+| `wiki_2_3_text` | Takes a change back or repeats it, while editing. | Скасовує або повторює зміну під час редагування. |
 | `wiki_2_4_label` | Right-click menu | Контекстне меню |
-| `wiki_2_4_text` | Copy; Paste too while editing. | Копіювати; під час редагування ще й Вставити. |
+| `wiki_2_4_text` | Copy; while editing, Paste too. | Копіювати; під час редагування ще й Вставити. |
 | `wiki_2_5_label` | Unsaved Changes | Незбережені зміни |
-| `wiki_2_5_text` | Asked before leaving an edited note: save or discard. | Перед виходом зі зміненої нотатки: зберегти чи відкинути? |
+| `wiki_2_5_text` | Leaving an edited note asks: save or discard. | Перед виходом зі зміненої нотатки: зберегти чи ні. |
 | `wiki_3_title` | Exchange | Обмін |
 | `wiki_3_1_label` | Send | Надіслати |
-| `wiki_3_1_text` | Writes the note to a file encrypted for one contact. | Записує нотатку у файл, зашифрований для одного контакту. |
+| `wiki_3_1_text` | Writes the note to a file encrypted for one contact. | Записує нотатку у файл, зашифрований для контакту. |
 | `wiki_3_2_label` | Get | Отримати |
 | `wiki_3_2_text` | Opens an .agasec exchange file. | Відкриває файл обміну .agasec. |
 | `wiki_3_3_label` | My Identity | Моя ідентичність |
-| `wiki_3_3_text` | Your public key, to share; [Copy] copies it. | Ваш відкритий ключ, щоб ним ділитися; [Копіювати] копіює його. |
+| `wiki_3_3_text` | Your public key, to share; [Copy] copies it. | Ваш відкритий ключ для обміну; [Копіювати] копіює. |
 | `wiki_3_4_label` | Contacts | Контакти |
-| `wiki_3_4_text` | [Verify] asks you to confirm the fingerprint you checked. | [Перевірити] просить підтвердити звірений відбиток. |
+| `wiki_3_4_text` | [Verify] confirms the fingerprint you have checked. | [Перевірити] підтверджує звірений вами відбиток. |
 | `wiki_3_5_label` | Add Contact | Додати контакт |
 | `wiki_3_5_text` | A name and their agamem1… key. | Ім’я та ключ agamem1… контакту. |
 | `wiki_3_note` | AgamemLock never sends files; you pass them on and verify each contact yourself. | AgamemLock ніколи не надсилає файлів: їх передаєте й кожен контакт звіряєте ви. |
@@ -637,36 +633,34 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `wiki_4_2_text` | Changes the password the vault opens with. | Змінює пароль, яким відкривається сховище. |
 | `wiki_4_3_label` | TPM Protection | Захист TPM |
 | `wiki_4_3_text` | Ties the vault to this computer's chip. | Прив’язує сховище до чипа цього комп’ютера. |
-| `wiki_4_4_label` | Backup vault | Резервна копія |
-| `wiki_4_4_text` | A copy that needs its password and recovery code. | Копія, якій потрібні її пароль і код відновлення. |
-| `wiki_4_5_label` | Restore vault | Відновити сховище |
-| `wiki_4_5_text` | Replaces the vault with a backup. | Замінює сховище резервною копією. |
-| `wiki_4_6_label` | The flame | Полум’я |
-| `wiki_4_6_text` | Bottom-right; destroys the vault after two confirmations. | Унизу праворуч; знищує сховище після двох підтверджень. |
-| `wiki_4_7_label` | Help row | Рядок довідки |
-| `wiki_4_7_text` | Shortcuts, this wiki, and About. | Клавіші, цей довідник і «Про програму». |
-| `wiki_4_8_label` | Vault Info | Про сховище |
-| `wiki_4_8_text` | Usage, vault ID, creation date; copies the folder path. | Заповненість, ID сховища, дата створення; копіює шлях до теки. |
-| `wiki_4_9_label` | Screenshot prevention | Захист від знімків |
-| `wiki_4_9_text` | On by default, can be turned off in Settings; left out of captures. | Типово ввімкнено; вимикається в Налаштуваннях. Не в знімках. |
+| `wiki_4_4_label` | Tag Names | Назви міток |
+| `wiki_4_4_text` | Renames the tags you mark notes with. | Перейменовує мітки, якими ви позначаєте нотатки. |
+| `wiki_4_5_label` | Screen capture | Захоплення екрана |
+| `wiki_4_5_text` | Blocked by default; Settings can allow it. | Типово заблоковане; дозволяється в Налаштуваннях. |
+| `wiki_4_6_label` | Backup vault | Резервна копія |
+| `wiki_4_6_text` | A copy that needs its password and recovery code. | Копія, якій потрібні її пароль і код відновлення. |
+| `wiki_4_7_label` | Restore vault | Відновити сховище |
+| `wiki_4_7_text` | Replaces the vault with a backup. | Замінює сховище резервною копією. |
+| `wiki_4_8_label` | Delete leftover files | Залишкові файли |
+| `wiki_4_8_text` | Removes old vault copies left beside the vault. | Видаляє старі копії сховища, що лишилися поруч. |
+| `wiki_4_9_label` | The flame | Полум’я |
+| `wiki_4_9_text` | Bottom right; destroys the vault after two confirmations. | Унизу праворуч; двічі перепитує і знищує сховище. |
 | `wiki_5_title` | Passwords | Паролі |
-| `wiki_5_1_label` | Every new password | Кожен новий пароль |
-| `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything. | 12+ з A-Z, a-z, 0-9 і спецсимволом або 20+ будь-яких. |
-| `wiki_5_2_label` | Never | Ніколи |
-| `wiki_5_2_text` | One character 3 times in a row, or a non-ASCII character. | Символ 3 рази поспіль або символ не з ASCII. |
+| `wiki_5_1_label` | A new password | Новий пароль |
+| `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or any 20+. | 12+ з A-Z, a-z, 0-9 і спецсимволом або будь-які 20+. |
+| `wiki_5_2_label` | Not accepted | Не приймається |
+| `wiki_5_2_text` | One character 3 times in a row; non-ASCII characters. | Символ 3 рази поспіль; символи не з ASCII. |
 | `wiki_6_title` | Status bar and always on | Рядок стану й те, що діє завжди |
 | `wiki_6_1_label` | [🔒]  Lock | [🔒]  Блокування |
 | `wiki_6_1_text` | Locks now and clears the clipboard. | Блокує одразу й очищає буфер обміну. |
-| `wiki_6_2_label` | auto-lock countdown | відлік автоблокування |
-| `wiki_6_2_text` | Time left before the vault locks itself. | Скільки лишилося до самоблокування сховища. |
-| `wiki_6_3_label` | Clipboard clears itself | Буфер очищається сам |
-| `wiki_6_3_text` | 30 seconds after a copy, or at once on lock. | За 30 секунд після копіювання або одразу при блокуванні. |
-| `wiki_6_5_label` | Wrong-password delay | Затримка за хибний пароль |
-| `wiki_6_5_text` | Up to eight hours; the count is in the vault. | До восьми годин; лічильник у сховищі. |
-| `wiki_6_6_label` | Auto-lock countdown | Відлік автоблокування |
-| `wiki_6_6_text` | Turns red in its last minute. | Червоніє в останню хвилину. |
+| `wiki_6_2_label` | Auto-lock countdown | Відлік |
+| `wiki_6_2_text` | Time left before the lock; red in the last minute. | Час до автоблокування; червоний в останню хвилину. |
+| `wiki_6_3_label` | Clipboard | Буфер обміну |
+| `wiki_6_3_text` | Clears itself 30 seconds after a copy, and on lock. | Очищується за 30 с після копіювання й при блокуванні. |
+| `wiki_6_4_label` | Wrong password | Хибний пароль |
+| `wiki_6_4_text` | A delay of up to eight hours; the count is in the vault. | Затримка до восьми годин; лічильник у сховищі. |
 | `about_1_title` | What it is | Що це |
-| `about_1_text` | An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them — not you, not the author. | Зашифрований блокнот: ваші нотатки в одному зашифрованому файлі на цьому комп’ютері. Забудете головний пароль — і ніхто їх не відновить: ні ви, ні автор. |
+| `about_1_text` | An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them. | Зашифрований блокнот: ваші нотатки в одному зашифрованому файлі на цьому комп’ютері. Забудете пароль — ніхто їх не відновить. |
 | `about_2_title` | Offline | Офлайн |
 | `about_2_text` | No network code: no internet access, account, cloud or telemetry. | Без мережевого коду, інтернету, реєстрації, хмари й телеметрії. |
 | `about_3_title` | Vault and backups | Сховище й копії |
@@ -678,7 +672,9 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `info_on` | On | Увімк. |
 | `info_off` | Off | Вимк. |
 | `about_footer` | Windows 10/11, x86-64 and ARM64 · Version {version} · Licence: {licence} · Author: Roman Ivat | Windows 10/11, x86-64/ARM64 · Версія {version} · Ліцензія: {licence} · Автор: Roman Ivat |
-| `about_legal` | Free software: you may share and change it under GPL-3.0-only. It comes without any warranty and has not been independently audited; how you use it is your responsibility. | Вільна програма: її можна поширювати й змінювати за GPL-3.0-only. Без гарантій і без незалежного аудиту; за її використання відповідаєте ви. |
+| `about_summary` | Encrypted notes, and sharing them as files. The program does not go online. | Зашифровані нотатки та обмін ними через файли. Програма не виходить в інтернет. |
+| `about_password` | Only you know the password, and nobody can recover it. | Пароль знаєте лише ви, і відновити його не зможе ніхто. |
+| `about_legal` | Free of charge, GPL-3.0. Provided “as is”, without an independent audit. | Безкоштовно, GPL-3.0. Надається «як є», без незалежного аудиту. |
 | `step_label` | Step {x} of {n} | Крок {x} з {n} |
 | `note_edit` | Edit | Редаг. |
 | `note_save` | Save | Збер. |
@@ -700,7 +696,6 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `wait_until_enable_tpm` | Wait until enabling TPM protection finishes. | Зачекайте, доки завершиться увімкнення захисту TPM. |
 | `wait_until_disable_tpm` | Wait until disabling TPM protection finishes. | Зачекайте, доки завершиться вимкнення захисту TPM. |
 | `settings_enable_capture` | Block Screen Capture | Блокувати захоплення екрана |
-| `settings_disable_capture` | Allow Screen Capture | Дозволити захоплення екрана |
 | `enable_capture_title` | Block Screen Capture | Блокувати захоплення екрана |
 | `disable_capture_title` | Allow Screen Capture | Дозволити захоплення екрана |
 | `capture_blocks` | While this vault is open, Windows hides the AgamemLock window from screenshots, screen recording and screen sharing. | Поки це сховище відкрите, Windows ховає вікно AgamemLock від знімків екрана, запису екрана й демонстрації екрана. |

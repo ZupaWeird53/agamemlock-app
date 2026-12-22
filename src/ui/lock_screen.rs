@@ -832,16 +832,13 @@ fn show_replace_vault_dialog(ctx: &egui::Context, app: &mut crate::app::App) {
     // out of this dialog it destroys nothing — only the armed button does, and
     // only once `CONFIRM` has been typed. No `\u{2190} Back`: there is no
     // Settings on the unlock screen, because there is no open vault.
-    let mut open = true;
     let mut abandoned = false;
 
-    let shown = egui::Window::new(t().replace_title)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .min_width(400.0)
-        .show(ctx, |ui| {
+    let crossed = crate::ui::closable_dialog(
+        ctx,
+        t().replace_title,
+        |w| w.min_width(400.0),
+        |ui| {
             ui.label(
                 RichText::new(t().replace_exists)
                     .color(DANGER)
@@ -931,10 +928,10 @@ fn show_replace_vault_dialog(ctx: &egui::Context, app: &mut crate::app::App) {
                     abandoned = true;
                 }
             });
-        });
+        },
+    );
 
-    crate::ui::close_button_hover(ctx, shown.as_ref());
-    if !open || abandoned {
+    if crossed || abandoned {
         app.show_replace_vault_confirm = false;
         app.replace_vault_input.clear();
         app.replace_vault_error.clear();

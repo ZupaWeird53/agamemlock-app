@@ -198,7 +198,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 628 keys
+## The catalogue — 623 keys
 
 From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -577,77 +577,71 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `lock_job_incomplete_why` | The vault was locked. The operation it waited for did not complete: {reason} | La cassaforte è stata bloccata. L'operazione attesa non è terminata: {reason} |
 | `wiki_1_title` | Note list | Elenco note |
 | `wiki_1_1_label` | [+]  New note | [+]  Nuova nota |
-| `wiki_1_1_text` | Creates a note; greyed out at 999 notes. | Crea una nota; disattivato a 999 note. |
+| `wiki_1_1_text` | Creates a note, up to 999. | Crea una nota, fino a 999. |
 | `wiki_1_2_label` | [🔍]  Search | [🔍]  Cerca |
-| `wiki_1_2_text` | Opens the search bar, which filters the list. | Apre la barra di ricerca, che filtra l'elenco. |
+| `wiki_1_2_text` | Finds notes by title; tick Content to search the text too. | Cerca nei titoli; con «Contenuto» anche nel testo. |
 | `wiki_1_3_label` | [⇅]  Sort | [⇅]  Ordina |
-| `wiki_1_3_text` | Newest or oldest first, by most recently changed. | Più recenti o meno recenti prima, per ultima modifica. |
-| `wiki_1_4_label` | [Edit] / [Save] | [Modif.] / [Salva] |
-| `wiki_1_4_text` | Edit the selected note, then save it. | Modifica la nota scelta, poi salvala. |
-| `wiki_1_5_label` | [🗑]  Delete | [🗑]  Elimina |
-| `wiki_1_5_text` | Deletes the selected note after a confirmation. | Elimina la nota scelta dopo una conferma. |
-| `wiki_1_6_label` | Search: titles or content | Cerca: titoli o contenuto |
-| `wiki_1_6_text` | Content reads every note on each keystroke. | «Contenuto» legge ogni nota a ogni tasto. |
+| `wiki_1_3_text` | Puts the newest or the oldest changes first. | Prima le modifiche più recenti o le meno recenti. |
+| `wiki_1_4_label` | [🗑]  Delete | [🗑]  Elimina |
+| `wiki_1_4_text` | Deletes the selected note after a confirmation. | Elimina la nota scelta dopo una conferma. |
 | `wiki_2_title` | Editing | Modifica |
 | `wiki_2_1_label` | Viewing | Lettura |
-| `wiki_2_1_text` | A note opens read-only; you can select and copy. | La nota si apre in sola lettura; puoi selezionare e copiare. |
-| `wiki_2_2_label` | Editing | Modifica |
-| `wiki_2_2_text` | Opens the note to edit; one Save writes title and text. | Apre la nota da modificare; un Salva scrive titolo e testo. |
-| `wiki_2_3_label` | [↩] [↪]  Undo and Redo | [↩] [↪]  Annulla e Ripeti |
-| `wiki_2_3_text` | Takes back or redoes a change, while editing. | Annulla o ripete una modifica mentre modifichi. |
+| `wiki_2_1_text` | A note opens read-only; you can select and copy. | La nota si legge soltanto; puoi selezionare e copiare. |
+| `wiki_2_2_label` | [Edit] / [Save] | [Modif.] / [Salva] |
+| `wiki_2_2_text` | Opens the note for changes; saves its title and text. | Apre la nota da modificare; salva titolo e testo. |
+| `wiki_2_3_label` | [↩] [↪]  Undo, Redo | [↩] [↪]  Annulla, Ripeti |
+| `wiki_2_3_text` | Takes a change back or repeats it, while editing. | Annulla o ripete una modifica durante la modifica. |
 | `wiki_2_4_label` | Right-click menu | Menu tasto destro |
-| `wiki_2_4_text` | Copy; Paste too while editing. | Copia; anche Incolla durante la modifica. |
+| `wiki_2_4_text` | Copy; while editing, Paste too. | Copia; durante la modifica anche Incolla. |
 | `wiki_2_5_label` | Unsaved Changes | Modifiche non salvate |
-| `wiki_2_5_text` | Asked before leaving an edited note: save or discard. | Chiesto prima di lasciare una nota modificata: salva o scarta. |
+| `wiki_2_5_text` | Leaving an edited note asks: save or discard. | Uscendo da una nota modificata: salva o scarta. |
 | `wiki_3_title` | Exchange | Scambio |
 | `wiki_3_1_label` | Send | Invia |
 | `wiki_3_1_text` | Writes the note to a file encrypted for one contact. | Scrive la nota in un file cifrato per un contatto. |
 | `wiki_3_2_label` | Get | Ricevi |
 | `wiki_3_2_text` | Opens an .agasec exchange file. | Apre un file di scambio .agasec. |
 | `wiki_3_3_label` | My Identity | La mia identità |
-| `wiki_3_3_text` | Your public key, to share; [Copy] copies it. | La tua chiave pubblica, da condividere; [Copia] la copia. |
+| `wiki_3_3_text` | Your public key, to share; [Copy] copies it. | La tua chiave pubblica da condividere; [Copia] la copia. |
 | `wiki_3_4_label` | Contacts | Contatti |
-| `wiki_3_4_text` | [Verify] asks you to confirm the fingerprint you checked. | [Verifica] ti fa confermare l'impronta controllata. |
+| `wiki_3_4_text` | [Verify] confirms the fingerprint you have checked. | [Verifica] conferma l'impronta che hai controllato. |
 | `wiki_3_5_label` | Add Contact | Aggiungi contatto |
 | `wiki_3_5_text` | A name and their agamem1… key. | Un nome e la sua chiave agamem1… |
 | `wiki_3_note` | AgamemLock never sends files; you pass them on and verify each contact yourself. | AgamemLock non invia mai file: li consegni tu e verifichi tu ogni contatto. |
 | `wiki_4_title` | Settings | Impostazioni |
 | `wiki_4_1_label` | Auto-lock | Blocco automatico |
-| `wiki_4_1_text` | A countdown from unlock, not an idle timer. | Un conto alla rovescia dallo sblocco, non da inattività. |
+| `wiki_4_1_text` | A countdown from unlock, not an idle timer. | Conto alla rovescia dallo sblocco, non da inattività. |
 | `wiki_4_2_label` | Master Password | Password principale |
 | `wiki_4_2_text` | Changes the password the vault opens with. | Cambia la password che apre la cassaforte. |
 | `wiki_4_3_label` | TPM Protection | Protezione TPM |
 | `wiki_4_3_text` | Ties the vault to this computer's chip. | Lega la cassaforte al chip di questo computer. |
-| `wiki_4_4_label` | Backup vault | Backup della cassaforte |
-| `wiki_4_4_text` | A copy that needs its password and recovery code. | Una copia che chiede la sua password e il codice di recupero. |
-| `wiki_4_5_label` | Restore vault | Ripristina cassaforte |
-| `wiki_4_5_text` | Replaces the vault with a backup. | Sostituisce la cassaforte con un backup. |
-| `wiki_4_6_label` | The flame | La fiamma |
-| `wiki_4_6_text` | Bottom-right; destroys the vault after two confirmations. | In basso a destra; distrugge la cassaforte dopo due conferme. |
-| `wiki_4_7_label` | Help row | Riga dell'aiuto |
-| `wiki_4_7_text` | Shortcuts, this wiki, and About. | Scorciatoie, questa guida e Informazioni. |
-| `wiki_4_8_label` | Vault Info | Info cassaforte |
-| `wiki_4_8_text` | Usage, vault ID, creation date; copies the folder path. | Uso, ID, data di creazione; copia il percorso della cartella. |
-| `wiki_4_9_label` | Screenshot prevention | Blocco acquisizioni |
-| `wiki_4_9_text` | On by default, can be turned off in Settings; left out of captures. | Attivo di default; si spegne in Impostazioni. Fuori dalle acquisizioni. |
+| `wiki_4_4_label` | Tag Names | Nomi delle etichette |
+| `wiki_4_4_text` | Renames the tags you mark notes with. | Rinomina le etichette con cui contrassegni le note. |
+| `wiki_4_5_label` | Screen capture | Acquisizioni schermo |
+| `wiki_4_5_text` | Blocked by default; Settings can allow it. | Bloccate di default; si consentono in Impostazioni. |
+| `wiki_4_6_label` | Backup vault | Backup cassaforte |
+| `wiki_4_6_text` | A copy that needs its password and recovery code. | Una copia che chiede la sua password e il suo codice. |
+| `wiki_4_7_label` | Restore vault | Ripristina cassaforte |
+| `wiki_4_7_text` | Replaces the vault with a backup. | Sostituisce la cassaforte con un backup. |
+| `wiki_4_8_label` | Delete leftover files | Elimina file residui |
+| `wiki_4_8_text` | Removes old vault copies left beside the vault. | Rimuove vecchie copie rimaste accanto alla cassaforte. |
+| `wiki_4_9_label` | The flame | La fiamma |
+| `wiki_4_9_text` | Bottom right; destroys the vault after two confirmations. | In basso a destra; chiede due volte e distrugge la cassaforte. |
 | `wiki_5_title` | Passwords | Password |
-| `wiki_5_1_label` | Every new password | Ogni nuova password |
-| `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything. | 12+ con A-Z, a-z, 0-9 e un simbolo, o 20+ qualsiasi. |
-| `wiki_5_2_label` | Never | Mai |
-| `wiki_5_2_text` | One character 3 times in a row, or a non-ASCII character. | Un carattere 3 volte di fila, o un carattere non ASCII. |
+| `wiki_5_1_label` | A new password | Nuova password |
+| `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or any 20+. | 12+ con A-Z, a-z, 0-9 e un simbolo, o 20+ qualsiasi. |
+| `wiki_5_2_label` | Not accepted | Non accettati |
+| `wiki_5_2_text` | One character 3 times in a row; non-ASCII characters. | Un carattere 3 volte di fila; caratteri non ASCII. |
 | `wiki_6_title` | Status bar and always on | Barra di stato e funzioni sempre attive |
 | `wiki_6_1_label` | [🔒]  Lock | [🔒]  Blocca |
 | `wiki_6_1_text` | Locks now and clears the clipboard. | Blocca subito e svuota gli appunti. |
-| `wiki_6_2_label` | auto-lock countdown | conto alla rovescia del blocco |
-| `wiki_6_2_text` | Time left before the vault locks itself. | Tempo prima che la cassaforte si blocchi da sola. |
-| `wiki_6_3_label` | Clipboard clears itself | Gli appunti si svuotano da soli |
-| `wiki_6_3_text` | 30 seconds after a copy, or at once on lock. | 30 secondi dopo una copia, o subito al blocco. |
-| `wiki_6_5_label` | Wrong-password delay | Attesa dopo password errate |
-| `wiki_6_5_text` | Up to eight hours; the count is in the vault. | Fino a otto ore; il conteggio è nella cassaforte. |
-| `wiki_6_6_label` | Auto-lock countdown | Conto alla rovescia del blocco |
-| `wiki_6_6_text` | Turns red in its last minute. | Diventa rosso nell'ultimo minuto. |
+| `wiki_6_2_label` | Auto-lock countdown | Conto alla rovescia |
+| `wiki_6_2_text` | Time left before the lock; red in the last minute. | Tempo prima del blocco; rosso nell'ultimo minuto. |
+| `wiki_6_3_label` | Clipboard | Appunti |
+| `wiki_6_3_text` | Clears itself 30 seconds after a copy, and on lock. | Si svuotano 30 s dopo una copia e al blocco. |
+| `wiki_6_4_label` | Wrong password | Password errata |
+| `wiki_6_4_text` | A delay of up to eight hours; the count is in the vault. | Attesa fino a otto ore; il conteggio è nella cassaforte. |
 | `about_1_title` | What it is | Che cos'è |
-| `about_1_text` | An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them — not you, not the author. | Un blocco note cifrato: le tue note in un unico file cifrato su questo computer. Se dimentichi la password principale nessuno può recuperarle, né tu né l'autore. |
+| `about_1_text` | An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them. | Un blocco note cifrato: le tue note in un unico file cifrato su questo computer. Se dimentichi la password principale nessuno può recuperarle. |
 | `about_2_title` | Offline | Offline |
 | `about_2_text` | No network code: no internet access, account, cloud or telemetry. | Nessun codice di rete: niente internet, account, cloud o telemetria. |
 | `about_3_title` | Vault and backups | Cassaforte e backup |
@@ -659,7 +653,9 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `info_on` | On | Attiva |
 | `info_off` | Off | Disattiva |
 | `about_footer` | Windows 10/11, x86-64 and ARM64 · Version {version} · Licence: {licence} · Author: Roman Ivat | Windows 10/11, x86-64/ARM64 · Versione {version} · Licenza: {licence} · Autore: Roman Ivat |
-| `about_legal` | Free software: you may share and change it under GPL-3.0-only. It comes without any warranty and has not been independently audited; how you use it is your responsibility. | Software libero: puoi condividerlo e modificarlo secondo la GPL-3.0-only. È fornito senza alcuna garanzia e senza audit indipendente; come lo usi è una tua responsabilità. |
+| `about_summary` | Encrypted notes, and sharing them as files. The program does not go online. | Note cifrate e il loro scambio tramite file. Il programma non si collega a internet. |
+| `about_password` | Only you know the password, and nobody can recover it. | Solo tu conosci la password e nessuno può recuperarla. |
+| `about_legal` | Free of charge, GPL-3.0. Provided “as is”, without an independent audit. | Gratuito, GPL-3.0. Fornito «così com'è», senza audit indipendente. |
 | `step_label` | Step {x} of {n} | Passo {x} di {n} |
 | `note_edit` | Edit | Modif. |
 | `note_save` | Save | Salva |
@@ -681,7 +677,6 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `wait_until_enable_tpm` | Wait until enabling TPM protection finishes. | Attendi la fine dell'attivazione della protezione TPM. |
 | `wait_until_disable_tpm` | Wait until disabling TPM protection finishes. | Attendi la fine della disattivazione della protezione TPM. |
 | `settings_enable_capture` | Block Screen Capture | Blocca acquisizioni schermo |
-| `settings_disable_capture` | Allow Screen Capture | Consenti acquisizioni schermo |
 | `enable_capture_title` | Block Screen Capture | Blocca acquisizioni schermo |
 | `disable_capture_title` | Allow Screen Capture | Consenti acquisizioni schermo |
 | `capture_blocks` | While this vault is open, Windows hides the AgamemLock window from screenshots, screen recording and screen sharing. | Finché questa cassaforte è aperta, Windows nasconde la finestra di AgamemLock a screenshot, registrazioni e condivisione dello schermo. |

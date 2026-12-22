@@ -810,28 +810,24 @@ catalogue! {
 
     wiki_1_title: Text = "Note list";
     wiki_1_1_label: Text = "[+]  New note";
-    wiki_1_1_text: Text = "Creates a note; greyed out at 999 notes.";
+    wiki_1_1_text: Text = "Creates a note, up to 999.";
     wiki_1_2_label: Text = "[\u{1F50D}]  Search";
-    wiki_1_2_text: Text = "Opens the search bar, which filters the list.";
+    wiki_1_2_text: Text = "Finds notes by title; tick Content to search the text too.";
     wiki_1_3_label: Text = "[\u{21C5}]  Sort";
-    wiki_1_3_text: Text = "Newest or oldest first, by most recently changed.";
-    wiki_1_4_label: Text = "[Edit] / [Save]";
-    wiki_1_4_text: Text = "Edit the selected note, then save it.";
-    wiki_1_5_label: Text = "[\u{1F5D1}]  Delete";
-    wiki_1_5_text: Text = "Deletes the selected note after a confirmation.";
-    wiki_1_6_label: Text = "Search: titles or content";
-    wiki_1_6_text: Text = "Content reads every note on each keystroke.";
+    wiki_1_3_text: Text = "Puts the newest or the oldest changes first.";
+    wiki_1_4_label: Text = "[\u{1F5D1}]  Delete";
+    wiki_1_4_text: Text = "Deletes the selected note after a confirmation.";
     wiki_2_title: Text = "Editing";
     wiki_2_1_label: Text = "Viewing";
     wiki_2_1_text: Text = "A note opens read-only; you can select and copy.";
-    wiki_2_2_label: Text = "Editing";
-    wiki_2_2_text: Text = "Opens the note to edit; one Save writes title and text.";
-    wiki_2_3_label: Text = "[\u{21A9}] [\u{21AA}]  Undo and Redo";
-    wiki_2_3_text: Text = "Takes back or redoes a change, while editing.";
+    wiki_2_2_label: Text = "[Edit] / [Save]";
+    wiki_2_2_text: Text = "Opens the note for changes; saves its title and text.";
+    wiki_2_3_label: Text = "[\u{21A9}] [\u{21AA}]  Undo, Redo";
+    wiki_2_3_text: Text = "Takes a change back or repeats it, while editing.";
     wiki_2_4_label: Text = "Right-click menu";
-    wiki_2_4_text: Text = "Copy; Paste too while editing.";
+    wiki_2_4_text: Text = "Copy; while editing, Paste too.";
     wiki_2_5_label: Text = "Unsaved Changes";
-    wiki_2_5_text: Text = "Asked before leaving an edited note: save or discard.";
+    wiki_2_5_text: Text = "Leaving an edited note asks: save or discard.";
     wiki_3_title: Text = "Exchange";
     wiki_3_1_label: Text = "Send";
     wiki_3_1_text: Text = "Writes the note to a file encrypted for one contact.";
@@ -840,7 +836,7 @@ catalogue! {
     wiki_3_3_label: Text = "My Identity";
     wiki_3_3_text: Text = "Your public key, to share; [Copy] copies it.";
     wiki_3_4_label: Text = "Contacts";
-    wiki_3_4_text: Text = "[Verify] asks you to confirm the fingerprint you checked.";
+    wiki_3_4_text: Text = "[Verify] confirms the fingerprint you have checked.";
     wiki_3_5_label: Text = "Add Contact";
     wiki_3_5_text: Text = "A name and their agamem1\u{2026} key.";
     /// The Exchange section's last line, under no term (disclaimer 5,
@@ -853,36 +849,34 @@ catalogue! {
     wiki_4_2_text: Text = "Changes the password the vault opens with.";
     wiki_4_3_label: Text = "TPM Protection";
     wiki_4_3_text: Text = "Ties the vault to this computer's chip.";
-    wiki_4_4_label: Text = "Backup vault";
-    wiki_4_4_text: Text = "A copy that needs its password and recovery code.";
-    wiki_4_5_label: Text = "Restore vault";
-    wiki_4_5_text: Text = "Replaces the vault with a backup.";
-    wiki_4_6_label: Text = "The flame";
-    wiki_4_6_text: Text = "Bottom-right; destroys the vault after two confirmations.";
-    wiki_4_7_label: Text = "Help row";
-    wiki_4_7_text: Text = "Shortcuts, this wiki, and About.";
-    wiki_4_8_label: Text = "Vault Info";
-    wiki_4_8_text: Text = "Usage, vault ID, creation date; copies the folder path.";
-    wiki_4_9_label: Text = "Screenshot prevention";
-    wiki_4_9_text: Text = "On by default, can be turned off in Settings; left out of captures.";
+    wiki_4_4_label: Text = "Tag Names";
+    wiki_4_4_text: Text = "Renames the tags you mark notes with.";
+    wiki_4_5_label: Text = "Screen capture";
+    wiki_4_5_text: Text = "Blocked by default; Settings can allow it.";
+    wiki_4_6_label: Text = "Backup vault";
+    wiki_4_6_text: Text = "A copy that needs its password and recovery code.";
+    wiki_4_7_label: Text = "Restore vault";
+    wiki_4_7_text: Text = "Replaces the vault with a backup.";
+    wiki_4_8_label: Text = "Delete leftover files";
+    wiki_4_8_text: Text = "Removes old vault copies left beside the vault.";
+    wiki_4_9_label: Text = "The flame";
+    wiki_4_9_text: Text = "Bottom right; destroys the vault after two confirmations.";
     wiki_5_title: Text = "Passwords";
-    wiki_5_1_label: Text = "Every new password";
-    wiki_5_1_text: Text = "12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything.";
-    wiki_5_2_label: Text = "Never";
-    wiki_5_2_text: Text = "One character 3 times in a row, or a non-ASCII character.";
+    wiki_5_1_label: Text = "A new password";
+    wiki_5_1_text: Text = "12+ with A-Z, a-z, 0-9 and a symbol, or any 20+.";
+    wiki_5_2_label: Text = "Not accepted";
+    wiki_5_2_text: Text = "One character 3 times in a row; non-ASCII characters.";
     wiki_6_title: Text = "Status bar and always on";
     wiki_6_1_label: Text = "[\u{1F512}]  Lock";
     wiki_6_1_text: Text = "Locks now and clears the clipboard.";
-    wiki_6_2_label: Text = "auto-lock countdown";
-    wiki_6_2_text: Text = "Time left before the vault locks itself.";
-    wiki_6_3_label: Text = "Clipboard clears itself";
-    wiki_6_3_text: Text = "30 seconds after a copy, or at once on lock.";
-    wiki_6_5_label: Text = "Wrong-password delay";
-    wiki_6_5_text: Text = "Up to eight hours; the count is in the vault.";
-    wiki_6_6_label: Text = "Auto-lock countdown";
-    wiki_6_6_text: Text = "Turns red in its last minute.";
+    wiki_6_2_label: Text = "Auto-lock countdown";
+    wiki_6_2_text: Text = "Time left before the lock; red in the last minute.";
+    wiki_6_3_label: Text = "Clipboard";
+    wiki_6_3_text: Text = "Clears itself 30 seconds after a copy, and on lock.";
+    wiki_6_4_label: Text = "Wrong password";
+    wiki_6_4_text: Text = "A delay of up to eight hours; the count is in the vault.";
     about_1_title: Text = "What it is";
-    about_1_text: Text = "An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them \u{2014} not you, not the author.";
+    about_1_text: Text = "An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them.";
     about_2_title: Text = "Offline";
     about_2_text: Text = "No network code: no internet access, account, cloud or telemetry.";
     about_3_title: Text = "Vault and backups";
@@ -896,10 +890,12 @@ catalogue! {
     /// `{version}` and `{licence}` are the package's own; the platform line is a
     /// fact and the author's name is a name.
     about_footer: Text = "Windows 10/11, x86-64 and ARM64 \u{00B7} Version {version} \u{00B7} Licence: {licence} \u{00B7} Author: Roman Ivat";
-    /// About's legal line under the footer (`L1`, 2026-12-14): the GPL's
-    /// appropriate legal notice — free to share and change, no warranty — the
-    /// audit disclaimer, and the user's responsibility for use.
-    about_legal: Text = "Free software: you may share and change it under GPL-3.0-only. It comes without any warranty and has not been independently audited; how you use it is your responsibility.";
+    /// About's three closing lines under the footer: what the program is and
+    /// that it does not go online; that nobody can recover the password; and
+    /// the legal line — the price, the licence, no warranty, no audit.
+    about_summary: Text = "Encrypted notes, and sharing them as files. The program does not go online.";
+    about_password: Text = "Only you know the password, and nobody can recover it.";
+    about_legal: Text = "Free of charge, GPL-3.0. Provided \u{201C}as is\u{201D}, without an independent audit.";
 
     // ── Window chrome and note list (composed) ──
 
@@ -948,11 +944,9 @@ catalogue! {
     wait_until_change_password: Text = "Wait until the password change finishes.";
     wait_until_enable_tpm: Text = "Wait until enabling TPM protection finishes.";
     wait_until_disable_tpm: Text = "Wait until disabling TPM protection finishes.";
-    /// The Settings row that turns screen-capture protection on (`REL-04`); it
-    /// names the direction it would take, like the TPM row, and its tick box
-    /// says whether protection is on.
+    /// The Settings row of screen-capture protection (`REL-04`): the same words
+    /// whether it is on or off, and a tick when it is on (`REV-07`).
     settings_enable_capture: Text = "Block Screen Capture";
-    settings_disable_capture: Text = "Allow Screen Capture";
     enable_capture_title: Text = "Block Screen Capture";
     disable_capture_title: Text = "Allow Screen Capture";
     capture_blocks: Text = "While this vault is open, Windows hides the AgamemLock window from screenshots, screen recording and screen sharing.";

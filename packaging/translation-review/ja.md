@@ -178,7 +178,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 628 keys
+## The catalogue — 623 keys
 
 From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -557,77 +557,71 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `lock_job_incomplete_why` | The vault was locked. The operation it waited for did not complete: {reason} | 保管庫をロックしました。待っていた操作は完了しませんでした：{reason} |
 | `wiki_1_title` | Note list | ノート一覧 |
 | `wiki_1_1_label` | [+]  New note | [+]  新しいノート |
-| `wiki_1_1_text` | Creates a note; greyed out at 999 notes. | ノートを作成。999件で無効になります。 |
+| `wiki_1_1_text` | Creates a note, up to 999. | ノートを作成します。最大999件。 |
 | `wiki_1_2_label` | [🔍]  Search | [🔍]  検索 |
-| `wiki_1_2_text` | Opens the search bar, which filters the list. | 検索バーを開き、一覧を絞り込みます。 |
+| `wiki_1_2_text` | Finds notes by title; tick Content to search the text too. | タイトルを検索。「本文」をオンにすると本文も検索。 |
 | `wiki_1_3_label` | [⇅]  Sort | [⇅]  並べ替え |
-| `wiki_1_3_text` | Newest or oldest first, by most recently changed. | 最終変更の新しい順または古い順。 |
-| `wiki_1_4_label` | [Edit] / [Save] | [編集] / [保存] |
-| `wiki_1_4_text` | Edit the selected note, then save it. | 選んだノートを編集して保存します。 |
-| `wiki_1_5_label` | [🗑]  Delete | [🗑]  削除 |
-| `wiki_1_5_text` | Deletes the selected note after a confirmation. | 確認のあと、選んだノートを削除します。 |
-| `wiki_1_6_label` | Search: titles or content | 検索：タイトルまたは本文 |
-| `wiki_1_6_text` | Content reads every note on each keystroke. | 本文はキー入力ごとに全ノートを読みます。 |
+| `wiki_1_3_text` | Puts the newest or the oldest changes first. | 変更の新しい順または古い順に並べます。 |
+| `wiki_1_4_label` | [🗑]  Delete | [🗑]  削除 |
+| `wiki_1_4_text` | Deletes the selected note after a confirmation. | 確認のあと、選んだノートを削除します。 |
 | `wiki_2_title` | Editing | 編集 |
 | `wiki_2_1_label` | Viewing | 閲覧 |
-| `wiki_2_1_text` | A note opens read-only; you can select and copy. | ノートは読み取り専用で開き、選択とコピーができます。 |
-| `wiki_2_2_label` | Editing | 編集 |
-| `wiki_2_2_text` | Opens the note to edit; one Save writes title and text. | ノートを編集用に開き、1回の保存でタイトルと本文を書き込みます。 |
-| `wiki_2_3_label` | [↩] [↪]  Undo and Redo | [↩] [↪]  元に戻す・やり直し |
-| `wiki_2_3_text` | Takes back or redoes a change, while editing. | 編集中の変更を取り消し、またはやり直します。 |
+| `wiki_2_1_text` | A note opens read-only; you can select and copy. | 読み取り専用で開き、選択とコピーができます。 |
+| `wiki_2_2_label` | [Edit] / [Save] | [編集] / [保存] |
+| `wiki_2_2_text` | Opens the note for changes; saves its title and text. | ノートを編集用に開き、タイトルと本文を保存します。 |
+| `wiki_2_3_label` | [↩] [↪]  Undo, Redo | [↩] [↪]  元に戻す |
+| `wiki_2_3_text` | Takes a change back or repeats it, while editing. | 編集中の変更を取り消し、またはやり直します。 |
 | `wiki_2_4_label` | Right-click menu | 右クリックメニュー |
-| `wiki_2_4_text` | Copy; Paste too while editing. | コピー。編集中は貼り付けも。 |
+| `wiki_2_4_text` | Copy; while editing, Paste too. | コピー。編集中は貼り付けも。 |
 | `wiki_2_5_label` | Unsaved Changes | 未保存の変更 |
-| `wiki_2_5_text` | Asked before leaving an edited note: save or discard. | 編集したノートを離れる前に、保存か破棄かを尋ねます。 |
+| `wiki_2_5_text` | Leaving an edited note asks: save or discard. | 編集したノートを離れる前に、保存か破棄かを尋ねます。 |
 | `wiki_3_title` | Exchange | 交換 |
 | `wiki_3_1_label` | Send | 送信 |
-| `wiki_3_1_text` | Writes the note to a file encrypted for one contact. | ノートを、1人の連絡先のために暗号化したファイルにします。 |
+| `wiki_3_1_text` | Writes the note to a file encrypted for one contact. | 1人の連絡先のために暗号化したファイルを作ります。 |
 | `wiki_3_2_label` | Get | 受信 |
 | `wiki_3_2_text` | Opens an .agasec exchange file. | .agasec 交換ファイルを開きます。 |
 | `wiki_3_3_label` | My Identity | マイID |
 | `wiki_3_3_text` | Your public key, to share; [Copy] copies it. | 共有用の公開鍵。[コピー] でコピーします。 |
 | `wiki_3_4_label` | Contacts | 連絡先 |
-| `wiki_3_4_text` | [Verify] asks you to confirm the fingerprint you checked. | [確認] で、確かめたフィンガープリントを確定します。 |
+| `wiki_3_4_text` | [Verify] confirms the fingerprint you have checked. | [確認] で、確かめたフィンガープリントを確定します。 |
 | `wiki_3_5_label` | Add Contact | 連絡先を追加 |
 | `wiki_3_5_text` | A name and their agamem1… key. | 名前と相手の agamem1… 鍵。 |
-| `wiki_3_note` | AgamemLock never sends files; you pass them on and verify each contact yourself. | AgamemLock はファイルを一切送信しません。送るのも連絡先の確認もご自身で行います。 |
+| `wiki_3_note` | AgamemLock never sends files; you pass them on and verify each contact yourself. | AgamemLock はファイルを送信しません。送るのも連絡先の確認もご自身で行います。 |
 | `wiki_4_title` | Settings | 設定 |
 | `wiki_4_1_label` | Auto-lock | 自動ロック |
-| `wiki_4_1_text` | A countdown from unlock, not an idle timer. | ロック解除からのカウントダウンで、無操作タイマーではありません。 |
+| `wiki_4_1_text` | A countdown from unlock, not an idle timer. | 解除からのカウントダウン。無操作タイマーではありません。 |
 | `wiki_4_2_label` | Master Password | マスターパスワード |
 | `wiki_4_2_text` | Changes the password the vault opens with. | 保管庫を開くパスワードを変更します。 |
 | `wiki_4_3_label` | TPM Protection | TPM 保護 |
 | `wiki_4_3_text` | Ties the vault to this computer's chip. | 保管庫をこのコンピューターのチップに結び付けます。 |
-| `wiki_4_4_label` | Backup vault | 保管庫をバックアップ |
-| `wiki_4_4_text` | A copy that needs its password and recovery code. | 専用パスワードと回復コードが必要なコピー。 |
-| `wiki_4_5_label` | Restore vault | 保管庫を復元 |
-| `wiki_4_5_text` | Replaces the vault with a backup. | 保管庫をバックアップで置き換えます。 |
-| `wiki_4_6_label` | The flame | 炎 |
-| `wiki_4_6_text` | Bottom-right; destroys the vault after two confirmations. | 右下。2回の確認のあと保管庫を破壊します。 |
-| `wiki_4_7_label` | Help row | ヘルプ行 |
-| `wiki_4_7_text` | Shortcuts, this wiki, and About. | ショートカット、このガイド、このアプリについて。 |
-| `wiki_4_8_label` | Vault Info | 保管庫の情報 |
-| `wiki_4_8_text` | Usage, vault ID, creation date; copies the folder path. | 使用量、保管庫 ID、作成日。フォルダーのパスをコピー。 |
-| `wiki_4_9_label` | Screenshot prevention | スクリーンショット防止 |
-| `wiki_4_9_text` | On by default, can be turned off in Settings; left out of captures. | 既定で有効。設定でオフにできます。キャプチャから除外。 |
+| `wiki_4_4_label` | Tag Names | タグ名 |
+| `wiki_4_4_text` | Renames the tags you mark notes with. | ノートに付けるタグの名前を変更します。 |
+| `wiki_4_5_label` | Screen capture | 画面キャプチャ |
+| `wiki_4_5_text` | Blocked by default; Settings can allow it. | 既定で防止します。設定で許可できます。 |
+| `wiki_4_6_label` | Backup vault | バックアップ |
+| `wiki_4_6_text` | A copy that needs its password and recovery code. | 専用パスワードと回復コードが必要なコピー。 |
+| `wiki_4_7_label` | Restore vault | 保管庫を復元 |
+| `wiki_4_7_text` | Replaces the vault with a backup. | 保管庫をバックアップで置き換えます。 |
+| `wiki_4_8_label` | Delete leftover files | 残存ファイルを削除 |
+| `wiki_4_8_text` | Removes old vault copies left beside the vault. | 保管庫の横に残った古いコピーを削除します。 |
+| `wiki_4_9_label` | The flame | 炎 |
+| `wiki_4_9_text` | Bottom right; destroys the vault after two confirmations. | 右下。2回の確認のあと保管庫を破壊します。 |
 | `wiki_5_title` | Passwords | パスワード |
-| `wiki_5_1_label` | Every new password | 新しいパスワード |
-| `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or 20+ of anything. | A-Z・a-z・0-9・記号を含む12文字以上か、任意の20文字以上。 |
-| `wiki_5_2_label` | Never | 禁止 |
-| `wiki_5_2_text` | One character 3 times in a row, or a non-ASCII character. | 同じ文字の3連続、ASCII 以外の文字。 |
+| `wiki_5_1_label` | A new password | 新しいパスワード |
+| `wiki_5_1_text` | 12+ with A-Z, a-z, 0-9 and a symbol, or any 20+. | 英大小字・数字・記号を含む12文字以上か、20文字以上。 |
+| `wiki_5_2_label` | Not accepted | 使えないもの |
+| `wiki_5_2_text` | One character 3 times in a row; non-ASCII characters. | 同じ文字の3連続、ASCII 以外の文字。 |
 | `wiki_6_title` | Status bar and always on | ステータスバーと常時機能 |
 | `wiki_6_1_label` | [🔒]  Lock | [🔒]  ロック |
 | `wiki_6_1_text` | Locks now and clears the clipboard. | すぐにロックし、クリップボードを消去します。 |
-| `wiki_6_2_label` | auto-lock countdown | 自動ロックのカウントダウン |
-| `wiki_6_2_text` | Time left before the vault locks itself. | 保管庫が自動でロックされるまでの残り時間。 |
-| `wiki_6_3_label` | Clipboard clears itself | クリップボードの自動消去 |
-| `wiki_6_3_text` | 30 seconds after a copy, or at once on lock. | コピーの30秒後、またはロック時に即時。 |
-| `wiki_6_5_label` | Wrong-password delay | パスワード誤りの待機 |
-| `wiki_6_5_text` | Up to eight hours; the count is in the vault. | 最大8時間。回数は保管庫内に記録。 |
-| `wiki_6_6_label` | Auto-lock countdown | 自動ロックの残り時間 |
-| `wiki_6_6_text` | Turns red in its last minute. | 最後の1分で赤くなります。 |
+| `wiki_6_2_label` | Auto-lock countdown | カウントダウン |
+| `wiki_6_2_text` | Time left before the lock; red in the last minute. | 自動ロックまでの時間。最後の1分は赤くなります。 |
+| `wiki_6_3_label` | Clipboard | クリップボード |
+| `wiki_6_3_text` | Clears itself 30 seconds after a copy, and on lock. | コピーの30秒後とロック時に消去されます。 |
+| `wiki_6_4_label` | Wrong password | パスワード誤り |
+| `wiki_6_4_text` | A delay of up to eight hours; the count is in the vault. | 最大8時間の待機。回数は保管庫内に記録。 |
 | `about_1_title` | What it is | これは何か |
-| `about_1_text` | An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them — not you, not the author. | 暗号化メモ帳です。ノートはこのコンピューター上の1つの暗号化ファイルに入ります。マスターパスワードを忘れると誰にも復元できません。あなたにも、作者にもです。 |
+| `about_1_text` | An encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them. | 暗号化メモ帳です。ノートはこのコンピューター上の1つの暗号化ファイルに入ります。マスターパスワードを忘れると誰にも復元できません。 |
 | `about_2_title` | Offline | オフライン |
 | `about_2_text` | No network code: no internet access, account, cloud or telemetry. | 通信コード・ネット・アカウント・クラウド・テレメトリなし。 |
 | `about_3_title` | Vault and backups | 保管庫とバックアップ |
@@ -639,7 +633,9 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `info_on` | On | オン |
 | `info_off` | Off | オフ |
 | `about_footer` | Windows 10/11, x86-64 and ARM64 · Version {version} · Licence: {licence} · Author: Roman Ivat | Windows 10/11、x86-64/ARM64 · バージョン {version} · ライセンス：{licence} · 作者：Roman Ivat |
-| `about_legal` | Free software: you may share and change it under GPL-3.0-only. It comes without any warranty and has not been independently audited; how you use it is your responsibility. | GPL-3.0-only のもとで共有・変更できます。保証はなく、外部による検証も受けていません。使い方はあなたに任されています。 |
+| `about_summary` | Encrypted notes, and sharing them as files. The program does not go online. | 暗号化ノートと、ファイルによる交換。インターネットは使いません。 |
+| `about_password` | Only you know the password, and nobody can recover it. | パスワードを知っているのはあなただけで、誰にも復元できません。 |
+| `about_legal` | Free of charge, GPL-3.0. Provided “as is”, without an independent audit. | フリーウェア、GPL-3.0。「現状のまま」で、外部の検証は受けていません。 |
 | `step_label` | Step {x} of {n} | ステップ {x}/{n} |
 | `note_edit` | Edit | 編集 |
 | `note_save` | Save | 保存 |
@@ -661,7 +657,6 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `wait_until_enable_tpm` | Wait until enabling TPM protection finishes. | TPM 保護の有効化が終わるまでお待ちください。 |
 | `wait_until_disable_tpm` | Wait until disabling TPM protection finishes. | TPM 保護の無効化が終わるまでお待ちください。 |
 | `settings_enable_capture` | Block Screen Capture | 画面キャプチャを防ぐ |
-| `settings_disable_capture` | Allow Screen Capture | 画面キャプチャを許可 |
 | `enable_capture_title` | Block Screen Capture | 画面キャプチャを防ぐ |
 | `disable_capture_title` | Allow Screen Capture | 画面キャプチャを許可 |
 | `capture_blocks` | While this vault is open, Windows hides the AgamemLock window from screenshots, screen recording and screen sharing. | この保管庫が開いている間、Windows は AgamemLock のウィンドウをスクリーンショット、画面録画、画面共有から除外します。 |

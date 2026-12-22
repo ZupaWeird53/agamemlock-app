@@ -8648,8 +8648,7 @@ mod tests {
     /// flame and the word, at the left of the Security entries — is gone. The
     /// control is the flame alone, in the bottom-right corner of the window
     /// below Vault Info. It stays far from the one the user reaches for to
-    /// leave, the `\u{2715}` at the top-right: the whole height of the window
-    /// is between them.
+    /// leave, the `\u{2715}` at the top-left: the whole window is between them.
     ///
     /// The flame is U+1F525 out of a bundled monochrome face, painted as one
     /// run of its own — see `dialogs::wipe_glyph` — so it is found by that run.
@@ -8881,8 +8880,7 @@ mod tests {
 
     /// The title-bar cross of whichever wipe dialog is open.
     ///
-    /// egui paints it as two crossing line segments rather than as a glyph —
-    /// the same signature `ui::close_button_hover` looks for.
+    /// It is painted as two crossing line segments rather than as a glyph.
     fn wipe_cross(
         ctx: &egui::Context,
         shapes: &[egui::epaint::ClippedShape],
@@ -8905,7 +8903,7 @@ mod tests {
             .filter(|r| {
                 r.width() > 1.0
                     && (r.width() - r.height()).abs() < 0.5
-                    && r.right() > window.center().x
+                    && r.right() < window.center().x
                     && r.bottom() < window.center().y
             })
             .collect();
@@ -12263,7 +12261,7 @@ mod tests {
 
         // The window's own ways out.
         let cross = egui::Rect::from_center_size(
-            egui::pos2(window.right() - 14.0, window.top() + 13.0),
+            egui::pos2(window.left() + 14.0, window.top() + 13.0),
             Vec2::splat(4.0),
         );
         click_at(&ctx, &mut app, cross, &mut t);

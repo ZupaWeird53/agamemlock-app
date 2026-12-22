@@ -256,162 +256,112 @@ pub(crate) fn button(
     )
 }
 
-// ── The title-bar ✕ ───────────────────────────────────────────────────────────
+// ── The small dialogs with a ✕ ────────────────────────────────────────────────
 
-/// Paints the hover highlight behind a window's title-bar `✕`.
+/// Draws a border just inside `rect`, `points` thick, the same on all four sides.
 ///
-/// Every window still drawn by `egui::Window` that can be closed from its title
-/// bar calls this immediately after `Window::show`, with whatever that call
-/// returned — the centred confirmations (New note, Delete), Send Note
-/// and the lock screen's Replace dialog. One function rather than a copy per
-/// window, so they cannot drift into different hover behaviours. The in-scope
-/// windows draw their own `✕`, with the same wash, in [`window`].
-///
-/// # Why it works by rewriting a shape rather than by painting one
-///
-/// egui's own close button ([`egui::containers::window`]'s `close_button`) is
-/// two line segments and nothing else: it reads `fg_stroke` out of the
-/// interaction visuals and paints the `✕` with it, and it reserves no slot for
-/// a fill. So no amount of styling can put a colour *behind* it — the two
-/// `widgets.hovered` fills the palette sets are never consulted, which is why
-/// the control had no hover feedback at all.
-///
-/// Nor can one be appended. Shapes are painted in the order they are added to a
-/// layer, the title bar is built before the window's body, and the window's own
-/// frame fill is reserved before the title bar — so a shape added from inside
-/// the body lands *over* the `✕`, and one added before the window lands *under*
-/// the opaque frame that covers the whole window. There is no point in a frame
-/// at which a third party can add a shape between the two.
-///
-/// What there is, is [`egui::Context::graphics_mut`]: the window's layer still
-/// holds this frame's shapes when `show` returns, and [`PaintList::mutate_shape`]
-/// can replace one of them. So the `✕`'s first line segment is replaced by a
-/// [`egui::Shape::Vec`] holding the highlight and then that same segment. The
-/// result is one shape in the list where there was one before, drawn in the
-/// place the `✕` was already drawn, with the fill behind both strokes. Nothing
-/// is painted twice and no geometry is guessed.
-///
-/// # How the `✕` is found
-///
-/// By its signature rather than by its id, which is derived from a `Ui` this
-/// crate never sees. Two [`egui::Shape::LineSegment`]s at adjacent indices
-/// whose four endpoints are the two diagonals of one small square, inside the
-/// top-right corner of the window: that is the `✕` and, in these windows,
-/// nothing else. A separator is a segment too, and so is a text caret, but
-/// neither is square and neither has a twin beside it.
-///
-/// `the_close_button_lights_up_under_the_pointer` is what says the search still
-/// finds it, so a future egui that paints its close button differently fails
-/// here rather than silently losing the highlight.
-pub(crate) fn close_button_hover<R>(ctx: &egui::Context, shown: Option<&egui::InnerResponse<R>>) {
-    let Some(shown) = shown else { return };
-    let layer = shown.response.layer_id;
-    let window = shown.response.rect;
-
-    let Some((idx, glyph)) = close_glyph(ctx, layer, window) else {
-        return;
-    };
-    // The hit rectangle egui itself interacts with. Its `close_button` paints
-    // the strokes at `rect.shrink(2.0).expand(visuals.expansion)`, and every
-    // `expansion` in egui 0.36's default styles is zero, so undoing the shrink
-    // recovers the button exactly. `the_close_buttons_highlight_is_its_own_hit_area`
-    // measures the two against each other rather than trusting this paragraph.
-    let hit = glyph.expand(CLOSE_GLYPH_INSET);
-    if !ctx.rect_contains_pointer(layer, hit) {
-        return;
-    }
-    let highlight = egui::Shape::rect_filled(hit, CLOSE_HOVER_ROUNDING, theme::NOTE_HOVER_BG);
-    ctx.graphics_mut(|g| {
-        g.entry(layer).mutate_shape(idx, |clipped| {
-            let stroke = std::mem::replace(&mut clipped.shape, egui::Shape::Noop);
-            clipped.shape = egui::Shape::Vec(vec![highlight, stroke]);
-        });
-    });
-}
-
-/// How far egui's close button insets its strokes from its own rectangle.
-///
-/// `close_button` paints them at `rect.shrink(2.0)`, so this is how much to add
-/// back to recover the rectangle the user can click — and therefore the
-/// rectangle the highlight fills, which is why the highlight is exactly the
-/// button and not a chip of some size this file invented.
-const CLOSE_GLYPH_INSET: f32 = 2.0;
-/// Corner rounding of the `✕`'s hover highlight.
-///
-/// The same 2 px the top bar's pressed triggers use: a square wash on a 14 px
-/// control reads as a box drawn around the glyph rather than as the glyph
-/// lighting up.
-const CLOSE_HOVER_ROUNDING: f32 = 2.0;
-/// Widest and narrowest square the `✕` search will accept, in pixels.
-///
-/// The glyph is `Spacing::icon_width` less [`CLOSE_GLYPH_INSET`] either side —
-/// 10 px with egui 0.36's defaults. The range is wide enough to survive a
-/// change to the icon size and narrow enough that nothing else in these windows
-/// can be mistaken for it.
-const CLOSE_GLYPH_SIDE: std::ops::RangeInclusive<f32> = 4.0..=24.0;
-
-/// Where the title-bar `✕` was painted in `layer`, and the index of the first
-/// of its two strokes.
-///
-/// `window` is the window's outer rectangle: the search is restricted to its
-/// top-right corner, which is the one place a close button can be.
-fn close_glyph(
-    ctx: &egui::Context,
-    layer: egui::LayerId,
-    window: egui::Rect,
-) -> Option<(egui::layers::ShapeIdx, egui::Rect)> {
-    let mut segments: Vec<(usize, [egui::Pos2; 2])> = Vec::new();
-    ctx.graphics_mut(|g| {
-        let list = g.entry(layer);
-        for i in 0..list.next_idx().0 {
-            list.mutate_shape(egui::layers::ShapeIdx(i), |clipped| {
-                if let egui::Shape::LineSegment { points, .. } = &clipped.shape {
-                    segments.push((i, *points));
-                }
-            });
-        }
-    });
-
-    // The corner a close button can be in: the right-hand end of the title
-    // bar, which is the top of the window. Generous on purpose — it is here to
-    // exclude the body, not to pin the button down.
-    let corner = egui::Rect::from_min_max(
-        egui::pos2(window.center().x, window.top()),
-        egui::pos2(window.right(), window.top() + CLOSE_CORNER_H),
+/// Used for every border that marks a state of a control: the tabs, the held
+/// `[+]` and `[Edit]`, and the ring that points at a control. A line drawn
+/// across the edge of its box, as these were, has its outer half cut off
+/// wherever the strip around the control ends at that edge, so some sides were
+/// thin or missing and others thick (`BUG-66`). Here the box is put on whole
+/// pixels and the line is a whole number of them, so no display scale can make
+/// two sides differ. The box itself is neither grown nor moved.
+pub(crate) fn even_border(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    corner_radius: f32,
+    points: f32,
+    color: egui::Color32,
+) {
+    let scale = painter.pixels_per_point();
+    painter.rect_stroke(
+        egui::emath::GuiRounding::round_to_pixels(rect, scale),
+        corner_radius,
+        egui::Stroke::new(whole_pixels(points, scale), color),
+        egui::StrokeKind::Inside,
     );
-
-    segments.windows(2).find_map(|pair| {
-        let (first, a) = pair[0];
-        let (second, b) = pair[1];
-        if second != first + 1 {
-            return None;
-        }
-        let bounds = egui::Rect::from_points(&[a[0], a[1], b[0], b[1]]);
-        if !CLOSE_GLYPH_SIDE.contains(&bounds.width())
-            || (bounds.width() - bounds.height()).abs() > 0.5
-            || !corner.contains_rect(bounds)
-        {
-            return None;
-        }
-        // The two strokes have to be the square's two diagonals — one `\` and
-        // one `/` — in either order.
-        let diagonals = [
-            [bounds.left_top(), bounds.right_bottom()],
-            [bounds.right_top(), bounds.left_bottom()],
-        ];
-        let is = |seg: [egui::Pos2; 2], want: [egui::Pos2; 2]| {
-            (seg[0] - want[0]).length() < 0.5 && (seg[1] - want[1]).length() < 0.5
-                || (seg[0] - want[1]).length() < 0.5 && (seg[1] - want[0]).length() < 0.5
-        };
-        let crossed = (is(a, diagonals[0]) && is(b, diagonals[1]))
-            || (is(a, diagonals[1]) && is(b, diagonals[0]));
-        crossed.then_some((egui::layers::ShapeIdx(first), bounds))
-    })
 }
 
-/// How far down the window the `✕` search looks.
+/// `points` rounded to a whole number of pixels, at least one, in points.
+fn whole_pixels(points: f32, pixels_per_point: f32) -> f32 {
+    (points * pixels_per_point).round().max(1.0) / pixels_per_point
+}
+
+/// A small centred dialog that can be closed from its title bar: the `✕`, the
+/// title beside it, and `body` underneath — New note, the delete confirmation,
+/// Send Note and the lock screen's Replace dialog. Returns `true` when the `✕`
+/// was pressed this frame.
 ///
-/// The title bar is one heading row plus the frame's margins; 40 px clears that
-/// comfortably on every window in the application and stops well short of the
-/// first control in any body.
-const CLOSE_CORNER_H: f32 = 40.0;
+/// `configure` sets the dialog's width; everything else — centred, neither
+/// resizable nor collapsible — is the same in all of them.
+///
+/// The title bar is drawn here rather than by `egui::Window` because egui puts
+/// its `✕` at the right-hand end, where it cannot be moved from. The rest of the
+/// bar is what egui draws: the same height, the same band and rule in the same
+/// colours. The `✕` is [`window::close_button`], the one every other window
+/// has, so the two kinds of window cannot drift apart. The title is still the
+/// `Area`'s id, so `app::window_rect` finds the dialog by it.
+pub(crate) fn closable_dialog(
+    ctx: &egui::Context,
+    title: &str,
+    configure: impl FnOnce(egui::Window<'_>) -> egui::Window<'_>,
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let mut close = false;
+    let mut band = None;
+    let shown = configure(egui::Window::new(title))
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            let slot = ui.painter().add(egui::Shape::Noop);
+            let galley = ui.painter().layout_no_wrap(
+                title.to_owned(),
+                egui::TextStyle::Heading.resolve(ui.style()),
+                theme::TEXT_PRIMARY,
+            );
+            // As wide as its contents and no wider: the body may be wider, and a
+            // dialog must never be stretched by its own title bar.
+            let start = window::title_pos(egui::Rect::ZERO).x;
+            let (bar, _) = ui.allocate_exact_size(
+                egui::vec2(start + galley.size().x, galley.size().y),
+                egui::Sense::hover(),
+            );
+            close = window::close_button(ui, bar, false);
+            let at = window::title_pos(bar);
+            ui.painter().galley(
+                egui::pos2(at.x, at.y - galley.size().y / 2.0),
+                galley,
+                theme::TEXT_PRIMARY,
+            );
+            // Below the title: the band's bottom margin and its rule, then the
+            // body's top margin.
+            let margin = f32::from(ui.style().spacing.window_margin.top);
+            let below = margin + ui.visuals().window_stroke().width;
+            ui.add_space((below + margin - ui.spacing().item_spacing.y).max(0.0));
+            band = Some((slot, bar.bottom() + below));
+            body(ui);
+        });
+    // The band spans the dialog, whose width is known only once it is laid out,
+    // so it goes into the slot kept for it under the title.
+    if let (Some(shown), Some((slot, bottom))) = (shown.as_ref(), band) {
+        let visuals = ctx.global_style().visuals.clone();
+        let mut corners = visuals.window_corner_radius;
+        corners.sw = 0;
+        corners.se = 0;
+        let outer = shown.response.rect;
+        ctx.layer_painter(shown.response.layer_id).set(
+            slot,
+            egui::epaint::RectShape::new(
+                egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), bottom)),
+                corners,
+                visuals.widgets.open.weak_bg_fill,
+                visuals.window_stroke(),
+                egui::StrokeKind::Inside,
+            ),
+        );
+    }
+    close
+}

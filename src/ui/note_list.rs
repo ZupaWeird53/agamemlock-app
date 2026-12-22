@@ -396,15 +396,7 @@ fn add_button(ui: &mut egui::Ui, enabled: bool) -> bool {
     let painter = ui.painter();
     if pressed {
         painter.rect_filled(rect, 2.0, theme::ADD_PRESSED_BG);
-        // `StrokeKind::Middle` for the reason `row_button_with_outline` uses
-        // it: the line straddles the rectangle's edge, so the box the strip's
-        // arithmetic depends on is neither inset nor grown.
-        painter.rect_stroke(
-            rect,
-            2.0,
-            Stroke::new(1.0_f32, theme::ADD_PRESSED_STROKE),
-            egui::StrokeKind::Middle,
-        );
+        crate::ui::even_border(painter, rect, 2.0, PRESS_STROKE, theme::ADD_PRESSED_STROKE);
     } else if hovered {
         painter.rect_filled(rect, 2.0, theme::ADD_HOVER_BG);
     }
@@ -700,29 +692,18 @@ fn row_button_with_outline(
     // outline that carries *state* rather than shape, the `[Edit]` hint's
     // accent ring, which is painted only while the hint is armed.
     //
-    // `StrokeKind::Middle` is what `rect_stroke` did before egui 0.31 gave the
-    // call an explicit kind: the line straddles the rectangle's edge, half in
-    // and half out. The button rectangles are allocated to exact sizes that the
-    // header row's width arithmetic depends on, so the outline has to keep
-    // sitting on those edges rather than being inset or grown from them.
+    // Drawn inside the button's rectangle, never across its edge: the header
+    // strip ends exactly where the button does, above and below, and cut the
+    // outer half of the line off there (`BUG-66`). The rectangle, which the
+    // row's width arithmetic depends on, is neither grown nor moved.
     if marks.outlined {
-        painter.rect_stroke(
-            rect,
-            2.0,
-            Stroke::new(HINT_STROKE, theme::GOLD),
-            egui::StrokeKind::Middle,
-        );
+        crate::ui::even_border(painter, rect, 2.0, HINT_STROKE, theme::GOLD);
     } else if marks.press_outlined && pressed {
         // The press mark, on the same edges and in the same colour as the hint
         // flash at half its weight — and never both at once, because two gold
         // rings a pixel apart on one 25 × 28 px button is not a second state,
         // it is a thicker ring.
-        painter.rect_stroke(
-            rect,
-            2.0,
-            Stroke::new(PRESS_STROKE, theme::GOLD),
-            egui::StrokeKind::Middle,
-        );
+        crate::ui::even_border(painter, rect, 2.0, PRESS_STROKE, theme::GOLD);
     }
     let glyph = painter.text(
         rect.center(),
@@ -1442,11 +1423,18 @@ mod tests {
         );
     }
 
-    /// Room for a header-row label: the button's width less the inner half
-    /// of the hint ring each side — [`HINT_STROKE`] straddles the button's
-    /// edge, so half of it is painted inside — which is also where the 1 px
-    /// press ring sits. A label that touches the ring reads as cut.
-    const LABEL_INSET: f32 = HINT_STROKE / 2.0;
+    /// What a header-row label must keep clear of its button's side: the
+    /// heaviest line painted inside that button, less half a pixel, which is
+    /// blank at the ends of a laid-out label. `[Edit]` wears the hint ring;
+    /// `[Save]` wears no ring at all, and keeps 1 px so as not to touch the
+    /// edge of its fill. A label that touches either reads as cut.
+    fn label_inset(label: &str) -> f32 {
+        if label == crate::i18n::t().note_save {
+            1.0
+        } else {
+            HINT_STROKE - 0.5
+        }
+    }
 
     /// Each button's label has to fit the slot it is painted into, or the
     /// painter runs it over its neighbours: `row_button_with_outline` centres
@@ -1465,12 +1453,13 @@ mod tests {
     #[test]
     fn the_header_row_labels_fit_their_buttons() {
         let ctx = app_ctx();
-        let room = EDIT_W - 2.0 * LABEL_INSET;
         for hovered in [false, true] {
             let state = if hovered { "hovered" } else { "resting" };
             for lang in crate::i18n::Lang::ALL {
+                crate::i18n::set(lang);
                 let c = lang.catalogue();
                 for label in [c.note_edit, c.note_save] {
+                    let room = EDIT_W - 2.0 * label_inset(label);
                     let w = text_width_in(&ctx, label, &button_font(hovered, EDIT_FONT));
                     assert!(
                         w <= room,
@@ -1479,6 +1468,7 @@ mod tests {
                     );
                 }
             }
+            crate::i18n::set(crate::i18n::Lang::En);
             for glyph in ["+", "\u{1F50D}", SORT_GLYPH, "\u{1F5D1}"] {
                 let w = text_width_in(&ctx, glyph, &button_font(hovered, ICON_FONT));
                 assert!(
@@ -1494,7 +1484,7 @@ mod tests {
     /// pointer, held down, and — for `[Edit]` — while the typing hint is lit.
     /// The label has to be painted in the state's own cut (the medium face
     /// under the pointer, so the hover really happened) and inside the button
-    /// with [`LABEL_INSET`] to spare.
+    /// with [`label_inset`] to spare.
     ///
     /// The button is centred on its label (`painter.text` at the rectangle's
     /// centre), so its rectangle is the [`EDIT_W`] × [`BTN_H`] one around the
@@ -1583,7 +1573,7 @@ mod tests {
                         "{lang:?} [{label}] {pointer:?}: painted in {family:?}"
                     );
                     let button = egui::Rect::from_center_size(centre, Vec2::new(EDIT_W, BTN_H));
-                    let room = button.shrink2(Vec2::new(LABEL_INSET, 0.0));
+                    let room = button.shrink2(Vec2::new(label_inset(label), 0.0));
                     assert!(
                         room.expand(0.01).contains_rect(run),
                         "{lang:?} [{label}] {pointer:?} hint={hint}: the label spans \
@@ -3178,6 +3168,96 @@ mod tests {
         let fill = box_of(|r| r.fill != Color32::TRANSPARENT).map(|(fill, ..)| fill);
         let stroke = box_of(|r| r.stroke.width > 0.0).map(|(_, color, width)| (color, width));
         (fill, stroke)
+    }
+
+    /// `BUG-66`: the ring of the held `[+]` and `[Edit]`, and of the armed
+    /// `[Edit]` hint, is whole on all four sides at every display scale: inside
+    /// what the header strip lets through, on whole pixels, a whole number of
+    /// them thick.
+    #[test]
+    fn a_ring_in_the_header_row_is_whole_on_all_four_sides() {
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            for (label, hinted, points) in [
+                (ADD_GLYPH, false, PRESS_STROKE),
+                ("Edit", false, PRESS_STROKE),
+                ("Edit", true, HINT_STROKE),
+            ] {
+                let ctx = app_ctx();
+                ctx.set_pixels_per_point(scale);
+                let mut app = app_with_selected_note(&ctx);
+                let _ = main_frame(&ctx, &mut app);
+                let at = main_frame(&ctx, &mut app)
+                    .iter()
+                    .find_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Text(t) if t.galley.text() == label => {
+                            Some(t.galley.rect.translate(t.pos.to_vec2()).center())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("the {label} button was never painted"));
+                let mut events = Vec::new();
+                if hinted {
+                    app.edit_hint_until =
+                        Some(std::time::Instant::now() + std::time::Duration::from_mins(1));
+                } else {
+                    events.push(egui::Event::PointerMoved(at));
+                    events.push(egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::default(),
+                    });
+                }
+                let mut frame = |events: Vec<egui::Event>| {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::Vec2::new(599.0, 414.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    };
+                    crate::app::settled(
+                        ctx.run_ui(input, |ui| crate::ui::main_window::show(ui, &mut app)),
+                    )
+                    .shapes
+                };
+                let _ = frame(events);
+                let shapes = frame(Vec::new());
+                let (clip, ring) = shapes
+                    .iter()
+                    .find_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Rect(r)
+                            if r.stroke.width > 0.0
+                                && (r.rect.height() - BTN_H).abs() < 1.0
+                                && r.rect.contains(at) =>
+                        {
+                            Some((clipped.clip_rect, r.clone()))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{label} at {scale}: no ring"));
+                let what = format!("{label} at {scale}: {:?} in {clip:?}", ring.rect);
+                assert_eq!(ring.stroke_kind, egui::StrokeKind::Inside, "{what}");
+                // The renderer clips at whole pixels.
+                let clip = egui::emath::GuiRounding::round_to_pixels(clip, scale);
+                assert!(clip.expand(0.01).contains_rect(ring.rect), "{what}");
+                let whole = |points: f32| {
+                    let pixels = points * scale;
+                    (pixels - pixels.round()).abs() < 0.01
+                };
+                let r = ring.rect;
+                for side in [r.left(), r.right(), r.top(), r.bottom()] {
+                    assert!(whole(side), "{what}: between two pixels");
+                }
+                assert!(whole(ring.stroke.width), "{what}: {:?}", ring.stroke);
+                assert!(
+                    (ring.stroke.width - points).abs() * scale <= 0.51,
+                    "{what}: {:?}",
+                    ring.stroke
+                );
+            }
+        }
     }
 
     /// Holding a toolbar button paints no dark grey under it.

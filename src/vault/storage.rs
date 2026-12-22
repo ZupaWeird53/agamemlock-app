@@ -1123,10 +1123,24 @@ impl<'a> EncodeOptions<'a> {
 /// the only caller that passes one. Everything else passes a password-only key
 /// and writes `recovery_code_required = 0x00`.
 ///
+/// A payload that [`decode_vault`] would refuse to hand back is refused here,
+/// before anything is encrypted: a vault is written only if it can be opened
+/// again, so a fault anywhere above this costs one save and never the notes.
+///
 /// # Errors
-/// Returns an error if any key derivation, encryption, serialisation or header
-/// step fails.
+/// Returns an error if the payload breaks a limit of the model, or if any key
+/// derivation, encryption, serialisation or header step fails.
 pub fn encode_vault(
+    key: &kdf::SessionKey,
+    payload: &VaultPayload,
+    opts: &EncodeOptions<'_>,
+) -> Result<Vec<u8>, String> {
+    crate::notes::model::validate_payload(payload).map_err(|e| e.to_string())?;
+    encode_checked_payload(key, payload, opts)
+}
+
+/// [`encode_vault`] after its check of the payload.
+fn encode_checked_payload(
     key: &kdf::SessionKey,
     payload: &VaultPayload,
     opts: &EncodeOptions<'_>,
@@ -3333,6 +3347,41 @@ mod tests {
         }
     }
 
+    /// A vault that could not be opened again is never written.
+    #[test]
+    fn a_payload_that_would_not_open_is_not_encoded() {
+        let key = kdf::SessionKey::fresh(PASS).unwrap();
+        let mut too_long = sample_payload();
+        too_long.notes[0].content = "x".repeat(crate::notes::model::MAX_CONTENT_LEN + 1);
+        let mut untitled = sample_payload();
+        untitled.notes[1].title.clear();
+        for payload in [too_long, untitled] {
+            let refused = encode_vault(&key, &payload, &opts_plain()).unwrap_err();
+            assert!(!refused.is_empty());
+        }
+    }
+
+    /// A TPM-bound vault as this format has it opens: the header's two TPM
+    /// fields, the label the supplement is mixed in under, the salt it is mixed
+    /// with. `vault-4.0.0.bin` holds none of them, and without this file a
+    /// change to any would pass every test and lock out every bound vault. The
+    /// file and why it is never regenerated: `stress::old_files`.
+    #[test]
+    fn a_bound_vault_written_by_4_0_1_opens() {
+        let file = include_bytes!("../stress/testdata/vault-tpm-4.0.1.bin");
+        let h = format::parse_header(file).unwrap();
+        let tpm = h.tpm.as_ref().expect("bound");
+        assert_eq!(tpm.key_name, "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+        assert_eq!(tpm.blob, [0xB1; 256]);
+        let opened = decode_vault_inner(b"Golden-Bound-4.0.1!", file, Some(&[0x5A; 32]), None);
+        let payload = expect_real(opened);
+        assert_eq!(payload.notes[0].title, "Прив\u{2019}язана");
+        assert_eq!(payload.notes[0].content, "Лише на цьому комп\u{2019}ютері.");
+        let another_chip =
+            decode_vault_inner(b"Golden-Bound-4.0.1!", file, Some(&[0x5B; 32]), None);
+        assert_eq!(expect_failure(another_chip), UnlockFailure::DamagedBody);
+    }
+
     /// Every container, whatever is turned on inside it, is the same version
     /// and the same header length.
     fn assert_one_format(bytes: &[u8]) {
@@ -3985,8 +4034,14 @@ mod tests {
                 Note::new(id, &format!("N{i}"), "x", 0).expect("the note itself is well formed"),
             );
         }
-        let bytes = encode_vault_with_password(PASS, &payload, &opts_plain()).unwrap();
-        assert!(decode_vault(PASS, &bytes).is_err());
+        // `encode_vault` would not write it, so it is encoded past that check.
+        let key = kdf::SessionKey::fresh(PASS).unwrap();
+        assert!(encode_vault(&key, &payload, &opts_plain()).is_err());
+        let bytes = encode_checked_payload(&key, &payload, &opts_plain()).unwrap();
+        assert_eq!(
+            expect_failure(decode_vault(PASS, &bytes)),
+            UnlockFailure::Malformed
+        );
     }
 
     #[test]
