@@ -1,0 +1,38 @@
+name: One-off package check
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. What Windows tells a program whose package it updates.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  package:
+    name: package2 on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: next-*
+          merge-multiple: true
+          path: built
+          run-id: 50965871535
+          github-token: ${{ github.token }}
+      - name: Update a running package
+        shell: pwsh
+        run: |
+          $arch = if ('${{ matrix.os }}' -like '*arm') { 'arm64' } else { 'x64' }
+          .\.github\scratch\package2.ps1 -Packages "$PWD\built" -Arch $arch -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
