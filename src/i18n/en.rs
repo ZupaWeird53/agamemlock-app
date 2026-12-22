@@ -735,6 +735,7 @@ catalogue! {
     send_no_contacts: Text = "No contacts yet. Add a contact in Identity → Contacts.";
     send_to: Text = "Send to:";
     send_not_verified_warning: Text = "⚠ Selected contact fingerprint not verified.\nVerify in Identity → Contacts before sending.";
+    send_open_within: Text = "The contact must open the file within 7 days. After that it will not open.";
     common_close: Text = "Close";
     send_button: Text = "Send (save file)";
     send_no_identity: Text = "No identity — generate one in the Identity dialog.";

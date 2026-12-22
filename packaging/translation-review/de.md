@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-21, catalogue and Store listing — the 7-day limit and the opening line.** One new key, `send_open_within`: the Send Note window now says that an `.agasec` file opens only within 7 days of being made. In the listing's first paragraph the examples «keys» and «recovery phrases» are gone (Store Policy 10.8.3 names both as financial information). Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
+
 **2026-12-21, catalogue — two new keys, `window_failed` and `core_destination_is_vault`.** The message box shown when the application's window cannot be created (`BUG-21`), and the refusal to save a backup or an exchange file over the vault in use (`BUG-22`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
 
 **2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: «Standardmäßig aus; wenn an, fehlt das Fenster in Aufnahmen.» After: «Standardmäßig an; in Einstellungen abschaltbar. Fehlt in Aufnahmen.» «Fehlt in Aufnahmen» keeps the fact under the row's own label («Aufnahmeschutz»); «fehlt das Fenster in Aufnahmen» did not fit one row beside the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: «Blockieren von Bildschirmaufnahmen, standardmäßig aktiviert: … bittet AgamemLock Windows, sein Fenster bei Screenshots, Bildschirmaufzeichnungen und Bildschirmfreigabe auszulassen. Sie können es in den Einstellungen ausschalten. …»; and the product feature: «Blockieren von Bildschirmaufnahmen, solange der Tresor geöffnet ist: standardmäßig aktiviert, in den Einstellungen abschaltbar». No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -214,7 +216,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 624 keys
+## The catalogue — 625 keys
 
 From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -542,6 +544,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `send_no_contacts` | No contacts yet. Add a contact in Identity → Contacts. | Noch keine Kontakte. Fügen Sie einen unter Identität → Kontakte hinzu. |
 | `send_to` | Send to: | Senden an: |
 | `send_not_verified_warning` | ⚠ Selected contact fingerprint not verified.<br>Verify in Identity → Contacts before sending. | ⚠ Fingerabdruck des gewählten Kontakts nicht geprüft.<br>Vor dem Senden unter Identität → Kontakte prüfen. |
+| `send_open_within` | The contact must open the file within 7 days. After that it will not open. | Der Kontakt muss die Datei innerhalb von 7 Tagen öffnen. Danach lässt sie sich nicht mehr öffnen. |
 | `common_close` | Close | Schließen |
 | `send_button` | Send (save file) | Senden (Datei speichern) |
 | `send_no_identity` | No identity — generate one in the Identity dialog. | Keine Identität – erzeugen Sie eine im Fenster Identität. |
@@ -868,7 +871,7 @@ Deutsch:
 English:
 
 ```text
-AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, keys, recovery phrases, private notes — in one encrypted file on your own computer.
+AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, private notes — in one encrypted file on your own computer.
 
 There is no account, no sign-in, no cloud and no sync. The app contains no network code: it is built not to connect to the internet.
 
@@ -901,7 +904,7 @@ Available in English, Spanish, Ukrainian, German, Italian and Japanese.
 Deutsch:
 
 ```text
-AgamemLock ist ein verschlüsselter Offline-Notizblock für Windows. Er bewahrt auf, was Sie lieber nicht in einer Cloud-Notiz-App ablegen – Passwörter, Schlüssel, Wiederherstellungsphrasen, private Notizen –, und zwar in einer einzigen verschlüsselten Datei auf Ihrem eigenen Computer.
+AgamemLock ist ein verschlüsselter Offline-Notizblock für Windows. Er bewahrt auf, was Sie lieber nicht in einer Cloud-Notiz-App ablegen – Passwörter, private Notizen –, und zwar in einer einzigen verschlüsselten Datei auf Ihrem eigenen Computer.
 
 Es gibt kein Konto, keine Anmeldung, keine Cloud und keine Synchronisierung. Die App enthält keinen Netzwerkcode: Sie ist so gebaut, dass sie sich nicht mit dem Internet verbindet.
 

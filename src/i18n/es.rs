@@ -368,6 +368,7 @@ pub static ES: Catalogue = Catalogue {
     send_no_contacts: "Aún no hay contactos. Añade uno en Identidad → Contactos.",
     send_to: "Enviar a:",
     send_not_verified_warning: "⚠ La huella del contacto elegido no está verificada.\nVerifícala en Identidad → Contactos antes de enviar.",
+    send_open_within: "El contacto debe abrir el archivo en un plazo de 7 días. Después ya no se abrirá.",
     common_close: "Cerrar",
     send_button: "Enviar (guardar archivo)",
     send_no_identity: "No hay identidad: genera una en la ventana Identidad.",

@@ -896,6 +896,18 @@ pub fn show_secure_send_dialog(ctx: &egui::Context, app: &mut App) -> bool {
                     }
                 });
 
+            // The recipient's copy refuses a file older than
+            // `REPLAY_WINDOW_SECS`, and nothing else tells the sender so.
+            // Outside the scroll area: a long contact list never hides it.
+            if contact_count > 0 {
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(t().send_open_within)
+                        .color(ATTENTION)
+                        .size(11.0),
+                );
+            }
+
             ui.add_space(12.0);
             ui.allocate_ui_with_layout(
                 Vec2::new(ui.available_width(), 0.0),
@@ -2868,6 +2880,66 @@ mod tests {
             painted.iter().any(|t| t.contains("not verified")),
             "the unverified warning is missing: {painted:?}"
         );
+    }
+
+    /// The Send Note window says, in every language, that the file stops opening
+    /// after the replay window, and it does so with a full address book: the
+    /// line and [Send (save file)] are both inside the 599 x 414 window.
+    #[test]
+    fn the_send_window_states_the_time_limit_in_every_language() {
+        let days = crate::backup::secure_exchange::REPLAY_WINDOW_SECS / (24 * 3600);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(599.0, 414.0));
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            assert!(
+                t().send_open_within.contains(&days.to_string()),
+                "{lang:?} does not state the {days}-day limit"
+            );
+            let ctx = crate::app::test_context();
+            let mut app = App::with_context(&ctx, None);
+            let mut vault = VaultPayload::new(0);
+            vault.identity = Some(IdentityKeypair::generate());
+            for _ in 0..40 {
+                vault.contacts.push(broken_contact());
+            }
+            vault.add_note([1u8; 16], "Note", "body", 0).unwrap();
+            app.selected_note_id = Some([1u8; 16]);
+            app.vault = Some(vault);
+
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut painted: Vec<(String, egui::Rect, egui::Rect)> = Vec::new();
+            for _ in 0..3 {
+                let out = crate::app::settled(ctx.run_ui(input.clone(), |ui| {
+                    let _ = show_secure_send_dialog(ui.ctx(), &mut app);
+                }));
+                painted = out
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Text(t) => Some((
+                            t.galley.text().to_owned(),
+                            t.visual_bounding_rect(),
+                            clipped.clip_rect,
+                        )),
+                        _ => None,
+                    })
+                    .collect();
+            }
+            for wanted in [t().send_open_within, t().send_button] {
+                let (_, rect, clip) = painted
+                    .iter()
+                    .find(|(text, ..)| text == wanted)
+                    .unwrap_or_else(|| panic!("{lang:?}: {wanted:?} is not painted"));
+                assert!(
+                    screen.contains_rect(*rect) && clip.contains_rect(*rect),
+                    "{lang:?}: {wanted:?} is cut off at {rect:?}"
+                );
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     /// The default save name says nothing about the note.

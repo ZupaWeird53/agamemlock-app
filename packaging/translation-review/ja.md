@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-21, catalogue and Store listing — the 7-day limit and the opening line.** One new key, `send_open_within`: the Send Note window now says that an `.agasec` file opens only within 7 days of being made. In the listing's first paragraph the examples «keys» and «recovery phrases» are gone (Store Policy 10.8.3 names both as financial information). Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
+
 **2026-12-21, catalogue — two new keys, `window_failed` and `core_destination_is_vault`.** The message box shown when the application's window cannot be created (`BUG-21`), and the refusal to save a backup or an exchange file over the vault in use (`BUG-22`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
 
 **2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: 「既定は無効。有効にするとキャプチャから除外します。」 After: 「既定で有効。設定でオフにできます。キャプチャから除外。」 「キャプチャから除外。」 is the short form of the earlier 「キャプチャから除外します。」, so the line fits one row with the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: 「画面キャプチャのブロックは既定で有効です。… AgamemLock は自分のウィンドウをスクリーンショット、画面録画、画面共有から除外するよう Windows に求めます。設定でオフにできます。…」; and the product feature: 「保管庫が開いている間の画面キャプチャのブロック（既定で有効、設定でオフにできます）」. No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -176,7 +178,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 624 keys
+## The catalogue — 625 keys
 
 From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -504,6 +506,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `send_no_contacts` | No contacts yet. Add a contact in Identity → Contacts. | 連絡先はまだありません。ID → 連絡先で追加してください。 |
 | `send_to` | Send to: | 送信先： |
 | `send_not_verified_warning` | ⚠ Selected contact fingerprint not verified.<br>Verify in Identity → Contacts before sending. | ⚠ 選択した連絡先のフィンガープリントは未確認です。<br>送信前に ID → 連絡先で確認してください。 |
+| `send_open_within` | The contact must open the file within 7 days. After that it will not open. | 連絡先は 7 日以内にこのファイルを開く必要があります。その後は開けません。 |
 | `common_close` | Close | 閉じる |
 | `send_button` | Send (save file) | 送信（ファイルを保存） |
 | `send_no_identity` | No identity — generate one in the Identity dialog. | ID がありません。「ID」ダイアログで生成してください。 |
@@ -830,7 +833,7 @@ English:
 English:
 
 ```text
-AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, keys, recovery phrases, private notes — in one encrypted file on your own computer.
+AgamemLock is an offline encrypted notepad for Windows. It keeps what you would rather not put in a cloud notes app — passwords, private notes — in one encrypted file on your own computer.
 
 There is no account, no sign-in, no cloud and no sync. The app contains no network code: it is built not to connect to the internet.
 
@@ -863,7 +866,7 @@ Available in English, Spanish, Ukrainian, German, Italian and Japanese.
 日本語:
 
 ```text
-AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウドのメモ アプリには置きたくないもの（パスワード、鍵、回復フレーズ、個人的なメモなど）を、お使いのコンピューター上の 1 つの暗号化ファイルに保管します。
+AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウドのメモ アプリには置きたくないもの（パスワード、個人的なメモなど）を、お使いのコンピューター上の 1 つの暗号化ファイルに保管します。
 
 アカウントもサインインも、クラウドも同期もありません。アプリにはネットワーク コードが含まれておらず、インターネットに接続しない設計です。
 

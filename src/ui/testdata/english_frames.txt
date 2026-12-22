@@ -506,7 +506,7 @@ Help About 0|text|157.00,130.00,557.62,147.00|#0D_0D_0D_FF|OfflineNo network cod
 Help About 0|text|157.00,152.00,584.84,185.00|#0D_0D_0D_FF|Vault and backupsArgon2id (256 MiB per guess) and XChaCha20-Poly1305. A backup needs its own password and a recovery code; neither opens it alone.
 Help About 0|text|157.00,190.00,557.84,223.00|#0D_0D_0D_FF|TPM bindingOptional; ties the vault to this computer\'s TPM 2.0. It limits where the vault opens and is not a second factor.
 Help About 0|text|157.00,228.00,562.84,261.00|#0D_0D_0D_FF|Secure exchangeOne note to one contact as an .agasec file: X25519 key agreement, signed with Ed25519, encrypted for their key alone.
-Help About 0|text|157.00,266.00,571.84,298.00|#0D_0D_0D_FF|Windows 10/11, x86-64 and ARM64 · Version 4.0.0 · Licence: GPL-3.0-only · Author: Roman Ivat
+Help About 0|text|157.00,266.00,571.84,298.00|#0D_0D_0D_FF|Windows 10/11, x86-64 and ARM64 · Version 4.0.1 · Licence: GPL-3.0-only · Author: Roman Ivat
 Help About 0|text|157.00,299.00,587.84,347.00|#0D_0D_0D_FF|Free software: you may share and change it under GPL-3.0-only. It comes without any warranty and has not been independently audited; how you use it is your responsibility.
 Help About 0|text|157.00,348.00,282.91,364.00|#0D_0D_0D_FF|www.agamemlock.com
 Help About 0|text|290.91,348.00,294.81,364.00|#0D_0D_0D_FF|·
