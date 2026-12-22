@@ -35,6 +35,8 @@ pub(crate) struct WindowState {
 
     pub saved_window: Option<SavedWindow>,
     pub scale_factor: f64,
+    // AgamemLock patch (BUG-53): the client area's last size that was not empty.
+    pub last_inner_size: PhysicalSize<u32>,
 
     pub modifiers_state: ModifiersState,
     pub fullscreen: Option<Fullscreen>,
@@ -160,6 +162,8 @@ impl WindowState {
 
             saved_window: None,
             scale_factor,
+            // AgamemLock patch (BUG-53).
+            last_inner_size: PhysicalSize::new(0, 0),
 
             modifiers_state: ModifiersState::default(),
             fullscreen: None,

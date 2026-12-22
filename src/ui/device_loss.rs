@@ -14,16 +14,17 @@
 //! Direct3D 12, which the Windows runner has (its adapter is WARP). On Linux it is
 //! for running by hand, under `xvfb-run` with a Vulkan driver installed.
 //!
-//! Being the only test with a window, it also asks the one question about the
-//! mouse that needs a window: whether a click counts when the pointer has left and
-//! come back to the same place (`BUG-46`, the patch in the vendored `winit`). And
-//! being the only one with a device, it uses the device's few bindings up more than
-//! once (`BUG-49`).
+//! Being the only test with a window, it also asks the two questions about the
+//! vendored `winit` that need a window: whether a click counts when the pointer has
+//! left and come back to the same place (`BUG-46`), and what becomes of a window that
+//! is empty while the scale of the screen changes (`BUG-53`). And being the only one
+//! with a device, it uses the device's few bindings up more than once (`BUG-49`).
 
 use eframe::egui_wgpu::{RenderState, WgpuSetup};
 use eframe::wgpu;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// Frames between two steps: more than the frames in flight.
@@ -39,6 +40,8 @@ const LINES: [&str; 2] = ["The quick brown fox", "jumps OVER 13 lazy dogs"];
 struct Record {
     pictures: Vec<Arc<egui::ColorImage>>,
     frames_after_the_loss: u32,
+    /// The client area after each change of the scale, as if there were none.
+    sizes: Vec<[i32; 2]>,
     /// Where egui was told that a mouse button went down.
     clicks: Vec<egui::Pos2>,
 }
@@ -48,6 +51,9 @@ struct Probe {
     state: Option<RenderState>,
     texture: egui::TextureHandle,
     frame: u32,
+    /// The changes of the scale, until they are over; the rest begins at `ready_at`.
+    scales: Option<JoinHandle<Vec<[i32; 2]>>>,
+    ready_at: Option<u32>,
     asked_at: Option<Instant>,
     lost_at: Option<u32>,
     deadline: Instant,
@@ -67,6 +73,8 @@ impl Probe {
                 egui::TextureOptions::NEAREST,
             ),
             frame: 0,
+            scales: None,
+            ready_at: None,
             asked_at: None,
             lost_at: None,
             deadline: Instant::now() + Duration::from_secs(90),
@@ -93,6 +101,12 @@ impl eframe::App for Probe {
         frame.wgpu_render_state = None;
         self.frame += 1;
         if self.frame == 1 {
+            self.scales = Some(change_the_scale_of_an_empty_window(frame));
+        }
+        // Not joined before it is over: it waits for this thread to answer messages.
+        if let Some(scales) = self.scales.take_if(|scales| scales.is_finished()) {
+            self.record.lock().unwrap().sizes = scales.join().expect("no window to scale");
+            self.ready_at = Some(self.frame);
             #[cfg(target_os = "windows")]
             leave_come_back_and_click(frame);
             use_every_binding_twice(self.state.as_ref().expect("a device"));
@@ -139,7 +153,9 @@ impl eframe::App for Probe {
         ui.heading(LINES[usize::from(new_glyphs)]);
         ui.image(&self.texture);
 
-        self.picture_after(ui.ctx(), self.lost_at.map_or(0, |at| at + SETTLE));
+        if let Some(ready_at) = self.ready_at {
+            self.picture_after(ui.ctx(), self.lost_at.map_or(ready_at, |at| at + SETTLE));
+        }
         if Instant::now() > self.deadline {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -147,20 +163,85 @@ impl eframe::App for Probe {
     }
 }
 
-/// What Windows sends a window when the pointer rests on it, something covers the
-/// window for a moment, and the user then clicks without having moved the mouse.
+/// The window of `frame`, as a number: a thread may be handed it.
 #[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
-fn leave_come_back_and_click(frame: &eframe::Frame) {
+fn window_of(frame: &eframe::Frame) -> isize {
     use eframe::wgpu::rwh::{HasWindowHandle as _, RawWindowHandle};
-    use winapi::um::winuser::{
-        PostMessageW, MK_LBUTTON, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
-    };
 
     let handle = frame.window_handle().expect("the window has a handle");
     let RawWindowHandle::Win32(window) = handle.as_raw() else {
         panic!("not a Win32 window: {handle:?}");
     };
+    window.hwnd.get()
+}
+
+/// What Windows 11 sends a window that comes back after it was minimized while the
+/// scale of the screen changed: the new scale first, while the window has no client
+/// area yet. Then the way back, so that the rest of the test has the scale it had.
+///
+/// In a thread of its own, because that is how these messages arrive: between two
+/// frames and not inside one.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn change_the_scale_of_an_empty_window(frame: &eframe::Frame) -> JoinHandle<Vec<[i32; 2]>> {
+    use winapi::shared::windef::RECT;
+    use winapi::um::winuser::{
+        GetClientRect, GetDpiForWindow, GetWindowRect, SendMessageW, SetWindowPos, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOZORDER, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
+    };
+
+    let window = window_of(frame);
+    std::thread::spawn(move || {
+        let window = window as _;
+        let nothing = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let client_area = || {
+            let mut area = nothing;
+            // SAFETY: the window exists until this thread is over, and `area` lives.
+            assert_ne!(unsafe { GetClientRect(window, &raw mut area) }, 0);
+            [area.right, area.bottom]
+        };
+        // SAFETY: as above.
+        let dpi = unsafe { GetDpiForWindow(window) };
+        [dpi * 3 / 2, dpi]
+            .map(|dpi| {
+                let mut place = nothing;
+                // SAFETY: as above; `place` outlives the message that points to it,
+                // because `SendMessageW` returns when it has been answered.
+                unsafe {
+                    GetWindowRect(window, &raw mut place);
+                    let keep = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+                    SetWindowPos(window, std::ptr::null_mut(), 0, 0, 0, 0, keep);
+                    assert!(client_area().contains(&0), "{:?}", client_area());
+                    let both = dpi as usize * 0x1_0001;
+                    SendMessageW(window, WM_DPICHANGED, both, &raw const place as isize);
+                }
+                client_area().map(|side| side * USER_DEFAULT_SCREEN_DPI / dpi.cast_signed())
+            })
+            .to_vec()
+    })
+}
+
+/// Only Windows has the question.
+#[cfg(not(target_os = "windows"))]
+fn change_the_scale_of_an_empty_window(_: &eframe::Frame) -> JoinHandle<Vec<[i32; 2]>> {
+    std::thread::spawn(Vec::new)
+}
+
+/// What Windows sends a window when the pointer rests on it, something covers the
+/// window for a moment, and the user then clicks without having moved the mouse.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn leave_come_back_and_click(frame: &eframe::Frame) {
+    use winapi::um::winuser::{
+        PostMessageW, MK_LBUTTON, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
+    };
+
+    let window = window_of(frame);
     // The lower right corner, where nothing is drawn: 300 and 190 pixels in.
     let place = 190 * 0x1_0000 + 300;
     for (message, buttons) in [
@@ -172,7 +253,7 @@ fn leave_come_back_and_click(frame: &eframe::Frame) {
     ] {
         // SAFETY: the window is this thread's own and exists; the messages carry
         // numbers only.
-        let posted = unsafe { PostMessageW(window.hwnd.get() as _, message, buttons, place) };
+        let posted = unsafe { PostMessageW(window as _, message, buttons, place) };
         assert_ne!(posted, 0, "message {message:#x} was refused");
     }
 }
@@ -300,6 +381,11 @@ fn a_lost_graphics_device_is_replaced_in_the_same_window() {
         let (outcome, record) = run(refusals);
         outcome.expect("the window closed with an error");
         if cfg!(target_os = "windows") {
+            assert_eq!(
+                record.sizes,
+                [[320, 200]; 2],
+                "a window that was empty while the scale changed has another size"
+            );
             assert_eq!(
                 record.clicks.len(),
                 1,

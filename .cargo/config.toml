@@ -79,12 +79,19 @@
 #     ends the release build together with whatever was not saved yet.
 #     `ui::device_loss` runs it against a real window.
 #
-# `vendor/winit-0.30.13` (`BUG-46`, 2026-12-22). A pointer that leaves the window
-# and comes back to the same pixel is reported again; without that egui does not
-# know where it is and drops every click until the mouse moves:
-# `src/platform_impl/windows/event_loop.rs`, one line in `WM_MOUSELEAVE`, marked
-# "AgamemLock patch (BUG-46)". `release::a_pointer_that_comes_back_is_reported_again`,
-# and `ui::device_loss` on a real window.
+# `vendor/winit-0.30.13`, two patches of 2026-12-22, both run against a real window
+# by `ui::device_loss`:
+#
+#   * `src/platform_impl/windows/event_loop.rs`, one line in `WM_MOUSELEAVE`, marked
+#     "AgamemLock patch (BUG-46)": a pointer that leaves the window and comes back to
+#     the same pixel is reported again. Without that egui does not know where it is
+#     and drops every click until the mouse moves.
+#     `release::a_pointer_that_comes_back_is_reported_again`.
+#   * the same file, in `WM_SIZE` and `WM_DPICHANGED`, and `window_state.rs`, marked
+#     "AgamemLock patch (BUG-53)": a window that has no client area when the scale of
+#     the screen changes gets its last size in the new scale. Without that, one that
+#     was minimized meanwhile comes back on Windows 11 with nothing in it.
+#     `release::a_window_never_takes_its_size_from_an_empty_one`.
 #
 # `vendor/wgpu-hal-30.0.1` (`BUG-50`, 2026-12-22). The table a shader looks its
 # sampler up in is kept in cached memory on an adapter that shares the processor's

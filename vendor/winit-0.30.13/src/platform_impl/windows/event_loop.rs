@@ -1413,6 +1413,10 @@ unsafe fn public_window_callback_inner(
                     let maximized = wparam == SIZE_MAXIMIZED as usize;
                     w.set_window_flags_in_place(|f| f.set(WindowFlags::MAXIMIZED, maximized));
                 }
+                // AgamemLock patch (BUG-53): `WM_DPICHANGED` may need it.
+                if physical_size.width != 0 && physical_size.height != 0 {
+                    w.last_inner_size = physical_size;
+                }
             }
             userdata.send_event(event);
             result = ProcResult::Value(0);
@@ -2271,6 +2275,16 @@ unsafe fn public_window_callback_inner(
                 (old_physical_inner_rect.right - old_physical_inner_rect.left) as u32,
                 (old_physical_inner_rect.bottom - old_physical_inner_rect.top) as u32,
             );
+            // AgamemLock patch (BUG-53): when the scale has changed while the window was
+            // minimized, Windows 11 sends this message before it gives the window its client
+            // area back. The new size was worked out from an empty one, and the window came
+            // back as a title bar with nothing under it.
+            let old_physical_inner_size =
+                if old_physical_inner_size.width == 0 || old_physical_inner_size.height == 0 {
+                    userdata.window_state_lock().last_inner_size
+                } else {
+                    old_physical_inner_size
+                };
 
             // `allow_resize` prevents us from re-applying DPI adjustment to the restored size after
             // exiting fullscreen (the restored size is already DPI adjusted).

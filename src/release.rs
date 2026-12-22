@@ -608,6 +608,41 @@ fn a_pointer_that_comes_back_is_reported_again() {
     );
 }
 
+/// `BUG-53`: the vendored `winit` still remembers the size of a window that has no
+/// client area at the moment (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Without that, a window that was minimized while the scale of the screen changed
+/// comes back on Windows 11 as a title bar alone, and this one cannot be made larger.
+/// `ui::device_loss` asks a real window on Windows; this holds everywhere.
+#[test]
+fn a_window_never_takes_its_size_from_an_empty_one() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"winit\"\nversion = \"0.30.13\"\n"),
+        "winit is no longer 0.30.13: re-apply the BUG-53 patch to the new vendored \
+         version, if it still needs it, and point this test at it"
+    );
+    let path = "vendor/winit-0.30.13/src/platform_impl/windows/event_loop.rs";
+    let source = read(path).replace("\r\n", "\n");
+    for (message, needle) in [
+        ("WM_SIZE", "w.last_inner_size = physical_size;"),
+        (
+            "WM_DPICHANGED",
+            "userdata.window_state_lock().last_inner_size",
+        ),
+    ] {
+        let answer = source
+            .split(&format!("\n        {message} => {{\n"))
+            .nth(1)
+            .and_then(|rest| rest.split("\n        },\n").next())
+            .unwrap_or_else(|| panic!("{path} no longer answers {message}"));
+        assert!(
+            answer.contains(needle),
+            "{path} has lost the BUG-53 patch in its answer to {message}"
+        );
+    }
+}
+
 /// `BUG-50`: the vendored `wgpu-hal` still keeps the table a shader looks its sampler
 /// up in where a processor can cache it (`.cargo/config.toml`, "LOCAL PATCHES").
 ///
