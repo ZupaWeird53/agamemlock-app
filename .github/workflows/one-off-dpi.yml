@@ -1,0 +1,25 @@
+name: One-off scale probe
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. What Windows sends a minimised window when the scale changes.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Probe
+        shell: pwsh
+        run: .\.github\scratch\dpi.ps1
