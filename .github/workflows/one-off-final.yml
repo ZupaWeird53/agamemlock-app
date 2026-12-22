@@ -1,0 +1,98 @@
+name: One-off last check
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The program as it is to be released (4.0.1 with the fixes of
+# this branch), with real input on the three Windows there are here; the suite on
+# Windows 11 ARM64, which the regular checks do not have; and two monitors once more.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build for ${{ matrix.target }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build as for a release
+        shell: pwsh
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo build --release --frozen --target ${{ matrix.target }} --bins
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\agamemlock.exe" out\new.exe
+          Copy-Item "target\${{ matrix.target }}\release\agamemlock-decrypt.exe" out\decrypt.exe
+          .\packaging\check-runtime.ps1 out\new.exe out\decrypt.exe
+          Get-FileHash out\*.exe | ForEach-Object { "$($_.Hash) $(Split-Path $_.Path -Leaf)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: final-${{ matrix.target }}
+          path: out
+          retention-days: 2
+
+  program:
+    name: ${{ matrix.script }} on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest, windows-11-arm]
+        script: [final, walk, last, cross]
+        include:
+          - { os: windows-2022, target: x86_64-pc-windows-msvc }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: final-${{ matrix.target }}
+          path: built
+      - name: Drive the program
+        shell: pwsh
+        run: .\.github\scratch\${{ matrix.script }}.ps1 -Exe "$PWD\built\new.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
+
+  monitors:
+    name: two monitors on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: final-x86_64-pc-windows-msvc
+          path: built
+      - name: Two monitors
+        shell: pwsh
+        run: .\.github\scratch\monitors.ps1 -Exe "$PWD\built\new.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin" -Label 'final'
+
+  suite:
+    name: the suite on Windows 11 ARM64
+    runs-on: windows-11-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run tests
+        run: cargo test --frozen --bin agamemlock
+      - name: Run decryptor tests
+        run: cargo test --frozen --bin agamemlock-decrypt -- --test-threads=1
