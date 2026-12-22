@@ -9,7 +9,7 @@
 //! password input, derived keys and identity private keys.
 //!
 //! This module is the defence, in three layers, each covering what the one
-//! before it cannot reach. ARCHITECTURE.md §6.4 ("Crash reports") has the whole
+//! before it cannot reach. The design document has the whole
 //! argument and the residual risk; `security::crash_drill` is how it is
 //! proven on Windows against a real WER dump.
 //!
@@ -46,7 +46,7 @@
 //!    decoding.
 //!
 //! **What Windows does not let an application control** — and therefore what
-//! none of this can promise — is in ARCHITECTURE.md §6.4: a full or custom
+//! none of this can promise — is in the design document: a full or custom
 //! dump an administrator configures under `LocalDumps` ("These dumps are
 //! configured and controlled independently of the rest of the WER
 //! infrastructure"), a dump taken from Task Manager, a debugger,
@@ -54,7 +54,7 @@
 //! inside a Win32 call or a driver that corrupts memory before anything here
 //! runs.
 //!
-//! **Mechanisms rejected**, with their reasons, are in ARCHITECTURE.md §6.4 as
+//! **Mechanisms rejected**, with their reasons, are in the design document as
 //! well: `WerAddExcludedApplication` (turns crash reporting off for the
 //! executable altogether — no aggregate statistics left for the publisher —
 //! by writing a persistent per-user registry value outside the app, which the

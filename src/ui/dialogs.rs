@@ -17,8 +17,8 @@
 //! **None of them scrolls**, and nothing in them is hidden past an edge. What
 //! does not fit is split into steps, and what fits is not: measured at the
 //! full-note-area window, every password screen — Change Master Password, Back
-//! up vault, Set new vault password, Restoring vault — is one screen (§12,
-//! `one_screen`), **Enable TPM Protection is exactly two steps** (every
+//! up vault, Set new vault password, Restoring vault — is one screen
+//! (`one_screen`), **Enable TPM Protection is exactly two steps** (every
 //! explanation and warning, then the password), and Disable TPM Protection,
 //! Backup recovery code, Tag Names (one tag a row), the wipe confirmations and
 //! Safety copy are one. The Settings menu's rows, Auto-lock included, are one gap
@@ -966,28 +966,6 @@ pub enum Leave {
     Cancel,
 }
 
-/// Reads a title-bar `\u{2715}` drawn by `egui::Window`, and paints its hover
-/// highlight.
-///
-/// For the dialogs that are **not** in-scope windows — the small confirmations
-/// still drawn by `egui::Window` (New note, Delete). The windows drawn by
-/// [`window::show`] carry their own `\u{2715}`.
-///
-/// `result.is_none()` for the reason Escape has it: a button that already
-/// reported this frame is not overridden by the close.
-fn dialog_close<R, T>(
-    ctx: &egui::Context,
-    shown: Option<&egui::InnerResponse<R>>,
-    open: bool,
-    result: &mut Option<T>,
-    cancelled: impl FnOnce() -> T,
-) {
-    crate::ui::close_button_hover(ctx, shown);
-    if !open && result.is_none() {
-        *result = Some(cancelled());
-    }
-}
-
 /// What a dialog opened from the Security menu came back with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubDialogAction {
@@ -1044,9 +1022,9 @@ fn step_of(index: usize, count: usize) -> window::Step {
 
 /// Strength score for a candidate master password.
 ///
-/// Score 1 is reserved for **every** password the policy refuses (`DEC-7`, the
-/// owner's decision of 2026-12-21), so the meter never shows a bar for
-/// something that cannot be submitted — the rule §10 holds the four-segment
+/// Score 1 is reserved for **every** password the policy refuses (`DEC-7`,
+/// 2026-12-21), so the meter never shows a bar for
+/// something that cannot be submitted — the rule the design document holds the four-segment
 /// meter to as well. It used to grade on length first, so a 12-character
 /// password missing a class, or with a character three times in a row, read
 /// "Weak", "Medium" or even "Strong" over a disabled button. Above that it
@@ -1441,16 +1419,13 @@ pub fn show_settings_dialog(ctx: &egui::Context, view: SettingsView<'_>) -> Opti
         if let Some(lang) = language_row(ui) {
             result = Some(SettingsAction::SetLanguage(lang));
         }
-        // Screen capture (`REL-04`): under Language, above Backup vault, built
-        // like the TPM row — it names the direction it would take, and its tick
-        // box says whether protection is on. Both directions ask for the master
-        // password in a sub-window.
-        let (capture_label, capture_color) = if capture_enabled {
-            (t().settings_disable_capture, DANGER)
-        } else {
-            (t().settings_enable_capture, TEXT)
-        };
-        if menu_row_with(ui, capture_label, capture_color, true, None, |ui| {
+        // Screen capture (`REL-04`): under Language, above Backup vault. The row
+        // names the protection, and its tick box says whether it is on. It used
+        // to name the direction a press would take, so a vault that was protected
+        // read "Allow Screen Capture" with a tick — the opposite of the truth to
+        // anybody who read the two together (`REV-07`, 2026-12-22). Both directions ask for the master password in a
+        // sub-window, whose title does name the direction.
+        if menu_row_with(ui, t().settings_enable_capture, TEXT, true, None, |ui| {
             tpm_state_box(ui, capture_enabled, true);
         }) {
             result = Some(if capture_enabled {
@@ -2094,16 +2069,11 @@ pub fn show_delete_confirm(ctx: &egui::Context) -> Option<bool> {
     // the key: the [Cancel] button beside [Delete] was a pure dismissal and is
     // gone. No `\u{2190} Back` — deleting a note is not a flow opened from the
     // Settings window.
-    let mut open = true;
-
-    let shown = egui::Window::new(t().delete_title)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .min_width(300.0)
-        .max_width(340.0)
-        .show(ctx, |ui| {
+    let crossed = crate::ui::closable_dialog(
+        ctx,
+        t().delete_title,
+        |w| w.min_width(300.0).max_width(340.0),
+        |ui| {
             ui.label(
                 RichText::new(t().delete_question)
                     .color(DANGER)
@@ -2130,9 +2100,13 @@ pub fn show_delete_confirm(ctx: &egui::Context) -> Option<bool> {
                     }
                 },
             );
-        });
+        },
+    );
 
-    dialog_close(ctx, shown.as_ref(), open, &mut result, || false);
+    // A button that already answered this frame is not overridden by the close.
+    if crossed && result.is_none() {
+        result = Some(false);
+    }
     result
 }
 
@@ -2153,7 +2127,7 @@ pub enum UnsavedAnswer {
 ///
 /// Returns the answer, or `None` while the dialog is still open.
 ///
-/// **Escape is Stay** (`DEC-2`, the owner's decision of 2026-12-21). It used to
+/// **Escape is Stay** (`DEC-2`, 2026-12-21). It used to
 /// be Discard, on the reasoning that Escape is the way out of a modal — but here
 /// that way out destroyed the edit, with no other route back: the dialog has no
 /// `✕`. Escape is the key someone presses to back out, and backing out of a
@@ -2241,16 +2215,11 @@ pub fn show_new_note_dialog(
     let mut result: Option<NewNoteOutcome> = None;
     // The title bar's `\u{2715}`: this dialog's "no", the same thing Escape
     // produces. The [Cancel] button that said it a third time is gone.
-    let mut open = true;
-
-    let shown = egui::Window::new(t().new_note_title)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .min_width(340.0)
-        .max_width(380.0)
-        .show(ctx, |ui| {
+    let crossed = crate::ui::closable_dialog(
+        ctx,
+        t().new_note_title,
+        |w| w.min_width(340.0).max_width(380.0),
+        |ui| {
             ui.label(
                 RichText::new(fill(t().new_note_label, &[("max", &MAX_TITLE_LEN)]))
                     .color(TEXT)
@@ -2315,11 +2284,13 @@ pub fn show_new_note_dialog(
                     }
                 },
             );
-        });
+        },
+    );
 
-    dialog_close(ctx, shown.as_ref(), open, &mut result, || {
-        NewNoteOutcome::Cancel
-    });
+    // A button that already answered this frame is not overridden by the close.
+    if crossed && result.is_none() {
+        result = Some(NewNoteOutcome::Cancel);
+    }
     if result.is_some() {
         release_focus_marker(ctx, "new_note");
     }
@@ -3013,7 +2984,7 @@ pub enum RecoveryCodeAction {
 ///
 /// # [Copy] (D8)
 ///
-/// **Owner's ruling (UI pass 3).** A Copy button, as a deliberate and narrow
+/// A Copy button, as a deliberate and narrow
 /// exception to "clipboard writes go only through egui's copy channel": the
 /// code is written by `security::clipboard::write_recovery_code`, which marks
 /// it excluded from the clipboard history and the cloud clipboard and fails
@@ -3037,7 +3008,7 @@ pub enum RecoveryCodeAction {
 /// the window stays up regardless, with `busy` set: the body disabled, the code's
 /// place left empty at its own height, the button reading the job's busy label
 /// ("Encrypting…"), and `✕`, `← Back` and Escape refused, as every window does
-/// while its own job runs (§12, decision 33). It used to close the moment the
+/// while its own job runs. It used to close the moment the
 /// job started, so nothing said a backup was being written and another window
 /// could be opened over the flow. The code is **not** kept for this view:
 /// `RecoveryCode` is deliberately not `Clone`, and a second copy for a progress
@@ -3060,7 +3031,7 @@ pub fn show_backup_recovery_code_dialog(
         window::text(ui, t().recovery_code_intro, TEXT);
         // WARN-01 / disclaimer 3 (2026-12-07): uninstalling deletes the vault,
         // so it must not be the only copy. Here rather than on the password
-        // step, which has no height left for it — the owner's decision.
+        // step, which has no height left for it.
         window::text(ui, t().backup_uninstall_warning, TEXT);
         {
             // Rendered here, used here, wiped when this scope ends. With the
@@ -3350,7 +3321,7 @@ fn enable_tpm_step(ui: &mut egui::Ui, step: usize, password_buf: &mut String, er
     if step == 0 {
         // The explanation has no field to focus, so it forgets the marker:
         // arriving at the password step again — by Next after Back — focuses
-        // the box, as a step's first field is focused everywhere else (§12).
+        // the box, as a step's first field is focused everywhere else.
         window::release_focus(ui.ctx(), "enable_tpm");
         // Seven paragraphs on one step: the rhythm between them is tighter than
         // a body's usual, so all of them fit one screen at 12 px with nothing
@@ -4787,11 +4758,7 @@ mod tests {
                             "Auto-lock timeout:",
                             "Master Password",
                             "Tag Names",
-                            if capture_enabled {
-                                crate::i18n::t().settings_disable_capture
-                            } else {
-                                crate::i18n::t().settings_enable_capture
-                            },
+                            crate::i18n::t().settings_enable_capture,
                             "Backup vault",
                             "Restore vault",
                             crate::i18n::t().delete_leftovers_label,
@@ -5058,13 +5025,13 @@ mod tests {
             settings_click("Disable TPM", true, false),
             Some(SettingsAction::OpenDisableTpm)
         ));
-        // REL-04: the Screen Capture row names the direction it would take.
+        // REL-04 and REV-07: the Screen Capture row reads the same on and off.
         assert!(matches!(
             settings_click("Block Screen Capture", false, false),
             Some(SettingsAction::OpenEnableCapture)
         ));
         assert!(matches!(
-            settings_click("Allow Screen Capture", false, true),
+            settings_click("Block Screen Capture", false, true),
             Some(SettingsAction::OpenDisableCapture)
         ));
         assert!(matches!(
@@ -5179,7 +5146,7 @@ mod tests {
         assert_eq!(shape_color(&find(&out, WIPE_GLYPH)), DANGER);
     }
 
-    /// The `✕` in the title bar's right-hand corner closes Settings, and so
+    /// The `✕` in the title bar's left-hand corner closes Settings, and so
     /// does Escape; neither commits the staged auto-lock value.
     #[test]
     fn the_title_bar_cross_and_escape_close_settings() {
@@ -5215,7 +5182,7 @@ mod tests {
     }
 
     /// The `✕` of the window titled `title`: two line segments that are the two
-    /// diagonals of one small square in the top-right corner.
+    /// diagonals of one small square in the top-left corner.
     fn cross_of(out: &egui::FullOutput, title: &str, ctx: &egui::Context) -> Option<egui::Rect> {
         let window = crate::app::window_rect(ctx, title)?;
         let strokes: Vec<egui::Rect> = out
@@ -5230,7 +5197,7 @@ mod tests {
             .filter(|r| {
                 r.width() > 1.0
                     && (r.width() - r.height()).abs() < 0.5
-                    && r.right() > window.center().x
+                    && r.right() < window.center().x
                     && r.bottom() < window.top() + 30.0
             })
             .collect();
@@ -6307,15 +6274,9 @@ mod tests {
         }
     }
 
-    // ── The title-bar ✕ of the dialogs egui still draws ─────────────────────
+    // ── The title-bar ✕ of the small dialogs ────────────────────────────────
 
     /// Flattens a frame's shapes, opening any [`egui::Shape::Vec`].
-    ///
-    /// The `✕`'s hover highlight is painted by replacing one of egui's shapes
-    /// with a `Vec` holding the highlight and that same shape
-    /// ([`crate::ui::close_button_hover`]), so a test that walked the top level
-    /// only would stop finding one of the two strokes the moment the pointer
-    /// arrived.
     fn flattened(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::epaint::Shape> {
         fn push(out: &mut Vec<egui::epaint::Shape>, shape: &egui::epaint::Shape) {
             if let egui::epaint::Shape::Vec(inner) = shape {
@@ -6335,9 +6296,8 @@ mod tests {
 
     /// Where the title-bar `✕` was painted, as its two strokes' shared box.
     ///
-    /// egui paints the close button as two crossing line segments and nothing
-    /// else, which is what this looks for: a pair of them with the same box, in
-    /// the top-right of `window`.
+    /// It is two crossing line segments and nothing else, which is what this
+    /// looks for: a pair of them with the same box, in the top-left of `window`.
     fn title_bar_cross(
         shapes: &[egui::epaint::ClippedShape],
         window: egui::Rect,
@@ -6353,7 +6313,7 @@ mod tests {
             .filter(|r| {
                 r.width() > 1.0
                     && (r.width() - r.height()).abs() < 0.5
-                    && r.right() > window.center().x
+                    && r.right() < window.center().x
                     && r.bottom() < window.center().y
             })
             .collect();
@@ -6382,7 +6342,7 @@ mod tests {
             .find(|r| {
                 r.width() < 32.0
                     && r.height() < 32.0
-                    && r.right() > window.center().x
+                    && r.right() < window.center().x
                     && r.bottom() < window.center().y
             })
     }
@@ -6394,7 +6354,7 @@ mod tests {
         title: &str,
         frames: Vec<Vec<egui::Event>>,
     ) -> (Option<NewNoteOutcome>, String, bool) {
-        let ctx = crate::app::test_context();
+        let ctx = ctx();
         let mut buf = title.to_owned();
         let mut error = String::new();
         let mut outcome = None;
@@ -6595,14 +6555,10 @@ mod tests {
         }
     }
 
-    /// Runs the New note dialog — a centred `egui::Window`, one of those still
-    /// drawn by egui and so still carrying egui's own `✕` — for settled frames
-    /// with the pointer at `at`, and reports where its `✕` was painted and what,
-    /// if anything, was painted behind it.
-    ///
-    /// These two tests used to drive the Settings panel; that panel is an
-    /// in-scope window now, with a `✕` of its own (`ui::window`), and
-    /// `crate::ui::close_button_hover` serves the dialogs that are not.
+    /// Runs the New note dialog — a centred small dialog, drawn by
+    /// `crate::ui::closable_dialog` — for settled frames with the pointer at
+    /// `at`, and reports where its `✕` was painted and what, if anything, was
+    /// painted behind it.
     fn new_note_close_paint(at: Option<egui::Pos2>) -> (egui::Rect, Option<egui::Rect>) {
         let ctx = ctx();
         let mut title = String::new();
@@ -6625,12 +6581,10 @@ mod tests {
 
     /// The `✕` takes a grey wash under the pointer, and none without it.
     ///
-    /// Both halves are the assertion. egui's close button paints no fill of its
-    /// own in any state, so before this change the control had no hover feedback
-    /// at all; a highlight that were painted unconditionally would be just as
-    /// wrong, because it would read as a button that is always under the
-    /// pointer. The glyph itself must not move either, which is the third
-    /// assertion: the strokes are in the same box in both states.
+    /// Both halves are the assertion: with no wash the control has no hover
+    /// feedback, and one painted unconditionally would read as a button that is
+    /// always under the pointer. The glyph itself must not move either, which is
+    /// the third assertion: the strokes are in the same box in both states.
     #[test]
     fn the_close_button_lights_up_under_the_pointer() {
         let (resting, none) = new_note_close_paint(None);
@@ -6640,11 +6594,7 @@ mod tests {
         );
 
         let (hovered, highlight) = new_note_close_paint(Some(resting.center()));
-        let highlight = highlight.expect(
-            "the `✕` painted no highlight under the pointer — if egui has changed \
-             how it draws its close button, `ui::close_button_hover` can no longer \
-             find it",
-        );
+        let highlight = highlight.expect("the `✕` painted no highlight under the pointer");
         assert_eq!(
             resting, hovered,
             "the `✕` glyph moved or resized when the pointer arrived: {resting:?} \
@@ -6657,26 +6607,79 @@ mod tests {
         );
     }
 
-    /// …and the wash is the button, not a chip of some size this crate invented.
-    ///
-    /// egui's close button paints its strokes inset by
-    /// `CLOSE_GLYPH_INSET` from the rectangle it interacts with, so adding that
-    /// back recovers the rectangle the user can actually click. This is what
-    /// says the arithmetic still holds: the highlight is the glyph's box grown
-    /// by exactly that much, in both directions.
+    /// …and the wash is the area that answers the click, corner for corner: a
+    /// press just inside each corner of it closes the dialog, one just outside
+    /// does not.
     #[test]
     fn the_close_buttons_highlight_is_its_own_hit_area() {
         let (cross, _) = new_note_close_paint(None);
         let (_, highlight) = new_note_close_paint(Some(cross.center()));
         let highlight = highlight.expect("the `✕` painted no highlight under the pointer");
-        let want = cross.expand(2.0);
-        assert!(
-            (highlight.width() - want.width()).abs() < 0.01
-                && (highlight.height() - want.height()).abs() < 0.01
-                && (highlight.center() - want.center()).length() < 0.01,
-            "the highlight is {highlight:?} where the close button's own \
-             rectangle is {want:?}"
-        );
+        assert!((highlight.center() - cross.center()).length() < 0.01);
+        let closes = |at: egui::Pos2| {
+            let mut frames = vec![vec![], vec![], vec![egui::Event::PointerMoved(at)]];
+            frames.extend(click_events(at));
+            frames.push(vec![]);
+            let (outcome, _, _) = drive_new_note("", frames);
+            outcome == Some(NewNoteOutcome::Cancel)
+        };
+        // egui gives a press up to a few pixels outside a small control to the
+        // nearest one, so "outside" is past that reach.
+        for (inside, outside) in [
+            (
+                highlight.shrink(1.0).left_top(),
+                highlight.expand(12.0).left_top(),
+            ),
+            (
+                highlight.shrink(1.0).right_bottom(),
+                highlight.expand(12.0).right_bottom(),
+            ),
+        ] {
+            assert!(closes(inside), "{inside:?} in {highlight:?} did not close");
+            assert!(!closes(outside), "{outside:?} beside {highlight:?} closed");
+        }
+    }
+
+    /// The `✕` stands to the left of the title in every small dialog, on its
+    /// line, and the two do not touch — in every
+    /// language. The windows of `ui::window` have the same test there.
+    #[test]
+    fn the_cross_is_left_of_the_title_in_the_small_dialogs() {
+        type Dialog = (&'static str, fn(&egui::Context));
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let dialogs: [Dialog; 2] = [
+                (t().new_note_title, |ctx| {
+                    let _ = show_new_note_dialog(ctx, &mut String::new(), &mut String::new());
+                }),
+                (t().delete_title, |ctx| {
+                    let _ = show_delete_confirm(ctx);
+                }),
+            ];
+            for (title, show) in dialogs {
+                let ctx = ctx();
+                let mut show = show;
+                let _ = run(&ctx, Vec::new(), &mut show);
+                let out = run(&ctx, Vec::new(), &mut show);
+                let window = crate::app::window_rect(&ctx, title).expect("not laid out");
+                let cross = title_bar_cross(&out.shapes, window).expect("no `✕`");
+                let text = at(&out, title).expect("no title");
+                assert!(
+                    cross.right() < text.left(),
+                    "{lang:?} {title}: {cross:?} {text:?}"
+                );
+                assert!(
+                    text.left() - cross.right() < 16.0,
+                    "{lang:?} {title}: far apart"
+                );
+                assert!(
+                    (cross.center().y - text.center().y).abs() <= 1.5,
+                    "{lang:?} {title}: not on one line: {cross:?} {text:?}"
+                );
+                assert!(window.contains_rect(text), "{lang:?} {title}: cut off");
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     /// Drives one dialog to its title-bar `\u{2715}` and reports what it

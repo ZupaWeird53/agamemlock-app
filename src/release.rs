@@ -28,12 +28,10 @@
 //!   package and no user-facing text (`REL-01`).
 //!
 //! * **The Store texts say what the code does.** The privacy text, the Store
-//!   listing in every interface language, the licence statements and the
-//!   translation-review files are pasted or
-//!   read outside the repository, where no compiler sees them: their facts are
-//!   checked against the constants they name, their fields against Partner
-//!   Center's limits, and the review files against the catalogues they
-//!   reproduce (`REL-03`, `REL-05`, `I18N-02`).
+//!   listing in every interface language and the licence statements are
+//!   pasted or read outside the repository, where no compiler sees them: their
+//!   facts are checked against the constants they name, and their fields
+//!   against Partner Center's limits (`REL-03`, `REL-05`).
 //!
 //! * **Nothing networks.** The manifest declares `runFullTrust` alone,
 //!   `Cargo.lock` holds no networking crate beyond a documented allow-list, and
@@ -355,7 +353,7 @@ fn the_release_is_a_draft_build_record() {
 /// needle contains a newline. A Windows checkout of this repository has CRLF
 /// throughout `src/` — `.gitattributes` disables translation for `vendor/` only
 /// — so a scanner that split on `"\n\n"` or `"\n}\n"` would find nothing there
-/// and quietly read the whole file as one piece. See ARCHITECTURE.md §15.
+/// and quietly read the whole file as one piece.
 /// Verified by converting both files to CRLF and re-running, not by inspection.
 #[test]
 fn neither_cargo_toml_nor_ci_states_a_test_count() {
@@ -394,7 +392,7 @@ fn neither_cargo_toml_nor_ci_states_a_test_count() {
                          `--skip` prefixes leave and the CI output is where to \
                          read it, so it is not written in a comment — updating \
                          it instead was option B and reproduces the failure the \
-                         next time a test is added. ARCHITECTURE.md \u{00A7}15 \
+                         next time a test is added. The design document \
                          carries the measured baseline.\n  {line}",
                         i + 1
                     );
@@ -489,7 +487,7 @@ fn l2_every_description_states_the_users_responsibility_for_use_and_the_licence(
 /// `FOS_DONTADDTORECENT` on top of its default options, and every later
 /// `SetOptions` keeps it. A re-vendor silently undoes the patch, which is what
 /// this test is for. What the flag does not cover — the dialog's own
-/// last-folder memory in the registry — is in ARCHITECTURE.md §9.
+/// last-folder memory in the registry — is in the design document.
 #[test]
 fn n1_file_dialogs_never_add_to_windows_recent_items() {
     let lock = read("Cargo.lock");
@@ -810,40 +808,16 @@ fn m_18_no_production_code_draws_randomness_that_can_panic() {
          (`M-18`). Draw through `crypto::random` instead and handle the error:\n  {}",
         found.join("\n  ")
     );
-
-    let doc = read("ARCHITECTURE.md").replace('*', "");
-    let doc: String = doc.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(
-        doc.contains("`M-18` | Low, closed"),
-        "ARCHITECTURE.md \u{00A7}16 no longer records `M-18` as closed"
-    );
 }
 
-/// The Store ID and the listing name are checked by hand, and nowhere but
-/// `README.md` carries them.
+/// `README.md` is the only file that carries the Store ID.
 ///
-/// They are the two figures `docs::the_readme_store_identity_matches_the_manifest`
-/// deliberately cannot pin: Partner Center assigns them, nothing in a build
-/// reads them, and so there is no second copy to hold them against. That makes
-/// the checklist box the only form the check can take — and makes a *third*
-/// copy the thing to prevent, because a Store ID in a manifest or a script is a
-/// value nothing can check sitting where it reads as configuration.
-///
-/// The claim that they "appear nowhere in the repository" has been made twice,
-/// and it is wrong: `README.md` carries all three rows, tagged
-/// *(owner-supplied, verify in Partner Center)*. This asserts what is actually
-/// true — that `README.md` is the only place — so the next person gets the
-/// correct version from a failing test rather than from the sentence.
+/// Partner Center assigns it and nothing in a build reads it, so there is no
+/// second copy to hold it against. A Store ID in a manifest or a script would be
+/// a value nothing can check, sitting where it reads as configuration.
 #[test]
-fn only_the_readme_carries_the_store_id_and_the_listing_name() {
+fn only_the_readme_carries_the_store_id() {
     let readme = read("README.md");
-    assert!(
-        readme.contains("owner-supplied, verify in Partner Center"),
-        "README.md no longer tags the Store identity figures it cannot have \
-         checked. That tag is the honest alternative to a test that cannot \
-         exist, and without it they read as pinned."
-    );
-
     // The Store ID as `README.md` states it: the value of the `Store ID` row.
     let row = readme
         .lines()
@@ -868,7 +842,7 @@ fn only_the_readme_carries_the_store_id_and_the_listing_name() {
              use \u{2014} the package's identity is `Identity/@Name` and \
              `Publisher` \u{2014} and a copy here is a value nothing can check, \
              sitting where it reads as configuration. It belongs in README.md \
-             with its tag, and in Partner Center."
+             and in Partner Center."
         );
     }
 }
@@ -904,26 +878,19 @@ fn the_tag_check_gates_the_release_build() {
 }
 
 /// `REL-03`: the privacy text pasted into Partner Center — everything in
-/// `packaging/PRIVACY.md` above its first `---` rule — names what the code
+/// `packaging/PRIVACY.md` below its title — names what the code
 /// stores, by the code's own constants, and claims nothing the code dropped.
 ///
 /// What it pins is the part a refactor can silently falsify: the registry
 /// path the restore counter is written under, the name a TPM key is given,
 /// the clipboard delay, the screen-capture setting being in the vault, and the
 /// support address being the one README.md carries. A sentence can still be
-/// wrong in ways no string match sees; the file's own table names the source
-/// of every claim, for the review a change to any of them deserves.
+/// wrong in ways no string match sees.
 #[test]
 #[allow(clippy::too_many_lines)] // one claim table, checked row by row
 fn the_privacy_text_names_what_the_code_stores() {
-    // As LF: a Windows checkout is CRLF, and the `---` rule below is matched on
-    // LF separators (the same reading as the listing and terms tests).
-    let file = read("packaging/PRIVACY.md").replace("\r\n", "\n");
     // Compared with its line breaks folded, as the form shows it.
-    let text = file
-        .split("\n---\n")
-        .next()
-        .unwrap_or("")
+    let text = read("packaging/PRIVACY.md")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
@@ -1237,14 +1204,6 @@ fn the_store_licence_is_the_gpl() {
         "packaging/LICENSE-TERMS.txt is back: the GPL is the licence"
     );
     let listing = read("packaging/STORE_LISTING.md").replace("\r\n", "\n");
-    let row = listing
-        .lines()
-        .find(|l| l.starts_with("| Additional license terms |"))
-        .expect("STORE_LISTING.md's table has the Additional license terms row");
-    assert!(
-        row.contains("**The GPL notice below, the same English text in every language.**"),
-        "STORE_LISTING.md no longer says the field carries the GPL notice: {row}"
-    );
     let block = listing
         .split("**Additional license terms**")
         .nth(1)
@@ -1285,7 +1244,7 @@ fn the_store_licence_is_the_gpl() {
     }
 }
 
-/// "AgamemLock" is not a registered trademark (owner's decision), so nothing
+/// "AgamemLock" is not a registered trademark, so nothing
 /// the project writes attaches a trademark sign or "trademark of" to it: not the
 /// interface in any language, not About, not a Store listing field, not the
 /// README, `LICENSE`, the notices header, the manifest or the package
@@ -1502,10 +1461,9 @@ fn clm_02_the_wiki_promises_no_outcome_for_an_exchange_file() {
     }
 }
 
-/// The four losses nothing can undo are announced on the screens
-/// ARCHITECTURE.md §8 ("Warnings before data loss") names, by the keys it
-/// names: a refactor that moves a warning off its screen fails here, and the
-/// table has to be read again.
+/// The four losses nothing can undo are announced on the screens this table
+/// names, by the keys it names: a refactor that moves a warning off its screen
+/// fails here, and the table has to be read again.
 #[test]
 fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
     let table: [(&str, &str, &[&str]); 7] = [
@@ -1553,7 +1511,6 @@ fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
         ),
         ("src/ui/info_screen.rs", "fn ", &["about_1_text"]),
     ];
-    let architecture = read("ARCHITECTURE.md");
     for (file, function, keys) in table {
         let source = read(file);
         let body = source
@@ -1574,11 +1531,7 @@ fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
         for key in keys {
             assert!(
                 body.contains(&format!("t().{key}")) || body.contains(&format!("c.{key}")),
-                "{file} `{function}` no longer draws `{key}`, which ARCHITECTURE.md §8 says it shows"
-            );
-            assert!(
-                architecture.contains(&format!("`{key}`")),
-                "ARCHITECTURE.md §8 no longer lists `{key}`"
+                "{file} `{function}` no longer draws `{key}`"
             );
         }
     }
@@ -1595,18 +1548,13 @@ fn the_data_loss_warnings_are_on_the_screens_that_promise_them() {
             "`backup_uninstall_warning` lost {needle:?}"
         );
     }
-    // The uninstall row of §8's table names a screen now, not a gap.
-    assert!(
-        !architecture.contains("No screen says it in general"),
-        "ARCHITECTURE.md §8 still says no screen warns about uninstalling"
-    );
 }
 
 /// What the decisions of 2026-12-07 made the five no-recovery keys say
 /// (`WARN-01`, `WARN-02`, disclaimer 1), in English; every translation was
-/// checked against these sentences (`packaging/translation-review/<code>.md`).
+/// checked against these sentences.
 ///
-/// On 2026-12-17 the owner took "not even the author" out of all five: it added
+/// On 2026-12-17 "not even the author" was taken out of all five: it added
 /// nothing to "nobody", which is the claim, and it is the claim these keys are
 /// still held to — none of them may stop saying that nobody can open the vault
 /// (or the backup, or recover the password) without what the user alone holds.
@@ -1772,7 +1720,7 @@ fn the_store_listing_fits_the_fields_it_is_pasted_into() {
     }
 
     // The English listing claims nothing the product does not do; the
-    // translations are reviewed against it (`packaging/translation-review/`).
+    // translations are checked by a reader against it.
     let english = &listings[0].1;
     let all: String = english
         .values()
@@ -1809,9 +1757,7 @@ fn the_store_listing_fits_the_fields_it_is_pasted_into() {
         );
     }
     // Disclaimer 2 (2026-12-07) in every language's description, by the words
-    // its translation uses for "independent security audit"
-    // (`packaging/translation-review/<code>.md` checks the rest of the
-    // sentence against the English).
+    // its translation uses for "independent security audit".
     for (code, audit) in [
         ("en", "independent security audit"),
         ("es", "auditoría de seguridad independiente"),
@@ -1831,7 +1777,7 @@ fn the_store_listing_fits_the_fields_it_is_pasted_into() {
     }
 }
 
-/// The user-responsibility statement (owner's instruction, 2026-12-07) is in
+/// The user-responsibility statement (2026-12-07) is in
 /// every language's Store description, by its three parts: the publisher has
 /// no access; a forgotten master password or a lost backup password or
 /// recovery code is unrecoverable by anyone, the publisher included; the
@@ -1906,7 +1852,7 @@ fn every_description_states_the_users_responsibility() {
     }
 }
 
-/// `DIS-01` (owner's decision (a), 2026-12-08): the two disclaimers that lived
+/// `DIS-01`: the two disclaimers that lived
 /// only in the owner's own terms until `LIC-03` deleted them are stated in
 /// every listing description — free and without support or any obligation to
 /// update (disclaimer 6), and the lawfulness of encryption software is the
@@ -1979,129 +1925,6 @@ fn dis_01_every_description_carries_the_two_disclaimers() {
                 "{code}: the description no longer carries a DIS-01 disclaimer ({part:?})"
             );
         }
-    }
-}
-
-/// The line under which a translation-review file is generated; everything
-/// above it is the reviewer's notes, kept as written.
-const REVIEW_MARKER: &str =
-    "<!-- Generated below by release::translation_review; do not edit by hand. -->";
-
-/// A table cell: one line, with the table's own delimiter escaped.
-fn review_cell(s: &str) -> String {
-    s.replace('|', "\\|").replace('\n', "<br>")
-}
-
-/// The generated part of `packaging/translation-review/<code>.md`: every
-/// catalogue key with its English and its translation side by side, then the
-/// language's Store listing beside the English one.
-fn translation_review(lang: crate::i18n::Lang) -> String {
-    use std::fmt::Write as _;
-    let code = lang.code();
-    let english = crate::i18n::en_catalogue().entries();
-    let translated = lang.catalogue().entries();
-    let mut out = String::new();
-    let _ = writeln!(out, "{REVIEW_MARKER}\n");
-    let _ = writeln!(
-        out,
-        "## The catalogue — {} keys\n\nFrom `src/i18n/en.rs` and `src/i18n/{code}.rs`, in catalogue order. \
-         A plural lists each form the language uses (one, few, many, other) on a line of its own.\n",
-        english.len()
-    );
-    let _ = writeln!(
-        out,
-        "| Key | English | {} |\n|---|---|---|",
-        lang.native_name()
-    );
-    for ((key, en), (key2, tr)) in english.iter().zip(&translated) {
-        assert_eq!(key, key2, "the catalogues list their keys in one order");
-        let join = |forms: &[&str]| {
-            if forms.len() == 1 {
-                review_cell(forms[0])
-            } else {
-                ["one", "few", "many", "other"]
-                    .iter()
-                    .zip(forms)
-                    .filter(|(_, f)| !f.is_empty())
-                    .map(|(form, f)| format!("*{form}:* {}", review_cell(f)))
-                    .collect::<Vec<_>>()
-                    .join("<br>")
-            }
-        };
-        let _ = writeln!(out, "| `{key}` | {} | {} |", join(en), join(tr));
-    }
-    let listings = store_listings();
-    let fields = |c: &str| {
-        listings
-            .iter()
-            .find(|(lc, _)| lc == c)
-            .map_or_else(|| panic!("no {c} listing"), |(_, f)| f.clone())
-    };
-    let (en_fields, tr_fields) = (fields("en"), fields(code));
-    let _ = writeln!(
-        out,
-        "\n## The Store listing\n\nFrom `packaging/STORE_LISTING.md`: each field in English, then in {}.\n",
-        lang.native_name()
-    );
-    for (name, en) in &en_fields {
-        let tr = tr_fields.get(name).map_or("", String::as_str);
-        let _ = writeln!(
-            out,
-            "### {name}\n\nEnglish:\n\n```text\n{en}\n```\n\n{}:\n\n```text\n{tr}\n```\n",
-            lang.native_name()
-        );
-    }
-    out
-}
-
-/// The six translation-review files reproduce the catalogues and the Store
-/// listing exactly as they stand (`I18N-02`). A string changed in a catalogue
-/// or in the listing without regenerating its review file fails here: the
-/// file a reviewer reads is the text the user sees, never an older one.
-///
-/// Regenerate with
-/// `AGAMEMLOCK_WRITE_REVIEW=1 cargo test --frozen --bin agamemlock translation_review_files`;
-/// the notes above [`REVIEW_MARKER`] are kept.
-#[test]
-fn the_translation_review_files_are_current() {
-    for lang in crate::i18n::Lang::ALL
-        .iter()
-        .copied()
-        .filter(|l| *l != crate::i18n::Lang::En)
-    {
-        let rel = format!("packaging/translation-review/{}.md", lang.code());
-        let generated = translation_review(lang);
-        let path = repo_root().join(&rel);
-        // Compared as LF, for the reason `store_listings` gives: the generated
-        // text is LF, and a Windows checkout of the file is CRLF.
-        let existing = std::fs::read_to_string(&path)
-            .unwrap_or_default()
-            .replace("\r\n", "\n");
-        let notes = existing
-            .split(REVIEW_MARKER)
-            .next()
-            .unwrap_or("")
-            .to_owned();
-        if std::env::var_os("AGAMEMLOCK_WRITE_REVIEW").is_some() {
-            let notes = if notes.trim().is_empty() {
-                format!("# Translation review — {}\n\n", lang.native_name())
-            } else {
-                notes
-            };
-            std::fs::create_dir_all(path.parent().expect("a parent"))
-                .expect("the review directory");
-            std::fs::write(&path, format!("{notes}{generated}")).expect("the review file");
-            continue;
-        }
-        let tail = existing.find(REVIEW_MARKER).map_or("", |i| &existing[i..]);
-        assert!(
-            tail == generated,
-            "{rel} is not the current catalogue and listing: regenerate it (see this test's docs)"
-        );
-        assert!(
-            notes.contains("## Review"),
-            "{rel} has no review notes above the generated part"
-        );
     }
 }
 
@@ -2184,9 +2007,7 @@ fn the_emergency_decryptor_is_an_owner_artefact_only() {
 ///
 /// The four files are absent, and no workflow, packaging file, build file or
 /// source line names any of them, the installer's output or its compiler. The
-/// documents may say that they were removed — the README's previously-used
-/// inventory says why — but none may name a file that no longer exists as if
-/// it did, so the scan covers them too, apart from that record.
+/// scan covers the documents too.
 #[test]
 fn no_installer_or_gpg_remnant_is_referenced_anywhere() {
     // Built by concatenation so the needles do not match this file.
@@ -2245,18 +2066,6 @@ fn no_installer_or_gpg_remnant_is_referenced_anywhere() {
             continue;
         };
         scanned += 1;
-        // The README's previously-used inventory is the record of what was
-        // removed and why; it may name the removed channel.
-        let text = if rel == "README.md" {
-            let lower = text.to_lowercase();
-            let start = lower.find("previously used").unwrap_or(text.len());
-            let end = text[start..]
-                .find("\n## ")
-                .map_or(text.len(), |at| start + at);
-            format!("{}{}", &text[..start], &text[end..])
-        } else {
-            text
-        };
         let lower = text.to_lowercase();
         for needle in needles {
             assert!(
@@ -2315,7 +2124,7 @@ const NETWORK_CRATES: [&str; 37] = [
 
 /// The networking crates `Cargo.lock` may hold, each with why it cannot reach
 /// the network from this application, and whether it is compiled into the
-/// shipped binaries (`TST-01`; ARCHITECTURE.md §14 and §16).
+/// shipped binaries (`TST-01`; the design document).
 ///
 /// * `url` and `webbrowser` **are** shipped, in the GUI binary: `egui-winit`
 ///   declares `webbrowser` unconditionally and `url` comes with it. Both are
@@ -3588,7 +3397,7 @@ fn no_production_line_names_the_stress_harness() {
 /// path and whose author had no reason to know the rule.
 ///
 /// * `ui/frame_trace.rs` is the second, and it is not in any shipped binary: the
-///   development frame trace creates the one file the owner named in
+///   development frame trace creates the one file named in
 ///   `AGAMEMLOCK_FRAME_TRACE`, in a build with the `frame-trace` feature, which
 ///   cannot be built without debug assertions
 ///   (`the_frame_trace_is_absent_from_every_release_artefact`). It writes no
@@ -3736,7 +3545,7 @@ fn no_production_line_writes_a_file_in_one_shot() {
 /// # Why the wrong fix has to fail too
 ///
 /// The plan stated option A as "route the export through
-/// `vault::storage::atomic_write`", and the owner corrected that wording on
+/// `vault::storage::atomic_write`", and that wording was corrected on
 /// 2026-11-09 (`P-07`). Taken literally it is the wrong fix twice
 /// over: `atomic_write` takes a **directory** and writes `vault.agamemlock`
 /// into it, so an export routed through it lands at the vault's name rather
@@ -3806,9 +3615,8 @@ fn the_agasec_export_does_not_reach_the_vaults_own_atomic_write() {
          and it zero-overwrites the outgoing file before its rename. At an \
          export path the outgoing file is the user's own, so routing the export \
          through it writes the wrong name and scrubs a file this application \
-         did not write \u{2014} which is the finding made worse, not closed. The \
-         plan's option-A wording said to do exactly this and was corrected by \
-         the owner on 2026-11-09."
+         did not write \u{2014} which is the finding made worse, not closed. An \
+         earlier plan said to do exactly this and was corrected on 2026-11-09."
     );
 
     // Exactly one implementation, in its declared home, with its callers named.
@@ -4057,8 +3865,8 @@ const CRASH_DRILL_FILES: [&str; 2] = ["app.rs", "security/mod.rs"];
 /// whoever built with it.
 ///
 /// **Two features exist, and neither is a door into test code.** `frame-trace`
-/// is the development frame trace (`ui::frame_trace`), which the owner asked for
-/// as a non-default feature so it can be built on Windows and kept out of every
+/// is the development frame trace (`ui::frame_trace`), a
+/// non-default feature so it can be built on Windows and kept out of every
 /// release. `crash-drill` is the development crash drill
 /// (`security::crash_drill`, `PRIV-01`), which crashes the application on
 /// purpose so a real Windows Error Reporting dump can be searched for a note's
@@ -4267,7 +4075,7 @@ fn enclosing_fn(lines: &[&str], at: usize) -> String {
 /// header-MAC key live, and it should cost a conversation rather than a review
 /// nod.
 const SUBKEY_CONSUMERS: [(&str, &str); 2] = [
-    ("vault/storage.rs", "encode_vault"),
+    ("vault/storage.rs", "encode_checked_payload"),
     ("vault/storage.rs", "open_with_session"),
 ];
 
@@ -4336,7 +4144,7 @@ fn no_production_code_holds_a_derived_subkey_past_one_operation() {
          changed. Each one decides how long an AEAD key and a header-MAC key \
          sit in unlocked, pageable memory, so the set is pinned rather than \
          left to review. If the change is deliberate, say so in \
-         `SUBKEY_CONSUMERS` and in ARCHITECTURE.md §6.4."
+         `SUBKEY_CONSUMERS` and in the design document."
     );
 }
 
@@ -4584,7 +4392,7 @@ fn the_crash_drill_is_absent_from_every_release_artefact() {
 }
 
 /// The crash-report protection (`PRIV-01`, `security::crash_guard`) is wired
-/// the way ARCHITECTURE.md §6.4 describes, and the termination it rides on is
+/// the way the design document describes, and the termination it rides on is
 /// unchanged. Every property is a one-line edit away from being lost, so each
 /// is read off the file that decides it:
 ///

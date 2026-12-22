@@ -2130,7 +2130,7 @@ fn a_held_temp_file_that_loses_is_not_copied_again_on_every_unlock() {
 
 // ── The promotion confirmation ───────────────────────────────────────────────
 //
-// The owner's decision on Part D question 2: a promotion that would replace a
+// By decision, a promotion that would replace a
 // live vault the typed password does not open is confirmed, and the confirmation
 // says plainly what will happen. The matrix above already runs every such cell
 // twice — declined and confirmed — and `expected` states the rule. What follows

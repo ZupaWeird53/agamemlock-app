@@ -482,7 +482,7 @@ fn backup_tmp_of(dest: &std::path::Path) -> std::path::PathBuf {
 /// destination itself with `truncate(true)`: the first byte of the new write
 /// destroyed the old backup, so a write interrupted half-way — the USB stick
 /// pulled, the disk filling — left a truncated old backup and an incomplete new
-/// one, and §7.4 asks the user to keep exactly that file.
+/// one, and the design document asks the user to keep exactly that file.
 ///
 /// The failure is arranged the way `refuse_every_save_in` arranges one for the
 /// live vault, and the **mechanism** has always been the right one — a

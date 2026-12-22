@@ -1,117 +1,13 @@
-# AgamemLock — Microsoft Store listing, in the six interface languages
+# AgamemLock — Microsoft Store listing
 
-The text of every Store-listing field, once per language, ready to paste into
-Partner Center: *Store listings → (language)*. Store Policy 10.7 asks for the
-listing in each language the product supports, and the package declares six
-(`packaging/msix/AppxManifest.xml`, `Resources`), the same six as the
-interface (`i18n::Lang::ALL`).
+The text of the Microsoft Store listing in the six languages of the interface.
+A list block holds one entry per line.
 
-Each listing below is **what goes into the form**: paste each fenced block into
-the field named in the heading above it, without the fences. A list block holds
-one entry per line — one product feature, or one keyword, per line. Partner
-Center bullets the features itself, so the lines carry no bullets
-("don't add your own bullets").
-
-`release::the_store_listing_fits_the_fields_it_is_pasted_into` reads this file
-and fails if a field is missing, a limit below is exceeded, a description holds
-a URL or markup, or a listing claims something the application does not do.
-**Change the text here, run the test, then paste** — never edit in Partner
-Center alone, or the next submission pastes the old text back.
-
-## For the owner: the fields and their limits
-
-Measured in characters (Unicode scalar values, which is how the test counts
-them). Sources, all on learn.microsoft.com, checked 2026-12-06:
-
-- **A** — "Add and edit Store listing info for MSIX app"
-  (`windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info`,
-  last updated 2026-08-24).
-- **B** — "Additional information for your MSIX app"
-  (`windows/apps/publish/publish-your-app/msix/add-additional-information`,
-  2022-10-30).
-- **C** — "Microsoft Store Policies" (`windows/apps/publish/store-policies`,
-  updated 2026-09-15).
-
-| Field | Limit | Source | Here |
-|---|---|---|---|
-| Product name | One of the reserved names | A | `AgamemLock` in every language — the manifest's `DisplayName`; no listing renames it |
-| Description | Required; up to 10,000 characters of plain text; "Do not include HTML, code snippets, or URLs" | A | Every language under 4,000 |
-| What's new in this version | 1,500; "If this is the first time you're submitting your app, leave this field blank" | A | **Blank** on the first submission. For an update, the change in the user's words |
-| Product features | Up to 20, "no more than 200 characters per feature"; no bullets of your own | A | 10 per language |
-| Short description | 1,000, but "keep your short description under 270 characters" (only the first 270 show in some views); different text from the description | A | Under 270 in every language |
-| Short title, Sort title, Voice title | 50 / 255 / 255 — Xbox and search spellings | A | **Not used**: the name has one spelling and the product is not on Xbox |
-| Additional system requirements | Up to 11 items × 200 characters, for hardware "beyond" *System requirements* | A | **Not used**: TPM 2.0 is optional and the app works without it |
-| Keywords | Up to 7, up to 40 characters each, "no more than 21 unique words across all keywords" | B | 7 per language, at most 13 words |
-| Copyright and trademark info | Up to 200 characters | B | **The copyright line and the licence**, in each language's usual words (Japanese listings conventionally keep the English one). No trademark claim and no trademark legend: AgamemLock is not a registered trademark |
-| Additional license terms | Up to 10,000 characters of plain text, or a URL | B | **The GPL notice below, the same English text in every language.** Filled in, it replaces the Microsoft Store Standard Application License Terms, which would otherwise apply and which a GPL-3.0 program does not need |
-| Screenshots | At least one, four recommended | A | Taken with screen-capture protection **turned off in Settings** (Allow Screen Capture) on the vault used for them: a new vault has it on by default (`N3`), and while it is on, Windows is asked to leave the window out of the capture (ARCHITECTURE.md §6.6) |
-| Localization | "Make sure your product's metadata and descriptions are localized for each language you support" | C, 10.7 | Six listings |
-
-**Honest claims.** Every sentence is a fact the code establishes, from the same
-sources as `packaging/PRIVACY.md`'s table: no network code (`TST-01`), one
-encrypted vault file (ARCHITECTURE.md §4), the capacity limits (§1 "Capacity
-limits"), the backup's two secrets (§5.3), TPM as a location restriction and not
-a second factor (§5.4), the `.agasec` exchange signed with the sender's identity
-key and carried by the user (§5.5), auto-lock as a countdown from the unlock
-(§6.3), the clipboard (§6.5), screen-capture exclusion and its limits (§6.6),
-the Panic Wipe's two confirmations (§6.7), and what the product is not (§1). The
-listings say what uninstalling deletes, because a Store customer cannot read the
-privacy text before they install. They do not mention the emergency decryptor
-(an owner-only tool, `REL-01`), and they do not call screen-capture blocking a
-guarantee: they say it is on by default and can be turned off in Settings (`N3`,
-2026-12-15 — what a new vault's payload holds, ARCHITECTURE.md §6.6), and that
-AgamemLock asks Windows to leave the window out. Where a sentence describes what the encryption is for — who can open
-a vault, a backup or an `.agasec` file — it says so as design ("by design", "is
-encrypted for"), not as a promise of an outcome: the product has not been
-independently audited, and the listings say that too. They also carry the two
-disclaimers the owner's terms used to state (`DIS-01`, 2026-12-08): the app is
-free and provided without support or any obligation to update it, and the user
-is responsible for the lawfulness of encryption software where they are
-(`release::dis_01_every_description_carries_the_two_disclaimers`).
-
-**Copyright line and licence.** AgamemLock is free software under the GNU
-General Public License, version 3 only, with the additional terms in
-`COPYRIGHT` (decided 2026-12-14, when the source was opened). The copyright
-field is "© 2026 Roman Ivat." and the licence in each language's words; it
-claims copyright only, and no trademark symbol and no "trademark of" wording is
-attached to AgamemLock anywhere
-(`release::no_trademark_is_claimed_for_agamemlock`). It agrees with `LICENSE`
-(the GPL-3.0 text), `COPYRIGHT`, `Cargo.toml`'s `license = "GPL-3.0-only"`,
-the README, About and the header of `THIRD-PARTY-NOTICES.txt` —
-`release::every_statement_of_the_licence_agrees` fails if any of them drifts.
-
-**Additional license terms**, pasted as it is into that field of every
-listing language. With the field filled in, the Store shows these terms rather
-than its Standard Application License Terms, so the program a Store customer
-receives is under the same licence as its source:
+**Additional license terms**, the same English text for every language:
 
 ```text
 AgamemLock is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 only (GPL-3.0-only), with the additional terms in its COPYRIGHT file. It is provided as is, WITHOUT ANY WARRANTY, to the extent permitted by applicable law; see sections 15 and 16 of the licence. Licence: https://www.gnu.org/licenses/gpl-3.0.txt. Source code, licence and additional terms: https://github.com/ZupaWeird53/agamemlock-app. The name AgamemLock and its logo are not licensed for use as a trademark.
 ```
-
-**Third-party names.** The listings name one third-party mark, *Windows*, as a
-plain descriptive reference ("for Windows", "your Windows account") in text,
-never as a logo and never more prominently than AgamemLock — the truthful
-referential use Microsoft's "Trademark and Brand Guidelines" (microsoft.com,
-`legal/intellectualproperty/trademarks/usage/general`, read 2026-12-06) allow.
-The copyright field carries no trademark legend: the field is the product's
-copyright line only (owner's instruction, 2026-12-07). The listings name no
-other mark: *TPM 2.0* is the name of a standard, and no font, font foundry or
-other brand (IBM Plex, Ubuntu, Noto, Bitstream, Hack) is named.
-
-**What the user is responsible for.** Every description carries, in its own
-language, the statement that the publisher has no access to the user's notes,
-passwords or keys; that a forgotten master password, or a lost backup password
-or recovery code, makes that data unrecoverable by anyone, the publisher
-included; and that keeping the device and the Windows account secure is the
-user's responsibility. `release::every_description_states_the_users_responsibility`
-checks it in every language. There is no separate terms document, consent
-screen or first-run dialog: the GPL is the licence, and About states it.
-
-Translations follow the glossary in each language's catalogue
-(`src/i18n/<code>.rs`), the vocabulary the user meets in the application. The
-review of every listing beside its catalogue is in
-`packaging/translation-review/<code>.md`.
 
 ---
 

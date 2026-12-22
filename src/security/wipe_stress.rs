@@ -12,7 +12,7 @@
 //! The first confirmation says every vault file in the vault folder is
 //! destroyed and deleted, whatever it is called, and other files are left
 //! alone — each overwritten three times, "a huge one, only what unlocks it".
-//! `ARCHITECTURE.md` §8's recoverability table says the same at length, and of the
+//! The design document's recoverability table says the same at length, and of the
 //! vault's TPM key: "an AgamemLock-shaped key in the Windows key store says a
 //! vault existed here".
 //!
@@ -161,7 +161,7 @@ fn record(key_name: &str) -> Result<(), crate::security::tpm::TpmError> {
 /// safety copy — naming its key — and puts an unbound vault at the live path.
 /// The wipe destroyed the safety copy and never learned the key's name, so the
 /// key survived in the store: the "AgamemLock-shaped key … says a vault existed
-/// here" that §7 says the wipe removes.
+/// here" that the design document says the wipe removes.
 ///
 /// The old pin asserted `live_vault_tpm_key_name()` was `None` here. That is
 /// still true — the live vault is unbound — and the wipe no longer asks that

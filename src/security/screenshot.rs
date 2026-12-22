@@ -23,7 +23,7 @@
 //! counts the consecutive frames on which the exclusion was not in effect and
 //! decides when the user is told, which is `M-04` option B's half of this
 //! module. What it does *not* do is refuse anything — see that type for why
-//! fail-open is the rule here as it is in `security::single_instance` (§6.9).
+//! fail-open is the rule here as it is in `security::single_instance`.
 
 /// Turns screen-capture protection on (`exclude`) or off for this process's own
 /// windows.
@@ -321,7 +321,7 @@ pub const CAPTURE_WARNING: &str =
 ///
 /// **Fail-open is not this type's business and must not become it.** Nothing
 /// here can refuse anything: it observes and reports. The vault opens whatever
-/// it says, which is the rule §6.9 states for the single-instance guard and the
+/// it says, which is the rule the design document states for the single-instance guard and the
 /// reason option C of `M-04` was rejected — a display driver refusing an
 /// attribute must never become an inability to open your own notes.
 #[derive(Debug, Default)]
@@ -504,7 +504,7 @@ mod tests {
     /// window's own.
     ///
     /// Whether the picture then *is* in place is for the eye, or for a camera
-    /// that Windows does not hide the window from (§15).
+    /// that Windows does not hide the window from.
     #[cfg(target_os = "windows")]
     #[test]
     #[allow(unsafe_code)]

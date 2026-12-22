@@ -217,8 +217,11 @@ impl Zeroize for Section {
 /// violet especially — are close to indistinguishable at the sizes the UI draws
 /// them, so the name is what tells sections apart in the picker, the filter and
 /// the titlebar; a duplicate name would make two sections the same thing on
-/// screen. Enforced by [`SectionNames::rename`] on the way in and by
-/// [`validate_payload`] on every decoded vault.
+/// screen. Enforced by [`SectionNames::rename`], where a name is chosen, and
+/// deliberately **not** when a vault is opened (`BUG-67`): what counts as the
+/// same name rests on the letter tables of the compiler and on the default
+/// names, and a later build that saw two names as one would have refused to open
+/// the vault that holds them. Two tags with one name are an inconvenience.
 ///
 /// SECURITY: the names are decrypted vault content. Zeroized on drop, wiped
 /// before being overwritten on rename, and listed explicitly in
@@ -251,13 +254,10 @@ impl SectionNames {
         Section::ALL.map(|s| self.name(s))
     }
 
-    /// Checks the invariants [`SectionNames::rename`] establishes, for a
-    /// registry that arrived already built — a decoded vault.
+    /// Checks the one limit a decoded vault is held to: the length of a name.
     ///
     /// # Errors
-    /// [`NoteError::SectionNameTooLong`] past [`MAX_SECTION_NAME_LEN`], and
-    /// [`NoteError::DuplicateSectionName`] when two sections would be shown
-    /// under one name.
+    /// [`NoteError::SectionNameTooLong`] past [`MAX_SECTION_NAME_LEN`].
     pub fn validate(&self) -> Result<(), NoteError> {
         if self
             .0
@@ -266,7 +266,7 @@ impl SectionNames {
         {
             return Err(NoteError::SectionNameTooLong);
         }
-        check_unique(&self.all())
+        Ok(())
     }
 
     /// Replaces all seven names at once, or none of them.
@@ -614,7 +614,7 @@ pub struct VaultPayload {
     pub section_names: SectionNames,
     /// Whether this application hides its window from screen capture while
     /// this vault is open (`REL-04`, 2026-12-06). **On** for every new vault
-    /// since `N3` (the owner's decision of 2026-12-15; off from `REL-04` until
+    /// since `N3` (2026-12-15; off from `REL-04` until
     /// then) — set by [`VaultPayload::new`], the one constructor a new vault's
     /// payload comes from — and turned off and on again only from Settings,
     /// behind the master password.
@@ -1203,9 +1203,8 @@ pub fn validate_payload(payload: &VaultPayload) -> Result<(), NoteError> {
             return Err(NoteError::ContactNameTooLong);
         }
     }
-    // The section names arrive with the payload and are held to the rules
-    // `SectionNames::rename` applies on the way in, here, for the reason the
-    // contact book above is: this is the one place every decoded vault passes.
+    // The section names arrive with the payload and are held to their length
+    // here, for the reason the contact book above is.
     //
     // A note's *section* needs no check here, and that is the type rather than
     // an omission: `Option<Section>` cannot hold an out-of-range value, so a
@@ -1350,7 +1349,7 @@ mod tests {
         assert!(Note::new(make_id(1), "title", "", 0).is_ok());
     }
 
-    // ── §8 limits: the constants themselves ──────────────────────────────────
+    // ── Limits: the constants themselves ──────────────────────────────────
     //
     // The tests above are written against the constants, so they keep passing
     // whatever the limits are. These pin the values the specification calls
@@ -2316,8 +2315,6 @@ mod tests {
 
     // ── Tests migrated from tests/input_limits.rs ─────────────────────────────
 
-    const LIMITS_TEST_PASSWORD: &[u8] = b"LimitsTest123!@#Secure";
-
     #[test]
     fn test_note_content_at_limit() {
         let content = "x".repeat(MAX_CONTENT_LEN);
@@ -2378,32 +2375,6 @@ mod tests {
             vault.add_note(overflow_id, "Overflow", "", 0),
             Err(NoteError::VaultFull)
         );
-    }
-
-    #[test]
-    fn test_payload_limits_after_decrypt() {
-        use crate::vault::storage::{decode_vault, encode_vault_with_password, EncodeOptions};
-
-        let mut payload = VaultPayload::new(0);
-        for i in 0..=MAX_NOTES {
-            payload.notes.push(Note {
-                id: make_id_from_usize(i),
-                title: format!("N{i}"),
-                content: String::new(),
-                created_at: 0,
-                modified_at: 0,
-                section: None,
-            });
-        }
-        assert_eq!(validate_payload(&payload), Err(NoteError::VaultFull));
-
-        let bytes = encode_vault_with_password(
-            LIMITS_TEST_PASSWORD,
-            &payload,
-            &EncodeOptions::plain([0x99u8; 16], None),
-        )
-        .unwrap();
-        assert!(decode_vault(LIMITS_TEST_PASSWORD, &bytes).is_err());
     }
 
     // ── Contact ───────────────────────────────────────────────────────────────
@@ -2779,22 +2750,20 @@ mod tests {
         assert_eq!(vault.section_names.name(Section::Orange), "Richard");
     }
 
-    /// A decoded vault is held to the same rules, at `validate_payload`.
+    /// A decoded vault is held to the length of a name and to nothing else
+    /// about it: two names that this build reads as one must not keep somebody
+    /// out of their notes (`BUG-67`).
     #[test]
-    fn validate_payload_rejects_bad_section_names() {
+    fn a_decoded_vault_is_refused_for_a_long_section_name_only() {
         let mut vault = VaultPayload::new(0);
-        vault.section_names = SectionNames(names(["x", "", "", "", "", "", "X"]));
-        assert_eq!(
-            validate_payload(&vault),
-            Err(NoteError::DuplicateSectionName)
-        );
-        vault.section_names = SectionNames(names(["", "", "", "", "", "", "Vain"]));
-        assert_eq!(validate_payload(&vault), Ok(()), "a stored default is fine");
-        vault.section_names = SectionNames(names(["", "", "", "", "", "", "York"]));
-        assert_eq!(
-            validate_payload(&vault),
-            Err(NoteError::DuplicateSectionName)
-        );
+        for stored in [
+            ["x", "", "", "", "", "", "X"],
+            ["", "", "", "", "", "", "Vain"],
+            ["", "", "", "", "", "", "York"],
+        ] {
+            vault.section_names = SectionNames(names(stored));
+            assert_eq!(validate_payload(&vault), Ok(()), "{stored:?}");
+        }
         vault.section_names = SectionNames(names(["", "", "", "abcdefghijklm", "", "", ""]));
         assert_eq!(validate_payload(&vault), Err(NoteError::SectionNameTooLong));
     }

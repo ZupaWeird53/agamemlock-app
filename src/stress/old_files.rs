@@ -1,4 +1,4 @@
-//! Files the released 4.0.0 wrote still open, and hold what was put into them.
+//! Files that 4.0.0 and 4.0.1 wrote still open, and hold what was put into them.
 //!
 //! AgamemLock is meant to be left alone for years, so the vault somebody opens
 //! with a later build is an old one. Every other test reads what the code beside
@@ -6,7 +6,7 @@
 //! derivation label, a field's place, a padding rule — passes all of them while
 //! no existing vault opens any more.
 //!
-//! The three files in `testdata/` were written on 2026-12-22 by the source of the
+//! The first three files in `testdata/` were written on 2026-12-22 by the source of the
 //! tag `v4.0.0`, through the functions the application itself calls:
 //!
 //! * `vault-4.0.0.bin` — a vault with every kind of content a payload has, and
@@ -15,6 +15,14 @@
 //!   is in `backup::restore`, one of the few files that may ask for both;
 //! * `note-4.0.0.bin` — an `.agasec` file sent to that vault's identity. Its test
 //!   is in `backup::secure_exchange`, next to the replay window it has to pass.
+//!
+//! Two more were written on the same day by the source of 4.0.1, through the same
+//! functions, for what the first three do not hold:
+//!
+//! * `vault-tpm-4.0.1.bin` — a vault bound to a TPM, sealed under a supplement the
+//!   test knows, since no test has the chip. Its test is in `vault::storage`;
+//! * `note-4.0.1.bin` — an `.agasec` file, which since 4.0.1 names both halves of
+//!   the sender's key. Its test is in `backup::secure_exchange`.
 //!
 //! **They are never regenerated.** A failure here is a build that cannot open the
 //! files people have, whatever else is true of it. A new format gets new files

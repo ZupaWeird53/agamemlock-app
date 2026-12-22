@@ -369,8 +369,7 @@ const EXCLUSION_FORMATS: [&str; 3] = [
 /// opened or the content could not be set. That is deliberately fail-open — the
 /// user gets the copy they asked for, through `arboard`'s own retrying path,
 /// rather than a copy that silently did not happen — and it is the one case in
-/// which something copied here can still reach the `Win+V` history. §6.5 says
-/// so.
+/// which something copied here can still reach the `Win+V` history.
 ///
 /// A failure to set one of the *exclusion* formats does not make this `false`:
 /// the text is already on the clipboard at that point, and letting the
@@ -398,7 +397,7 @@ pub fn write_excluded_from_history(text: &str) -> bool {
 ///
 /// **The one exception to the one copy channel.** Every other copy goes
 /// through egui's `Context::copy_text` and reaches the clipboard through
-/// [`write_excluded_from_history`]. This one does not, by the owner's decision:
+/// [`write_excluded_from_history`]. This one does not, by decision:
 /// the code is written here directly, and is **not** also handed to egui — the
 /// screen's code label is not selectable, so `Ctrl+C` cannot put it there
 /// either. Its only caller is `App::copy_recovery_code`;

@@ -58,7 +58,7 @@ pub enum Indicator {
     ///
     /// Reads [`crate::security::screenshot::ExclusionWatch`], which is where the
     /// anti-flicker threshold lives. Never a refusal: the vault is open and
-    /// stays open (§6.9's fail-open rule).
+    /// stays open (the fail-open rule).
     CaptureNotExcluded,
 }
 
@@ -107,7 +107,7 @@ pub enum AppScreen {
 /// and a dialog replaced from the top bar leaves its error behind in its field:
 /// so a password change that had completed was reported on the lock screen as
 /// an operation that did not complete, in the words of an unrelated dialog the
-/// user had abandoned minutes earlier (G-02 in `STRESS_REPORT_02.md`, removed in #222). A user
+/// user had abandoned minutes earlier (G-02). A user
 /// told their password change failed retypes the old password, and is charged
 /// for it.
 ///
@@ -488,8 +488,8 @@ pub struct StagedBackup {
 
 /// How far startup has got, and the gate `R-06` option A rests on.
 ///
-/// The cryptographic self-test (§6.8) is a full Argon2id derivation at
-/// production cost — roughly 0.6 s on the machine ARCHITECTURE.md §17 names and
+/// The cryptographic self-test is a full Argon2id derivation at
+/// production cost — roughly 0.6 s on a 4-core 2.8 GHz desktop and
 /// several seconds on the weakest ARM64 tablet the Store reaches. It used to run
 /// in `main`, before `eframe::run_native`, so that whole wait was spent with no
 /// window on the screen and nothing to say why. It now runs behind a window that
@@ -1379,7 +1379,7 @@ fn fonts_installed_for() -> egui::Id {
 /// Rebuilds the fonts when the interface language has moved into or out of
 /// Japanese since they were installed, and has the pass drawn again with them.
 ///
-/// BUG FIX (2026-12-17, the owner's laptop): after the language was switched
+/// BUG FIX (2026-12-17, on a real laptop): after the language was switched
 /// from Japanese to any other on the lock screen, small black and grey specks
 /// and dashes were drawn over the text — on the lock screen, and in the vault
 /// window after signing in. Japanese puts several hundred new glyphs into
@@ -2150,8 +2150,7 @@ impl App {
     /// password *after* the lock screen may already have read the old bytes. An
     /// unlock with the old password then succeeded, and the first save of that
     /// session re-encrypted the vault under the old password: a password the
-    /// user had changed, often because it had leaked, silently put back (F-01 in
-    /// `STRESS_REPORT_01.md`, removed in #222). The fix is that a user-initiated
+    /// user had changed, often because it had leaked, silently put back (F-01). The fix is that a user-initiated
     /// lock waits for
     /// the job, as the one nobody presses does ([`App::lock_unattended`]).
     ///
@@ -2287,7 +2286,7 @@ impl App {
     /// state is consulted, and in particular no dialog error field is read: an
     /// error left in one by a dialog the user abandoned is not evidence about
     /// this job, and reading them in order is what reported a completed password
-    /// change as a failure (G-02 in `STRESS_REPORT_02.md`, removed in #222).
+    /// change as a failure (G-02).
     ///
     /// The one report that is not the job's own is the save this lock asked for:
     /// unsaved edits that could not be written are the user's work, and that
@@ -2587,7 +2586,7 @@ impl App {
         self.opened_from_settings = false;
         self.secure_send_contact_idx = 0;
         self.secure_import_note = None;
-        self.secure_import_sender_name = None;
+        // `secure_import_sender_name` is wiped by `zeroize_secrets` above.
         self.secure_import_sender_fp.clear();
         self.secure_import_is_verified = false;
         self.secure_import_timestamp = 0;
@@ -2668,6 +2667,7 @@ impl App {
         // SECURITY: who the user corresponds with is vault content; the model
         // zeroizes `Contact::name` on drop and this half-typed copy must match.
         self.add_contact_name.zeroize();
+        self.secure_import_sender_name.zeroize();
         self.password_input.zeroize();
         if let Some(ref mut n) = self.secure_import_note {
             n.zeroize();
@@ -2811,7 +2811,7 @@ impl App {
     /// first being cancelled — and cancelling was the only path that cleared its
     /// error. An error from a dialog the user walked away from therefore sat in
     /// its field indefinitely, and was read back later as if it were current:
-    /// the deferred lock did exactly that (G-02 in `STRESS_REPORT_02.md`, removed in #222). That
+    /// the deferred lock did exactly that (G-02). That
     /// reader has been fixed to ask the job instead
     /// ([`App::complete_deferred_lock`]), and this is the other half — the state
     /// itself does not accumulate, so the next thing that reads a dialog's error
@@ -2825,7 +2825,7 @@ impl App {
     /// own fields, along with the passwords beside them.
     ///
     /// **A dialog replaced by another leaves no error behind** — re-verified
-    /// after the fact and deliberately left as it is (`UI_AUDIT_01.md` §3, removed in #222).
+    /// after the fact and deliberately left as it is.
     /// [`App::clear_dialog_errors`] clears every one of the error fields, not a
     /// subset, and
     /// `main_window::stress::a_top_bar_item_that_replaces_a_dialog_leaves_no_error_behind`
@@ -2966,6 +2966,7 @@ impl App {
     /// arrives, Exchange → Get and a double click in Explorer.
     pub(crate) fn offer_received(&mut self, received: crate::backup::secure_exchange::Received) {
         self.secure_import_note = Some(received.note);
+        zeroize::Zeroize::zeroize(&mut self.secure_import_sender_name);
         self.secure_import_sender_name = received.sender_name;
         self.secure_import_sender_fp = received.sender_fingerprint.unwrap_or_default();
         self.secure_import_is_verified = received.sender_verified;
@@ -3375,7 +3376,7 @@ impl App {
     /// and nothing it sets is read as a permission anywhere. Option C of the
     /// finding — refusing to unlock without the exclusion — was rejected because
     /// it turns a cosmetic driver refusal into an inability to open your own
-    /// notes, which contradicts the rule §6.9 states for the single-instance
+    /// notes, which contradicts the rule the design document states for the single-instance
     /// guard. The vault opens, and the user is told.
     pub(crate) fn note_capture_exclusion(&mut self, in_effect: bool) {
         if self.capture_watch.observe(in_effect) {
@@ -3547,7 +3548,7 @@ impl App {
     /// which nothing else on this thread does: it holds the vault until it
     /// reports, and the frames it would report in are not coming. The wait is
     /// bounded ([`SESSION_END_JOB_WAIT`]), and a job that outlasts it is left to
-    /// finish or to be interrupted — what recovery is for (§7.3).
+    /// finish or to be interrupted — what recovery is for.
     ///
     /// **A save that fails leaves everything where it is.** Windows also sends
     /// this message to close one application for an update, and there the user is
@@ -4164,7 +4165,7 @@ fn armed_clear_for(
 /// **Fail-open.** A copy [`crate::security::clipboard::write_excluded_from_history`]
 /// could not make — any non-Windows target, or a clipboard another process is
 /// holding — is left in the queue for the integration, so the user gets the copy
-/// they asked for. What they do not get is the exclusion, and §6.5 says so.
+/// they asked for. What they do not get is the exclusion.
 fn take_over_text_copies(ctx: &egui::Context) {
     ctx.output_mut(|output| {
         output.commands.retain(|command| match command {
@@ -5289,6 +5290,7 @@ mod tests {
         let mut note = crate::notes::model::VaultPayload::new(0);
         note.add_note([2u8; 16], "Imported", MARKER, 0).unwrap();
         app.secure_import_note = note.notes.pop();
+        app.secure_import_sender_name = Some(MARKER.to_owned());
         let (_tx, rx) = std::sync::mpsc::channel::<crate::jobs::Outcome>();
         app.pending = Some(crate::jobs::Pending::for_test(
             crate::jobs::Kind::Backup,
@@ -5308,6 +5310,7 @@ mod tests {
         assert!(app.restore_payload.is_none());
         assert!(app.restore_tpm_supplement.is_none());
         assert!(app.secure_import_note.is_none());
+        assert!(app.secure_import_sender_name.is_none());
         assert!(
             app.pending.is_none(),
             "a job's outcome channel survived the crash wipe"
@@ -5858,7 +5861,7 @@ mod tests {
     // platform (it accepts, or refuses under `REFUSE_FOR_TEST`), so the state
     // machine is what is tested. A Windows unit test has no native window,
     // so the real call always answers "refused" there; the platform half is
-    // a manual check on Windows (ARCHITECTURE.md §15).
+    // a manual check on Windows.
 
     /// One pass as `eframe::App` runs it, as far as capture goes: the sync at
     /// the start of `logic`, the screens, and the sync at the end of `ui`,
@@ -6315,7 +6318,7 @@ mod tests {
     /// A job in flight is not interrupted: the vault leaves the screen at once
     /// and the teardown waits for the outcome.
     ///
-    /// The rule §6.7 and §7.3 state: no operation that writes may be interrupted
+    /// The rule the design states: no operation that writes may be interrupted
     /// by a lock.
     #[test]
     fn a_session_lock_with_a_job_out_defers_the_teardown_and_clears_the_screen() {
@@ -6602,7 +6605,7 @@ mod tests {
     /// `security::clipboard::write_excluded_from_history`, which is the only
     /// function in the tree that sets the three formats. **The formats
     /// themselves cannot be observed off Windows and are not claimed here** —
-    /// there is no clipboard, no `Win+V` and no `SetClipboardData`. See §15 and
+    /// there is no clipboard, no `Win+V` and no `SetClipboardData`. See
     /// the manual-check list.
     ///
     /// The second half of the test is the fail-open rule, and it **has two legal
@@ -6613,7 +6616,7 @@ mod tests {
     /// success — or it is still queued for the integration. Off Windows there
     /// is no exclusion path at all, so the second is the only legal answer and
     /// is asserted exactly. On Windows either is legal and the suite cannot see
-    /// which happened without reading the system clipboard, which §15 says it
+    /// which happened without reading the system clipboard, which the design document says it
     /// must not: the routing is pinned by the counter above instead.
     ///
     /// Asserting `"beta"` on both was the first version of this test and it

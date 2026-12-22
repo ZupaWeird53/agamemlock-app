@@ -405,8 +405,7 @@ impl Outcome {
     ///
     /// This is what a deferred lock reports on: whether the operation it waited
     /// for completed is a fact about that operation's own outcome, never about
-    /// which of the UI's error fields happens to be non-empty (G-02 in
-    /// `STRESS_REPORT_02.md`, removed in #222). See
+    /// which of the UI's error fields happens to be non-empty (G-02). See
     /// [`crate::app::App::request_lock`].
     ///
     /// Exhaustive on purpose, like `App::apply_job_outcome`: a new variant is a
@@ -1319,7 +1318,7 @@ mod tests {
     ///
     /// `stress::jobs::opt_01_a_password_change_derives_each_key_once` counts the
     /// derivations a password change makes. The two TPM toggles cannot run on a
-    /// machine without a TPM (ARCHITECTURE.md §15), so their bodies are read
+    /// machine without a TPM, so their bodies are read
     /// instead: each hands the session the key out of its `Rewrite`, and none
     /// derives one from the header it has just written.
     #[test]

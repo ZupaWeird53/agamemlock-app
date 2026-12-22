@@ -2,8 +2,7 @@
 //!
 //! Wipe sequence: zeros → ones → OsRng random, then `remove_file`.
 //! This makes recovery via magnetic remanence unlikely even on spinning disks.
-//! On flash it does less than that, and `ARCHITECTURE.md` says so in §9 ("What it
-//! does not protect against"), §8 ("Recoverability") and §16: wear levelling and
+//! On flash it does less than that, and the documents say so: wear levelling and
 //! over-provisioning can leave an overwritten block physically present in a cell
 //! the operating system cannot address.
 //!
@@ -19,7 +18,7 @@
 //!
 //! # No open vault is required
 //!
-//! Verified, and deliberately left alone (`UI_AUDIT_01.md` §3, removed in #222). The Security
+//! Verified, and deliberately left alone. The Security
 //! menu's `WIPE` item is the one entry there that is enabled whether or not a
 //! vault is currently open, which reads like a missing precondition and is not
 //! one: what this module destroys is the vault *directory's* contents, named and
@@ -70,7 +69,7 @@
 //!    [`OVERWRITE_IN_FULL_MAX`], every byte, three times, as it always was.
 //!    Above it, [`KEY_MATERIAL_PREFIX`] bytes from the start — the whole header,
 //!    so the salt, the nonce and the sealed TPM key material go — three times,
-//!    and then the file is deleted. See [`destroy_contents`] for the owner's
+//!    and then the file is deleted. See [`destroy_contents`] for the
 //!    reasoning and the measurements behind it. This is *not* a rule about what
 //!    is a target: rule 3 decides that, and it still answers "whatever its
 //!    size".
@@ -89,7 +88,7 @@
 //! discovered, smallest first.** [`wipe_targets`] builds the set in that order
 //! and [`wipe_vault_files`] acts on it in that order.
 //!
-//! The set used to be path-sorted (W-2 in `STRESS_REPORT_02.md`, removed in #222). Sorting by
+//! The set used to be path-sorted (W-2). Sorting by
 //! path makes the order a fact about *spelling*, and spelling is what an
 //! attacker controls: anyone who can write the vault directory can drop a large
 //! vault-shaped file under a name that sorts before `vault.agamemlock` —
@@ -114,8 +113,7 @@
 //! same handle — see [`open_candidate`] and [`act_on`]. Checking a path and
 //! then opening the path are two looks at one name, and an entry swapped
 //! between them is decided on one file and overwritten on another; that is the
-//! race `STRESS_REPORT_02.md` (removed in #222) records against the previous
-//! shape of this code.
+//! race the previous shape of this code had.
 //! The link count, the reparse status and the length all come off the handle the
 //! passes are written through, so whatever the wipe overwrites is the file it
 //! decided about. The length carries more weight since rule 4 — it now decides
@@ -381,7 +379,7 @@ const fn overwrite_len(file_len: u64) -> u64 {
 /// the disk can be pulled. That is the same reasoning the target order (W-2)
 /// turns on, one step further along.
 ///
-/// So the owner's rule: at or below the vault size cap, overwritten in full,
+/// So the rule: at or below the vault size cap, overwritten in full,
 /// three passes, exactly as before — which is every file this application can
 /// write. Above it, the header and the key material are overwritten three times
 /// and the file is then deleted. **Destroying the salt and the wrapped key
@@ -777,7 +775,7 @@ fn destroy_file(path: &Path) -> Destruction {
 /// point of this comment is to overturn a decision someone made on purpose —
 /// and a reversal that paraphrases what it is reversing is not one. The
 /// outcome, and the recoverability table it makes true, are in
-/// `ARCHITECTURE.md` §8, "Recoverability — what survives what".
+/// "Recoverability — what survives what" in the design document.
 ///
 /// That is two claims, and they do not fare the same.
 ///
@@ -786,7 +784,7 @@ fn destroy_file(path: &Path) -> Destruction {
 /// to refuse to widen destruction on its own authority. The constraint is met
 /// by making it loud rather than by leaving the gap: the first confirmation
 /// dialog now enumerates what will be destroyed, and says what will not be. The
-/// decision is on the record, taken by the owner, and the user is told before
+/// decision is on the record, and the user is told before
 /// they type WIPE. Nothing about it is silent.
 ///
 /// **"An older vault under a different password" does not survive.** It is
@@ -819,7 +817,7 @@ fn destroy_file(path: &Path) -> Destruction {
 /// The scan used to match four filenames and nothing else, so a complete vault
 /// saved into this folder under any other name — a backup file saved here, a
 /// copy made by hand in Explorer, `vault.agamemlock.bak` — survived a
-/// confirmed wipe (F-03 in `STRESS_REPORT_01.md`, removed in #222). The owner's rule is that the
+/// confirmed wipe (F-03). The rule is that the
 /// wipe destroys everything in this folder that is AgamemLock vault content,
 /// whatever it is called, and nothing else. The set is therefore the filename
 /// matches *joined with* every file whose header is a container — see

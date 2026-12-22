@@ -232,7 +232,7 @@ impl EditHistory {
     ///
     /// **A button that has just become enabled ignores a press for one frame**,
     /// and that is egui, not this code — verified while giving Undo and Redo a
-    /// disabled state, and deliberately left alone (`UI_AUDIT_01.md` §3, removed in #222). egui
+    /// disabled state, and deliberately left alone. egui
     /// builds its interaction snapshot at the start of a frame from the previous
     /// frame's widget rectangles, so a control that was `Sense::hover` last frame
     /// does not capture a press this frame. It is one frame at 60 Hz, and a user
@@ -1017,7 +1017,7 @@ pub(crate) fn clear_context_menu_selection(app: &mut crate::app::App) {
 /// * `blink` — `false`. Not cosmetic: with blinking on, `paint_text_cursor`
 ///   calls `request_repaint_after_secs` on every frame the widget has focus, so
 ///   a caret nobody can see would still have this application asking for frames
-///   on a window that is not changing (§3.2's repaint discipline).
+///   on a window that is not changing.
 /// * `preview` — `false`. The separate "where the caret *would* go" line egui
 ///   paints under a moving pointer, which is drawn through `paint_cursor_end`
 ///   too but gated on its own flag rather than on focus.

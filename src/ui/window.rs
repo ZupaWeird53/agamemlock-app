@@ -26,9 +26,9 @@
 //!   one is already the right size; the shared password helpers in
 //!   [`crate::ui::dialogs`] ask [`font`] for theirs, which answers the window size
 //!   inside a window and the size they always had on the lock screen.
-//! * **the chrome** — the title on the left of the title bar and the `✕` in its
-//!   right-hand corner; under it, in sub-windows, the navigation row: `← Back`
-//!   at its left and, for a multi-step dialog, "Step X of N" on the same row at
+//! * **the chrome** — the `✕` in the left-hand corner of the title bar and the
+//!   title beside it; under them, in sub-windows, the navigation row: `← Back`
+//!   at its left (underlined under the pointer, like every link in the row) and, for a multi-step dialog, "Step X of N" on the same row at
 //!   the right ([`Nav`]); in a tabbed window, the tab strip ([`Tabs`],
 //!   [`show_tabbed`]); at the bottom, a footer row for the dialog's own buttons
 //!   and, for paged content, the page control in one fixed place ([`Pages`]).
@@ -37,7 +37,7 @@
 //!
 //! Nothing drawn here scrolls, and no body may contain a `ScrollArea` but the
 //! Licences view's (`info_screen::licences_body`, one continuous scroll over
-//! the third-party notices — the one scrolling window the owner allows):
+//! the third-party notices — the one scrolling window):
 //! `no_window_in_scope_contains_a_scroll_area` scans the sources and fails if
 //! another appears, and `every_scrolling_surface_in_the_interface_is_on_the_list`
 //! does the same for the whole interface. Content that does not fit is split into steps (password dialogs)
@@ -154,6 +154,8 @@ const FOOTER_GAP: f32 = 2.0;
 const CLOSE_SIDE: f32 = 16.0;
 /// How far the `✕` strokes sit inside its hit area.
 const CLOSE_INSET: f32 = 4.0;
+/// Gap between the `✕`'s hit area and the title beside it.
+const CLOSE_GAP: f32 = 5.0;
 /// Height of a footer button.
 pub(crate) const BUTTON_H: f32 = 22.0;
 /// Vertical rhythm inside a body: tighter than egui's default, the same in
@@ -580,9 +582,9 @@ pub(crate) fn show_tabbed(
                 egui::StrokeKind::Inside,
             );
 
-            // Title bar: the title and the `✕`.
+            // Title bar: the `✕`, then the title.
             painter.text(
-                geo.title.left_center(),
+                title_pos(geo.title),
                 egui::Align2::LEFT_CENTER,
                 spec.title,
                 egui::FontId::new(
@@ -591,7 +593,7 @@ pub(crate) fn show_tabbed(
                 ),
                 theme::TEXT_PRIMARY,
             );
-            if close_button(ui, geo.title) {
+            if close_button(ui, geo.title, close_hint(ui.ctx())) {
                 close = true;
             }
 
@@ -627,7 +629,7 @@ pub(crate) fn show_tabbed(
                     });
                 } else if let Some(label) = spec.nav_action {
                     row.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if nav_action_link(ui, label) {
+                        if nav_link(ui, label) {
                             nav_action = true;
                         }
                     });
@@ -682,7 +684,7 @@ pub(crate) fn show_tabbed(
     // spent here. Left in the queue, the note list read it later in the same
     // pass, saw no window open by then and closed the search too — query, tag
     // filter and Content tick wiped — although an active search survives a
-    // window closed by its `✕` (§12).
+    // window closed by its `✕`.
     let escape = ctx.input_mut(|i| {
         let pressed = i.key_pressed(egui::Key::Escape);
         if pressed {
@@ -796,20 +798,22 @@ pub(crate) fn font(ui: &egui::Ui, elsewhere: f32) -> f32 {
     }
 }
 
-/// The title bar's `✕`: a square hit area in the top-right corner, a grey wash
-/// under the pointer, and two strokes — and, while [`close_hint`] is set, the
-/// wash and a gold ring (I1). Returns `true` when clicked.
+/// The title bar's `✕`: a square hit area at the left-hand end of `title`, a
+/// grey wash under the pointer, and two strokes — and, while `hinted`, the wash
+/// and a gold ring (I1). Returns `true` when clicked.
 ///
-/// Painted rather than borrowed from `egui::Window`, which is what lets it have
-/// a hover state without rewriting shapes after the fact
-/// (`crate::ui::close_button_hover` does that for the windows still drawn by
-/// egui). The wash is painted first and the two strokes after it, as adjacent
-/// shapes — the signature the tests find a `✕` by.
-fn close_button(ui: &mut egui::Ui, title: Rect) -> bool {
+/// On the left of the title since 2026-12-22, in every
+/// window that has one: the windows drawn here and the small dialogs of
+/// [`crate::ui::closable_dialog`], which call this too, so there is one `✕` in
+/// the application. `egui::Window`'s own sits at the right-hand end of its
+/// title bar, cannot be moved and has no hover state.
+///
+/// The wash is painted first and the two strokes after it, as adjacent shapes —
+/// the signature the tests find a `✕` by.
+pub(crate) fn close_button(ui: &mut egui::Ui, title: Rect, hinted: bool) -> bool {
     let rect = close_rect(title);
     let resp = ui.interact(rect, ui.id().with("window_close"), Sense::click());
     let hovered = resp.hovered();
-    let hinted = close_hint(ui.ctx());
     if hovered || hinted {
         ui.painter().rect_filled(rect, 2.0, theme::NOTE_HOVER_BG);
     }
@@ -830,22 +834,28 @@ fn close_button(ui: &mut egui::Ui, title: Rect) -> bool {
     if hinted {
         // I1: the `[Edit]` hint's own mark — the wash above and a gold ring on
         // the control's own edges — so it moves and resizes nothing.
-        ui.painter().rect_stroke(
+        crate::ui::even_border(
+            ui.painter(),
             rect,
             2.0,
-            egui::Stroke::new(crate::ui::note_list::HINT_STROKE, theme::GOLD),
-            egui::StrokeKind::Middle,
+            crate::ui::note_list::HINT_STROKE,
+            theme::GOLD,
         );
     }
     resp.clicked()
 }
 
-/// The `✕`'s hit area in the title bar `title`.
+/// The `✕`'s hit area in the title bar `title`: its left-hand end.
 fn close_rect(title: Rect) -> Rect {
     Rect::from_center_size(
-        egui::pos2(title.right() - CLOSE_SIDE / 2.0, title.center().y),
+        egui::pos2(title.left() + CLOSE_SIDE / 2.0, title.center().y),
         Vec2::splat(CLOSE_SIDE),
     )
+}
+
+/// Where the title starts in the title bar `title`: beside the `✕`.
+pub(crate) fn title_pos(title: Rect) -> egui::Pos2 {
+    egui::pos2(title.left() + CLOSE_SIDE + CLOSE_GAP, title.center().y)
 }
 
 fn close_hint_id() -> egui::Id {
@@ -868,29 +878,21 @@ fn back_button(ui: &mut egui::Ui) -> bool {
     nav_link(ui, crate::i18n::t().back_label)
 }
 
-/// A frameless, dim button in the navigation row: `← Back`, and the row's own
-/// button at its right ([`Spec::nav_action`]). One look for both at rest.
-fn nav_link(ui: &mut egui::Ui, label: &str) -> bool {
-    nav_link_response(ui, label).clicked()
-}
-
-/// The frameless, dim button [`nav_link`] draws, as a response.
-fn nav_link_response(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(label).size(BODY_FONT).color(theme::TEXT_DIM)).frame(false),
-    )
-}
-
-/// The navigation row's own button ([`Spec::nav_action`], About's
-/// **Licences**): [`nav_link`]'s look, underlined while the pointer is over it
-/// (owner's decision, 2026-12-19), so text that reads as a label is seen to be
-/// clickable. The underline is a filled one-pixel row at the bottom of the
-/// text, on the pixel grid like every other rule
+/// A frameless, dim button in the navigation row, underlined while the pointer
+/// is over it: `← Back`, and the row's own button at its right
+/// ([`Spec::nav_action`], About's **Licences**).
+///
+/// The underline came with **Licences** and was
+/// given to `← Back` as well on 2026-12-22, so text that reads as a label is
+/// seen to be clickable wherever it stands. It is a filled one-pixel row at the
+/// bottom of the text, on the pixel grid like every other rule
 /// (`tests::every_thin_rule_lights_one_pixel_row`); it takes no room, so the
 /// row's layout is the same hovered or not. Nothing else changes: no cursor,
-/// no colour, no frame.
-fn nav_action_link(ui: &mut egui::Ui, label: &str) -> bool {
-    let response = nav_link_response(ui, label);
+/// no colour, no frame. A disabled button has none.
+fn nav_link(ui: &mut egui::Ui, label: &str) -> bool {
+    let response = ui.add(
+        egui::Button::new(RichText::new(label).size(BODY_FONT).color(theme::TEXT_DIM)).frame(false),
+    );
     if response.hovered() && ui.is_enabled() {
         let rect = response.rect;
         let bottom = rect.bottom().round();
@@ -1624,8 +1626,7 @@ mod tests {
     /// The fit above is measured at 100 %, where epaint's rounding of each row
     /// of text to a whole device pixel does nothing. At 150 % it makes a 13 pt
     /// row 20 px rather than 19.5, and the wiki's first page came out six
-    /// points taller than its window — its last line cut off on the owner's
-    /// laptop. A whole-number scale lays out exactly as 100 % does, so the
+    /// points taller than its window — its last line cut off. A whole-number scale lays out exactly as 100 % does, so the
     /// fractional ones are the ones worth the time.
     #[test]
     fn every_window_fits_at_every_fractional_display_scale() {
@@ -1932,7 +1933,7 @@ mod tests {
         // runners — and "Enable TPM" or "Disable TPM" on one that has a chip,
         // because the Settings window asks the real hardware. Searching the
         // whole window found the block's label as a tenth row on such a
-        // machine (first seen on the owner's laptop, Intel PTT, 2026-12-17).
+        // machine (first seen on a laptop with Intel PTT, 2026-12-17).
         let vault_info = texts
             .iter()
             .find(|(t, _)| t == crate::i18n::t().vault_info_heading)
@@ -1950,7 +1951,6 @@ mod tests {
             crate::i18n::t().tag_names_title,
             crate::i18n::t().settings_language,
             crate::i18n::t().settings_enable_capture,
-            crate::i18n::t().settings_disable_capture,
             "Backup vault",
             "Restore vault",
             crate::i18n::t().delete_leftovers_label,
@@ -2213,7 +2213,7 @@ mod tests {
                         && t.galley.text().matches('-').count() == 5;
                     // Pre-release pass A (1.4), updated intentionally: the
                     // Features Wiki's descriptions are secondary text, which
-                    // Roman allowed down to 10.5 px to fit two pages. Only
+                    // may go down to 10.5 px to fit two pages. Only
                     // there, and only at exactly that size.
                     let wiki_description = s.label.starts_with("Help Features")
                         && (size - crate::ui::info_screen::WIKI_TEXT_FONT).abs() < 0.01;
@@ -2232,7 +2232,7 @@ mod tests {
     }
 
     /// The `✕` of a window: two segments, the diagonals of one square in the
-    /// title bar's right-hand end.
+    /// title bar's left-hand end.
     fn cross(out: &egui::FullOutput, rect: Rect) -> Option<Rect> {
         let segs: Vec<Rect> = out
             .shapes
@@ -2248,7 +2248,7 @@ mod tests {
                     && r.width() > 1.0
                     && (r.width() - r.height()).abs() < 0.5
                     && r.top() < rect.top() + 30.0
-                    && r.left() > rect.center().x
+                    && r.right() < rect.center().x
             })
             .collect();
         (segs.len() == 2 && segs[0] == segs[1]).then(|| segs[0])
@@ -2291,6 +2291,75 @@ mod tests {
             }
         }
         assert!(back_at.is_some(), "no window drew Back");
+    }
+
+    /// The `✕` stands to the left of the title in every in-scope window
+    /// (2026-12-22), on its line, and the two do not touch.
+    #[test]
+    fn the_cross_is_left_of_the_title_in_every_window() {
+        for s in every_window_state() {
+            let (_, _, out, rect) = lay_out(&s);
+            let x = cross(&out, rect).unwrap_or_else(|| panic!("{}: no ✕", s.label));
+            let title = out
+                .shapes
+                .iter()
+                .find_map(|c| match &c.shape {
+                    egui::epaint::Shape::Text(t)
+                        if t.galley.text() == s.title && t.pos.y < rect.top() + 24.0 =>
+                    {
+                        let at = t.galley.rect.translate(t.pos.to_vec2());
+                        rect.contains_rect(at).then_some(at)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{}: no title", s.label));
+            assert!(x.right() < title.left(), "{}: {x:?} {title:?}", s.label);
+            assert!(title.left() - x.right() < 16.0, "{}: far apart", s.label);
+            assert!(
+                (x.center().y - title.center().y).abs() <= 1.5,
+                "{}: not on one line: {x:?} {title:?}",
+                s.label
+            );
+        }
+    }
+
+    /// `← Back` is underlined while the pointer is over it, and only then, in
+    /// every window that has one: the same one-pixel row as About's Licences.
+    #[test]
+    fn back_is_underlined_under_the_pointer_in_every_window() {
+        let back_of = |out: &egui::FullOutput| {
+            out.shapes.iter().find_map(|c| match &c.shape {
+                egui::epaint::Shape::Text(t) if t.galley.text() == crate::i18n::t().back_label => {
+                    Some(t.galley.rect.translate(t.pos.to_vec2()))
+                }
+                _ => None,
+            })
+        };
+        let underlined = |out: &egui::FullOutput, label: Rect| {
+            out.shapes.iter().any(|c| match &c.shape {
+                egui::epaint::Shape::Rect(r) => {
+                    (r.rect.height() - 1.0).abs() < 0.01
+                        && r.fill == theme::TEXT_DIM
+                        && (r.rect.left() - label.left()).abs() <= 1.0
+                        && (r.rect.right() - label.right()).abs() <= 1.0
+                        && (r.rect.bottom() - label.bottom()).abs() <= 1.0
+                }
+                _ => false,
+            })
+        };
+        let mut seen = 0;
+        for s in every_window_state() {
+            let (ctx, mut app, out, _) = lay_out(&s);
+            let Some(back) = back_of(&out) else { continue };
+            seen += 1;
+            assert!(!underlined(&out, back), "{}: underlined at rest", s.label);
+            let over = vec![egui::Event::PointerMoved(back.center())];
+            let _ = frame(&ctx, &mut app, over);
+            let out = settle(&ctx, &mut app);
+            assert_eq!(back_of(&out), Some(back), "{}: Back moved", s.label);
+            assert!(underlined(&out, back), "{}: not underlined", s.label);
+        }
+        assert!(seen > 10, "only {seen} windows have Back");
     }
 
     /// The shared window's `✕` takes a grey wash under the pointer and none
@@ -2547,14 +2616,14 @@ mod tests {
     }
 
     /// Decision 12, enforced on the source: no in-scope window contains a
-    /// `ScrollArea` — except the Licences view, the one scrolling surface the
-    /// owner's decision allows (one continuous scroll over the notices,
+    /// `ScrollArea` — except the Licences view, the one scrolling surface
+    /// allowed (one continuous scroll over the notices,
     /// replacing ~280 pages, 2026-12-07).
     ///
     /// Every production line of the files the windows live in is scanned. The
     /// only other `ScrollArea` left there belongs to the Send Note dialog,
     /// which is not in scope (decision 6) and keeps its scrolling contact list
-    /// by the owner's decision `SCR-01` (б); the note list and the editor,
+    /// by decision `SCR-01`; the note list and the editor,
     /// which keep scrolling by the same decision, are not
     /// windows and are in files of their own
     /// ([`every_scrolling_surface_in_the_interface_is_on_the_list`]). The Secure
@@ -2600,8 +2669,8 @@ mod tests {
         }
     }
 
-    /// The owner's decisions of 2026-12-07: scrolling was added to the
-    /// Licences view, and everything else stays as it was (`SCR-01` (б)): the
+    /// The decisions of 2026-12-07: scrolling was added to the
+    /// Licences view, and everything else stays as it was (`SCR-01`): the
     /// note list, the note editor and the Send Note dialog's contact list keep
     /// scrolling, and nothing else scrolls. Every production line of every
     /// interface source is scanned for a scrolling container, and each one
@@ -3025,7 +3094,10 @@ mod tests {
             let now: Vec<&Run> = now.iter().filter(|run| !optional(current, run)).collect();
             if before.len() == now.len() {
                 for (a, b) in before.iter().zip(now.iter().copied()) {
-                    if a.rows == 1 && b.rows > 1 {
+                    // About's summary is a paragraph that English happens to
+                    // say in one row.
+                    let paragraph = b.text == current.about_summary;
+                    if a.rows == 1 && b.rows > 1 && !paragraph {
                         failures.push(format!(
                             "{label}: {:?} takes {} lines where English takes one",
                             b.text, b.rows
@@ -3456,7 +3528,7 @@ mod tests {
 
     /// Every shape of every audited frame, one line each: the frame's label,
     /// the shape's kind, its rectangle to the hundredth of a pixel, its colour
-    /// and, for text, the text. What `english_paints_as_it_did_before_localization`
+    /// and, for text, the text. What `english_paints_as_recorded`
     /// compares.
     #[cfg(not(target_os = "windows"))]
     fn frame_digest() -> Vec<String> {
@@ -3527,59 +3599,23 @@ mod tests {
             || code
     }
 
-    /// The English frames as they were painted at the end of Part 1 of
-    /// pre-release prompt 1, before localization: the before/after gate of
-    /// Part 2. Regenerate only on purpose, with
+    /// Every audited English frame, as it was last recorded. Record again only
+    /// on purpose, after reading the difference, with
     /// `AGAMEMLOCK_WRITE_GOLDEN=1 cargo test --frozen --bin agamemlock english_paints`.
     #[cfg(not(target_os = "windows"))]
     const ENGLISH_GOLDEN: &str = include_str!("testdata/english_frames.txt");
 
-    /// With English selected, every audited screen paints exactly what it
-    /// painted before localization — every shape, rectangle, colour and text —
-    /// apart from the two additions Part 2 was asked for, and only those:
+    /// With English selected, every audited screen paints exactly what was
+    /// recorded — every shape, rectangle, colour and text. A change made
+    /// somewhere else that moves or recolours anything in any window is seen
+    /// here, and is either undone or recorded on purpose.
     ///
-    /// - on the create screen, the language picker in the top-left corner: the
-    ///   shapes inside that corner are left out, and the frames recorded before
-    ///   it had nothing there;
-    /// - in Settings, the Language row under Tag Names: its own shapes are left
-    ///   out, and every shape is then either exactly where it was or exactly
-    ///   one row pitch lower (the rows under it) — nothing else may move.
-    ///
-    /// Extended on purpose for `REL-04` (the golden itself is left as it was
-    /// recorded): the Screen Capture row under Language is left out with it,
-    /// so the rows under them sit two pitches lower; and the two shapes that
-    /// change *within* their rows are checked here instead of matched — the
-    /// flame, now on the Vault folder row at the body's right-hand end, and
-    /// the Vault folder button's frame, the same frame two pitches lower but
-    /// [`crate::ui::dialogs::WIPE_GLYPH_ROOM`] shorter on the right. The two
-    /// capture dialogs are new windows and are left out; and the golden's
-    /// "Help Features 1" block was re-recorded on purpose, alone, because the
-    /// wiki's "Screenshot prevention" line moved from the "always on" section
-    /// to the Settings section with a new text.
-    ///
-    /// Re-recorded on purpose for the owner's decisions of 2026-12-07, and only
-    /// these six blocks, each for its new English: "create" and "create,
-    /// loudest" (the two-line `create_warning` and the reworded
-    /// acknowledgement, which move the centred block 7 px up; the picker's
-    /// corner left out as before), "Change pw" (`change_pw_warning`),
-    /// "Recovery code" (`recovery_code_intro` and the new
-    /// `backup_uninstall_warning` under it), and "Help Features 0" and "Help
-    /// Features 1" (the new `wiki_3_note` row and the 2 px section gap). The
-    /// Send line of "Help Features 0" was re-recorded once more, alone, for
-    /// `CLM-02`'s new English, and its Get line for `IMP-01`'s; the "Import"
-    /// block went with the Import note window (both 2026-12-08). "Help About
-    /// 0" was re-recorded on purpose on 2026-12-14, alone: the footer's
-    /// licence became GPL-3.0-only, the `about_legal` line (`L1`) was added
-    /// under it, and the section gap went from 5 to 4 px so that every
-    /// language still fits. "Restore new" was re-recorded on purpose on the
-    /// same date, alone, for the `restore_understand` box (`L4`) under its
-    /// warning. "Help Features 1" was re-recorded on purpose on 2026-12-15,
-    /// alone, and only its Screenshot prevention line changed: `N3` made
-    /// screen-capture protection on by default, and `wiki_4_9_text` now says
-    /// so and that Settings turns it off. "Help About 0" gained two lines on
-    /// purpose on 2026-12-19, and nothing else in it moved: a `·` and the
-    /// repository's address after the website, on its row. Every other block
-    /// is the recording it was.
+    /// Recorded anew as a whole on 2026-12-22, for the changes of that
+    /// date and nothing else: the `✕` left of the title in every window and
+    /// small dialog, the wiki in two columns, and one text for the Screen
+    /// Capture row whether it is on or off. Until then the recording was the one
+    /// made before localization, and every later addition was taken out of the
+    /// comparison by hand.
     ///
     /// Linux only: on Windows the system fallback font (`app::system_fallback_font`)
     /// gives the symbol glyphs other widths, so absolute positions differ from
@@ -3587,7 +3623,7 @@ mod tests {
     /// platform proves it.
     #[test]
     #[cfg(not(target_os = "windows"))]
-    fn english_paints_as_it_did_before_localization() {
+    fn english_paints_as_recorded() {
         let now = frame_digest();
         if std::env::var_os("AGAMEMLOCK_WRITE_GOLDEN").is_some() {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -3597,103 +3633,24 @@ mod tests {
             return;
         }
         let labels = frame_labels(ENGLISH_GOLDEN.lines());
-        // REL-04: the two capture dialogs are windows that did not exist when
-        // the golden was recorded, so they have no "before" to match; their
-        // fit is `every_shipped_language_fits_every_slot`'s to check.
-        let now: Vec<String> = now
-            .into_iter()
-            .filter(|l| {
-                let label = l.split('|').next().unwrap_or("");
-                !label.starts_with("Block capture") && !label.starts_with("Allow capture")
-            })
-            .collect();
-        let now_labels = frame_labels(now.iter().map(String::as_str));
         assert_eq!(
-            labels, now_labels,
+            labels,
+            frame_labels(now.iter().map(String::as_str)),
             "the audited frames are not the same frames"
         );
-
         for label in labels {
-            let mut before: Vec<Digest> = ENGLISH_GOLDEN
-                .lines()
-                .filter(|l| l.split('|').next() == Some(label))
-                .map(Digest::parse)
-                .collect();
-            let mut after: Vec<Digest> = now
-                .iter()
-                .filter(|l| l.split('|').next() == Some(label))
-                .map(|l| Digest::parse(l))
-                .collect();
-            let mut shift = 0.0_f32;
-            // Where the shapes that may have moved start: under the new row.
-            let mut below = f32::INFINITY;
-            if label.starts_with("create") {
-                // The picker's corner: a quarter of the window wide, the
-                // field-high picker and its inset above and below it tall.
-                let corner = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(WIN.x / 4.0, 46.0));
-                assert!(
-                    !before.iter().any(|d| d.within(corner)),
-                    "{label}: something was in the picker's corner before"
-                );
-                after.retain(|d| !d.within(corner));
+            fn of<'a>(lines: impl Iterator<Item = &'a str>, label: &str) -> Vec<&'a str> {
+                lines
+                    .filter(|l| l.split('|').next() == Some(label))
+                    .collect()
             }
-            if label == "Settings" {
-                let y = |ds: &[Digest], text: &str| {
-                    ds.iter()
-                        .find(|d| d.text() == Some(text))
-                        .map_or_else(|| panic!("{label}: no {text:?}"), |d| d.coords[1])
-                };
-                let tag = y(&before, crate::i18n::t().settings_tag_names);
-                assert!((y(&after, crate::i18n::t().settings_tag_names) - tag).abs() < 0.01);
-                shift = y(&after, crate::i18n::t().settings_backup)
-                    - y(&before, crate::i18n::t().settings_backup);
-                assert!(
-                    shift > 0.0,
-                    "{label}: the rows under Tag Names did not move down"
-                );
-                let backup = y(&after, crate::i18n::t().settings_backup);
-                let row = |d: &Digest| d.top() > tag + 4.0 && d.bottom() < backup - 2.0;
-                assert!(
-                    after
-                        .iter()
-                        .any(|d| row(d) && d.text() == Some(crate::i18n::t().settings_language)),
-                    "{label}: no Language row between Tag Names and Backup vault"
-                );
-                // N3 (2026-12-15): the fixture is a new vault, so protection
-                // is on and the row offers Allow Screen Capture (it offered
-                // Block while a new vault started off). The row is left out of
-                // the comparison either way, as REL-04 made it.
-                assert!(
-                    after
-                        .iter()
-                        .any(|d| row(d)
-                            && d.text() == Some(crate::i18n::t().settings_disable_capture)),
-                    "{label}: no Screen Capture row between Tag Names and Backup vault"
-                );
-                after.retain(|d| !row(d));
-                below = backup - 2.0;
-
-                // REL-04: the flame and the Vault folder frame, checked here.
-                flame_and_folder_frame_moved_as_asked(&mut before, &mut after, shift);
-            }
-            let mut left: Vec<Option<&Digest>> = before.iter().map(Some).collect();
-            for d in &after {
-                let moved = d.shifted(-shift);
-                let find = |line: &str| left.iter().position(|b| b.is_some_and(|b| b.line == line));
-                // Under the new row a shape is looked for one pitch higher
-                // first — the rows there moved — and where it was second (the
-                // flame, laid out from the bottom, did not).
-                let hit = if d.top() >= below {
-                    find(&moved.line).or_else(|| find(&d.line))
-                } else {
-                    find(&d.line)
-                };
-                match hit {
-                    Some(k) => left[k] = None,
-                    None => panic!("{label}: {} is new, or moved", d.line),
+            let mut missing = of(ENGLISH_GOLDEN.lines(), label);
+            for line in of(now.iter().map(String::as_str), label) {
+                match missing.iter().position(|l| *l == line) {
+                    Some(k) => drop(missing.swap_remove(k)),
+                    None => panic!("{label}: {line} is new, or moved"),
                 }
             }
-            let missing: Vec<&str> = left.iter().flatten().map(|b| b.line.as_str()).collect();
             assert!(
                 missing.is_empty(),
                 "{label}: no longer painted: {missing:#?}"
@@ -3712,135 +3669,5 @@ mod tests {
             }
         }
         v
-    }
-
-    /// `REL-04`'s two in-row changes to Settings, checked rather than matched by
-    /// [`english_paints_as_it_did_before_localization`]: the Vault folder
-    /// button's frame is the recorded one `shift` lower and
-    /// [`crate::ui::dialogs::WIPE_GLYPH_ROOM`] shorter on the right, and the
-    /// flame is on that row, right of it. Both are then taken out of `before`
-    /// and `after`.
-    #[cfg(not(target_os = "windows"))]
-    fn flame_and_folder_frame_moved_as_asked(
-        before: &mut Vec<Digest>,
-        after: &mut Vec<Digest>,
-        shift: f32,
-    ) {
-        let label = "Settings";
-        let flame = crate::ui::dialogs::WIPE_GLYPH;
-        let folder_text = crate::i18n::t().vault_folder_label;
-        let frame_of = |ds: &[Digest]| {
-            let t = ds
-                .iter()
-                .find(|d| d.text() == Some(folder_text))
-                .map_or_else(
-                    || panic!("{label}: no {folder_text:?}"),
-                    |d| d.coords.clone(),
-                );
-            let centre = egui::pos2(f32::midpoint(t[0], t[2]), f32::midpoint(t[1], t[3]));
-            ds.iter()
-                .position(|d| {
-                    d.line.split('|').nth(1) == Some("rect")
-                        && d.coords.len() == 4
-                        && Rect::from_min_max(
-                            egui::pos2(d.coords[0], d.coords[1]),
-                            egui::pos2(d.coords[2], d.coords[3]),
-                        )
-                        .contains(centre)
-                        && d.bottom() - d.top() < 30.0
-                })
-                .unwrap_or_else(|| panic!("{label}: no Vault folder frame"))
-        };
-        let (fb, fa) = (frame_of(before), frame_of(after));
-        let (b, a) = (before[fb].coords.clone(), after[fa].coords.clone());
-        assert!(
-            (a[0] - b[0]).abs() < 0.01
-                && (a[1] - (b[1] + shift)).abs() < 0.01
-                && (a[3] - (b[3] + shift)).abs() < 0.01
-                && (a[2] - (b[2] - crate::ui::dialogs::WIPE_GLYPH_ROOM)).abs() < 0.01,
-            "{label}: the Vault folder frame {a:?} is not {b:?} moved down and kept clear of the flame"
-        );
-        let fl = after
-            .iter()
-            .find(|d| d.text() == Some(flame))
-            .unwrap_or_else(|| panic!("{label}: no flame"));
-        let centre_y = f32::midpoint(a[1], a[3]);
-        assert!(
-            (f32::midpoint(fl.top(), fl.bottom()) - centre_y).abs() < 1.0 && fl.coords[0] > a[2],
-            "{label}: the flame {:?} is not on the Vault folder row, right of {a:?}",
-            fl.coords
-        );
-        after.remove(fa);
-        after.retain(|d| d.text() != Some(flame));
-        before.remove(fb);
-        before.retain(|d| d.text() != Some(flame));
-    }
-
-    /// One line of [`frame_digest`], taken apart: its coordinates, so a shape
-    /// can be compared one row pitch lower.
-    #[cfg(not(target_os = "windows"))]
-    struct Digest {
-        line: String,
-        /// `min.x, min.y, max.x, max.y` — or `min.x, min.y` for a random value.
-        coords: Vec<f32>,
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    impl Digest {
-        fn parse(line: &str) -> Self {
-            let coords = line
-                .split('|')
-                .nth(2)
-                .unwrap_or("")
-                .split(',')
-                .filter_map(|v| v.parse::<f32>().ok())
-                .collect();
-            Self {
-                line: line.to_owned(),
-                coords,
-            }
-        }
-        fn top(&self) -> f32 {
-            self.coords.get(1).copied().unwrap_or(f32::NAN)
-        }
-        fn bottom(&self) -> f32 {
-            self.coords.get(3).copied().unwrap_or_else(|| self.top())
-        }
-        fn within(&self, r: Rect) -> bool {
-            let (x0, y0) = (self.coords[0], self.coords[1]);
-            let (x1, y1) = (
-                self.coords.get(2).copied().unwrap_or(x0),
-                self.coords.get(3).copied().unwrap_or(y0),
-            );
-            r.expand(0.5)
-                .contains_rect(Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)))
-        }
-        fn text(&self) -> Option<&str> {
-            let mut parts = self.line.splitn(5, '|');
-            (parts.nth(1) == Some("text"))
-                .then(|| parts.nth(2))
-                .flatten()
-        }
-        /// The same shape `dy` lower, as `frame_digest` would write it.
-        fn shifted(&self, dy: f32) -> Self {
-            let mut parts: Vec<String> = self.line.split('|').map(str::to_owned).collect();
-            let coords: Vec<f32> = self
-                .coords
-                .iter()
-                .enumerate()
-                .map(|(i, v)| if i % 2 == 1 { v + dy } else { *v })
-                .collect();
-            if parts.len() > 2 {
-                parts[2] = coords
-                    .iter()
-                    .map(|v| format!("{v:.2}"))
-                    .collect::<Vec<_>>()
-                    .join(",");
-            }
-            Self {
-                line: parts.join("|"),
-                coords,
-            }
-        }
     }
 }

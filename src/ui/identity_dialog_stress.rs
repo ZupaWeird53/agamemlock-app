@@ -107,11 +107,8 @@ fn paired(payload: &crate::notes::model::VaultPayload, title: &str, mid: &[u8; 1
 /// this test asserts it in the open payload, on disk after a later save, and
 /// through a second offer of the same file.
 ///
-/// The name is the one the pin carried, kept deliberately: `STRESS_REPORT_02.md`
-/// was the record of what run 02 observed — removed in #222 and recoverable from
-/// this repository's history — so the test it names has to go on existing, which
-/// is what carries the finding now that the document does not. What the name
-/// describes is now what the test refuses to let happen.
+/// The name is the one the pin of the defect carried; what it describes is now
+/// what the test refuses to let happen.
 #[test]
 fn a_failed_import_save_lets_the_next_save_persist_the_note_without_its_record() {
     let (dir, _ctx, mut app, recipient) = unlocked_recipient("s5_import_save_fails");

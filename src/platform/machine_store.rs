@@ -2,7 +2,7 @@
 //!
 //! One consumer today: the Restore attempt counter
 //! ([`crate::security::attempts`]). The problem it exists for is stated in
-//! full there and in `ARCHITECTURE.md` §6.2; the short form is that a counter kept
+//! full there and in the design document; the short form is that a counter kept
 //! inside the artifact it prices guesses at is copied along with the artifact,
 //! so N copies of one backup are N independent attempt budgets. The vault UUID
 //! is identical in every copy, so keying on the UUID and persisting *here* —
@@ -44,7 +44,7 @@
 //!   as bit rot — see the tamper policy there.
 //!
 //! DPAPI is **not** what stops the owner of the account from deleting the
-//! entry. Nothing can: it is their own `HKCU`. `ARCHITECTURE.md` §6.2 states that
+//! entry. Nothing can: it is their own `HKCU`. The design document states that
 //! boundary
 //! plainly rather than implying a protection that is not there.
 //!
@@ -72,7 +72,7 @@ use zeroize::Zeroizing;
 /// The registry subkey, under `HKEY_CURRENT_USER`, that holds one value per
 /// vault UUID.
 ///
-/// Written out once, here, so the path in `ARCHITECTURE.md` §6.2 and the path the
+/// Written out once, here, so the path in the design document and the path the
 /// code
 /// uses cannot drift; the documentation test reads it from this constant.
 // Read only by the Windows arms below and by the documentation test, matching

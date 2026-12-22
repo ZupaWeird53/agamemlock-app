@@ -923,6 +923,38 @@ mod tests {
             .contains("replay window"));
     }
 
+    /// The same for the files 4.0.1 writes, which carry both halves of the
+    /// sender's key: the fingerprint shown is the sender's own, contact or not.
+    #[test]
+    fn an_exchange_file_written_by_4_0_1_is_read() {
+        let file = include_bytes!("../stress/testdata/note-4.0.1.bin");
+        let sent_at = i64::from_le_bytes(file[121..129].try_into().unwrap());
+        let (sender, recipient) = (golden_identity(11, 13), golden_identity(7, 9));
+        let received = secure_import_at(&recipient, &[], file, sent_at).unwrap();
+        assert_eq!(received.note.title, "Від друга");
+        assert_eq!(received.note.content, "Meet at 19:00.\nДо зустрічі!");
+        assert_eq!(
+            (received.note.id, received.note.section),
+            ([0xEF; 16], None)
+        );
+        assert_eq!(received.sender_name, None);
+        let fingerprint =
+            crate::crypto::identity::fingerprint(&sender.ed25519_public, &sender.x25519_public);
+        assert_eq!(received.sender_fingerprint, Some(fingerprint));
+    }
+
+    /// The keypair made of these two secrets, as `stress::old_files` makes it.
+    fn golden_identity(sign: u8, agree: u8) -> IdentityKeypair {
+        let signing = ed25519_dalek::SigningKey::from_bytes(&[sign; 32]);
+        let secret = x25519_dalek::StaticSecret::from([agree; 32]);
+        IdentityKeypair {
+            ed25519_secret: signing.to_bytes(),
+            ed25519_public: signing.verifying_key().to_bytes(),
+            x25519_secret: secret.to_bytes(),
+            x25519_public: x25519_dalek::PublicKey::from(&secret).to_bytes(),
+        }
+    }
+
     #[test]
     fn agasec_addressed_to_wrong_recipient_fails() {
         let sender_id = make_identity();

@@ -836,7 +836,7 @@ fn help_names_the_header_buttons_as_they_are_painted() {
     for lang in Lang::ALL {
         let c = lang.catalogue();
         assert_eq!(
-            c.wiki_1_4_label,
+            c.wiki_2_2_label,
             format!("[{}] / [{}]", c.note_edit, c.note_save),
             "{lang:?}"
         );

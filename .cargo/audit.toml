@@ -161,7 +161,7 @@
 #
 # **Not reachable from this program, and the fix is still worth having.**
 # AgamemLock touches the clipboard only as Unicode text — writes go through
-# `PlatformOutput::copied_text` (§6.5) and reads arrive as text through
+# `PlatformOutput::copied_text` and reads arrive as text through
 # winit/`arboard` — so nothing here calls the HTML fragment reader the bug was
 # in. The bump is therefore a hardening of code this build does not execute,
 # taken because the yanked notice required a move anyway.
@@ -424,7 +424,7 @@ ignore = [
   "RUSTSEC-2026-0372",
 
   # ───────────────────────────────────────────────────────────────────────────
-  # Added 2026-12-01, on the owner's ruling of the same day (`M-21`, option A).
+  # Added 2026-12-01, (`M-21`, option A).
   #
   # Four advisories published between 2026-11-11 and 2026-11-30 turned this job
   # red on **unchanged code**: `vendor/` is byte-identical and `Cargo.lock` was
@@ -517,7 +517,7 @@ ignore = [
   #
   # A direct dependency, and load-bearing: every note's timestamp is stored as a
   # UTC moment and rendered in the machine's own timezone
-  # (`ui::dialogs::display_time`, ARCHITECTURE.md §12). There is nowhere to
+  # (`ui::dialogs::display_time`). There is nowhere to
   # upgrade to, so the only responses are to keep it or to replace it, and
   # replacing a date library is not a security fix — `time` and `jiff` are the
   # candidates and neither is a drop-in.

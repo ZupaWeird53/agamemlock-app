@@ -66,11 +66,9 @@ const TAB_PAD_X: f32 = 10.0;
 const TAB_H: f32 = 24.0;
 /// Corner rounding of a tab selector.
 const TAB_ROUNDING: f32 = 3.0;
-/// Border weight of the tab that is not open.
-const TAB_STROKE_INACTIVE: f32 = 1.0;
-/// Border weight of the open tab — the only thing that marks it, so it has to
-/// be visibly heavier than [`TAB_STROKE_INACTIVE`].
-const TAB_STROKE_ACTIVE: f32 = 2.0;
+/// Border weight of a tab that is not open, in points before it is rounded to
+/// whole pixels. The open tab's border is one pixel heavier: see [`tab_border`].
+const TAB_STROKE: f32 = 1.0;
 
 /// The date and time format of a received note: ISO order, which reads the
 /// same in every language the interface has.
@@ -95,7 +93,6 @@ const ADD_CONTACT_NAME_MAX: usize = 20;
 
 const _: () = {
     assert!(ADD_CONTACT_NAME_MAX <= MAX_CONTACT_NAME_LEN);
-    assert!(TAB_STROKE_ACTIVE > TAB_STROKE_INACTIVE);
 };
 
 // ── Identity dialog ───────────────────────────────────────────────────────────
@@ -224,23 +221,20 @@ pub(crate) fn tab_button(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
     );
 
     // No fill at any state — not selected, not hovered, not pressed. The border
-    // does all the work: thin grey for a tab that can be opened, twice as thick
-    // for the one that is.
-    let (stroke_w, stroke_color) = if active {
-        (TAB_STROKE_ACTIVE, theme::TEXT_DIM)
-    } else if resp.hovered() {
-        (TAB_STROKE_INACTIVE, theme::TEXT_DIM)
+    // does all the work: grey for a tab that can be opened, darker under the
+    // pointer, darker and a pixel heavier for the one that is open.
+    let stroke_color = if active || resp.hovered() {
+        theme::TEXT_DIM
     } else {
-        (TAB_STROKE_INACTIVE, theme::BORDER)
+        theme::BORDER
     };
     let painter = ui.painter();
-    // `StrokeKind::Middle` — the pre-0.31 behaviour of `rect_stroke`, with the
-    // line straddling the tab's edge. See `note_list::row_button`.
-    painter.rect_stroke(
+    crate::ui::even_border(
+        painter,
         rect,
         TAB_ROUNDING,
-        egui::Stroke::new(stroke_w, stroke_color),
-        egui::StrokeKind::Middle,
+        tab_border(painter.pixels_per_point(), active),
+        stroke_color,
     );
     painter.text(
         rect.center(),
@@ -254,6 +248,17 @@ pub(crate) fn tab_button(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
     );
 
     resp.clicked()
+}
+
+/// The weight of a tab's border in points: [`TAB_STROKE`] in whole pixels, and
+/// one pixel more for the open tab at every display scale.
+fn tab_border(pixels_per_point: f32, active: bool) -> f32 {
+    let resting = crate::ui::whole_pixels(TAB_STROKE, pixels_per_point);
+    if active {
+        resting + 1.0 / pixels_per_point
+    } else {
+        resting
+    }
 }
 
 fn show_my_identity_tab(ui: &mut egui::Ui, app: &mut App) {
@@ -628,8 +633,8 @@ fn show_add_contact_tab(ui: &mut egui::Ui, app: &mut App) {
     // it. The field still refuses anything else, but no longer silently: the
     // placeholder that names the rule is gone as soon as anything is typed, so
     // an edit that loses characters says why under the field, and the next
-    // edit that is accepted whole takes the line away (owner's decision,
-    // 2026-12-19).
+    // edit that is accepted whole takes the line away
+    // (2026-12-19).
     let rejected = sanitize_contact_name(&mut app.add_contact_name);
     if name_resp.changed() {
         app.add_contact_name_rejected = rejected;
@@ -872,16 +877,11 @@ pub fn show_secure_send_dialog(ctx: &egui::Context, app: &mut App) -> bool {
     // The title bar's `\u{2715}`, which does what the [Cancel] button beside
     // [Send (save file)] used to. No `\u{2190} Back`: Send is reached from the
     // Exchange menu, not from Settings.
-    let mut open = true;
-
-    let shown = egui::Window::new(t().send_title)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .min_width(350.0)
-        .max_width(400.0)
-        .show(ctx, |ui| {
+    let crossed = crate::ui::closable_dialog(
+        ctx,
+        t().send_title,
+        |w| w.min_width(350.0).max_width(400.0),
+        |ui| {
             // The contact list grows with the address book, so the body
             // scrolls and the buttons underneath it stay reachable.
             egui::ScrollArea::vertical()
@@ -976,10 +976,10 @@ pub fn show_secure_send_dialog(ctx: &egui::Context, app: &mut App) -> bool {
                     }
                 },
             );
-        });
+        },
+    );
 
-    crate::ui::close_button_hover(ctx, shown.as_ref());
-    if !open {
+    if crossed {
         close = true;
     }
 
@@ -1218,7 +1218,7 @@ pub fn show_secure_import_preview(ctx: &egui::Context, app: &mut App) -> bool {
     }
     if close {
         app.secure_import_note = None;
-        app.secure_import_sender_name = None;
+        zeroize::Zeroize::zeroize(&mut app.secure_import_sender_name);
         app.secure_import_sender_fp.clear();
         app.secure_import_is_verified = false;
         app.secure_import_timestamp = 0;
@@ -1601,9 +1601,9 @@ mod tests {
     /// the window actually painted — rather than by reaching into egui, so what
     /// this reads is what a click produces.
     ///
-    /// egui paints the close button as two crossing line segments rather than as
-    /// a glyph, which is what this looks for: a pair of them with the same box,
-    /// at the right-hand end of the title bar.
+    /// The close button is two crossing line segments rather than a glyph, which
+    /// is what this looks for: a pair of them with the same box, at the left-hand
+    /// end of the title bar.
     #[test]
     fn the_title_bar_cross_closes_identity_and_contacts() {
         use crate::app::{ActiveDialog, AppScreen};
@@ -1646,7 +1646,7 @@ mod tests {
             .filter(|r| {
                 r.width() > 1.0
                     && (r.width() - r.height()).abs() < 0.5
-                    && r.right() > window.center().x
+                    && r.right() < window.center().x
                     && r.bottom() < window.center().y
             })
             .collect();
@@ -1823,7 +1823,7 @@ mod tests {
             "the rejection went unreported"
         );
         assert_eq!(name, "AnnMarieONeill42");
-        // Cyrillic is the case the owner met: every letter is dropped, and the
+        // Cyrillic is the case met in use: every letter is dropped, and the
         // field reports that it dropped them.
         let mut cyrillic = "\u{0406}\u{0432}\u{0430}\u{043d}".to_owned();
         assert!(sanitize_contact_name(&mut cyrillic));
@@ -1847,7 +1847,7 @@ mod tests {
 
     #[test]
     fn an_acceptable_contact_name_is_left_alone() {
-        for ok in ["Roman", "agent007", "A", &"z9".repeat(10)] {
+        for ok in ["Robin", "agent007", "A", &"z9".repeat(10)] {
             let mut name = ok.to_owned();
             assert!(
                 !sanitize_contact_name(&mut name),
@@ -2703,6 +2703,97 @@ mod tests {
             strokes[1].0 > strokes[0].0,
             "the open tab is not marked by a heavier border: {strokes:?}"
         );
+    }
+
+    /// `BUG-66`: the border of a tab is alike on its four sides, resting, under
+    /// the pointer and open, at every display scale. It lies inside the tab, on
+    /// whole pixels and a whole number of them thick, and nothing of it is cut
+    /// off by the clip of the strip.
+    #[test]
+    fn a_tab_border_is_even_on_all_four_sides() {
+        use crate::app::{ActiveDialog, AppScreen};
+
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            let ctx = crate::app::test_context();
+            let mut app = App::with_context(&ctx, None);
+            crate::app::install_fonts(&ctx);
+            ctx.set_pixels_per_point(scale);
+            app.vault = Some(crate::notes::model::VaultPayload::new(0));
+            app.screen = AppScreen::Main;
+            app.active_dialog = ActiveDialog::IdentityDialog;
+            let mut frame = |events: Vec<egui::Event>| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WIN)),
+                    events,
+                    ..Default::default()
+                };
+                crate::app::settled(ctx.run_ui(input, |ui| {
+                    crate::ui::main_window::show(ui, &mut app);
+                }))
+            };
+            let borders = |out: &egui::FullOutput| -> Vec<(egui::Rect, egui::Stroke)> {
+                out.shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Rect(r)
+                            if r.corner_radius == egui::CornerRadius::from(TAB_ROUNDING)
+                                && r.fill == Color32::TRANSPARENT
+                                && (r.rect.height() - TAB_H).abs() < 1.0 =>
+                        {
+                            assert_eq!(r.stroke_kind, egui::StrokeKind::Inside);
+                            // The renderer clips at whole pixels.
+                            let clip =
+                                egui::emath::GuiRounding::round_to_pixels(clipped.clip_rect, scale);
+                            assert!(
+                                clip.expand(0.01).contains_rect(r.rect),
+                                "at {scale} a side of {:?} is cut off by {:?}",
+                                r.rect,
+                                clipped.clip_rect
+                            );
+                            Some((r.rect, r.stroke))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let whole = |points: f32| {
+                let pixels = points * scale;
+                (pixels - pixels.round()).abs() < 0.01
+            };
+            let _ = frame(Vec::new());
+            let resting = borders(&frame(Vec::new()));
+            assert_eq!(resting.len(), 3, "at {scale}: {resting:?}");
+            let at = resting[1].0.center();
+            let _ = frame(vec![egui::Event::PointerMoved(at)]);
+            let hovered = borders(&frame(Vec::new()));
+            for (rect, stroke) in resting.iter().chain(&hovered) {
+                for side in [rect.left(), rect.right(), rect.top(), rect.bottom()] {
+                    assert!(whole(side), "at {scale} {rect:?} is between two pixels");
+                }
+                assert!(
+                    stroke.width > 0.0 && whole(stroke.width),
+                    "at {scale}: {stroke:?}"
+                );
+            }
+            // The colours are the ones each state always had, and the open tab
+            // is one pixel heavier than the others.
+            let colours = |tabs: &[(egui::Rect, egui::Stroke)]| -> Vec<Color32> {
+                tabs.iter().map(|(_, s)| s.color).collect()
+            };
+            assert_eq!(
+                colours(&resting),
+                [theme::TEXT_DIM, theme::BORDER, theme::BORDER]
+            );
+            assert_eq!(
+                colours(&hovered),
+                [theme::TEXT_DIM, theme::TEXT_DIM, theme::BORDER]
+            );
+            for tabs in [&resting, &hovered] {
+                assert!((tabs[1].1.width - tabs[2].1.width).abs() < 0.001);
+                let heavier = (tabs[0].1.width - tabs[1].1.width) * scale;
+                assert!((heavier - 1.0).abs() < 0.01, "at {scale}: {tabs:?}");
+            }
+        }
     }
 
     // ── `.agasec` replay: one file, one import, per vault ────────────────────

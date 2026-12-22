@@ -3,7 +3,7 @@
 //! Every fact in either file is read, never typed:
 //!
 //! * **which crates** — `cargo tree --frozen -e normal --target <triple>` for
-//!   both shipped targets, the source the README licence table uses; the union,
+//!   both shipped targets; the union,
 //!   less procedural macros themselves (they run inside the compiler and are in
 //!   neither binary) and this package itself. A procedural macro's own
 //!   dependencies — `syn`, `quote`, `proc-macro2` and the like — are **kept**:
@@ -845,7 +845,7 @@ mod tests {
     }
 
     /// Writes both files. Run after any change to `Cargo.lock`, `vendor/` or
-    /// the fonts; README.md, "Third-party licences", names the command.
+    /// the fonts, with the command the test above names.
     #[test]
     #[ignore = "writes THIRD-PARTY-NOTICES.txt and assets/fonts/OFL.txt"]
     fn regenerate_third_party_notices() {

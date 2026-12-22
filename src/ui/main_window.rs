@@ -171,7 +171,7 @@ pub(crate) const STATUS_BAR_OUTER_H: f32 = TOPBAR_OUTER_H;
 ///
 /// # Why [`show`] calls this four times, and why the second call matters
 ///
-/// Verified, and deliberately left as it is (`UI_AUDIT_01.md` §3, removed in #222). The question
+/// Verified, and deliberately left as it is. The question
 /// was whether the top bar can be painted on a frame in which the lock has
 /// already been deferred — with the Exchange items, which are not gated on a
 /// vault being open, looking live while the vault is gone. It cannot, and the
@@ -2164,7 +2164,7 @@ fn cmd_backup(app: &mut crate::app::App) {
     // password dialog and therefore before the file picker. Refusing here rather
     // than at the spawn is what stops the user choosing a password and a
     // destination for a backup that was never going to start; `start_backup`
-    // refuses too, as every spawn site does (G-03 in `STRESS_REPORT_02.md`, removed in #222).
+    // refuses too, as every spawn site does (G-03).
     if app.busy().is_some() {
         app.set_status_for(
             t().err_backup_job_out_status,
@@ -2495,7 +2495,7 @@ fn start_backup(
     // key for the old password, the user was told neither that it had worked nor
     // that anything had gone wrong, and every save for the rest of the session
     // was refused by the #182 salt check until they locked and unlocked
-    // (G-03 in `STRESS_REPORT_02.md`, removed in #222).
+    // (G-03).
     //
     // The refusal is not silent — `apply_backup_password` puts it in the dialog
     // the user is looking at — and the job is **not** queued. One slot is the
@@ -2740,7 +2740,7 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
     // unlock screen, where there is no open vault at all.
     app.opened_from_settings = false;
 
-    // `DEC-1` (owner's decision, 2026-12-21): refused with unsaved edits, as a
+    // `DEC-1`: refused with unsaved edits, as a
     // backup is. A completed restore locks the session, and the lock does not
     // save: the edits were simply gone, and the safety copy the restore keeps
     // holds only what was on disk. Said before the file picker, so no file is
@@ -2980,7 +2980,7 @@ fn cmd_open_delete_leftovers(app: &mut crate::app::App) {
 ///
 /// # It does not reach the machine-local Restore attempt entries, deliberately
 ///
-/// Those entries (§3.8) are the other state this application keeps about a
+/// Those entries are the other state this application keeps about a
 /// vault, and they are not files — so when they were added, whether this
 /// button's scope should grow to include them was a real question. It should
 /// not, and the reason is not that they are inconvenient to reach:
@@ -3312,8 +3312,8 @@ pub(crate) fn finish_capture_toggle(
 /// `wanted` is what the operation was *for*; `on_disk` is what the vault file
 /// says now. The sentence describes `on_disk`, always, and adds a clause only
 /// when the two disagree — because a user who is told "enabled" when the file is
-/// unbound, or "that failed" when the file is bound, goes on to act on it: §5.4
-/// of ARCHITECTURE.md tells them to turn binding off before moving the vault to
+/// unbound, or "that failed" when the file is bound, goes on to act on it: the
+/// guide tells them to turn binding off before moving the vault to
 /// another machine, and a vault they believe is unbound is one they will not
 /// think to unbind.
 fn tpm_binding_report(on_disk: &crate::vault::storage::BindingOnDisk, wanted: bool) -> String {
@@ -3645,7 +3645,7 @@ fn request_countdown_frame(ctx: &egui::Context, until: Option<std::time::Instant
 /// # The counter is in two places, and neither one is redundant
 ///
 /// **In the backup file**, as a 44-byte trailer identical in layout and tagging
-/// to the live vault's (§3.8 of the reference). It was briefly a separate file
+/// to the live vault's. It was briefly a separate file
 /// in the vault directory, which was wrong twice over: the file could be
 /// deleted on its own, so resetting the throttle cost one `del` and left the
 /// backup intact; and it stayed behind when the backup was copied to another
@@ -3901,7 +3901,7 @@ pub(crate) fn clear_restore_counter(app: &mut crate::app::App) {
 ///
 /// **Every `ActiveDialog` variant has a renderer, and no dialog can be opened
 /// into a blank screen** — verified, and recorded here because it looks like a
-/// gap from the outside (`UI_AUDIT_01.md` §3, removed in #222). The `match` below is exhaustive
+/// gap from the outside. The `match` below is exhaustive
 /// over the enum, so the compiler is what keeps it so; the one variant that
 /// renders nothing *here* is `PromoteInterruptedSave`, which is a lock-screen
 /// dialog drawn by `lock_screen::confirm_the_promotion` and reached on a screen
@@ -4762,8 +4762,8 @@ fn handle_shortcuts(ctx: &egui::Context, app: &mut crate::app::App) {
     // Every other shortcut acts only when no dialog is open. Ctrl+L is the
     // exception here too (`BUG-12`): behind a small confirmation — New note,
     // Delete, Unsaved Changes, Save Failed, Send Note, Name your vault, Incoming
-    // Secure Note, which shows decrypted text — it did nothing, although §12 and
-    // §16 promise it locks from anywhere in the main window, immediately.
+    // Secure Note, which shows decrypted text — it did nothing, although it is
+    // promised that it locks from anywhere in the main window, immediately.
     if app.active_dialog != ActiveDialog::None {
         if consume_physical(ctx, egui::Modifiers::CTRL, egui::Key::L) {
             cmd_lock_with_save(app);
@@ -5038,10 +5038,8 @@ fn cmd_quit(ctx: &egui::Context, app: &mut crate::app::App) {
 /// ends the process after this frame otherwise.
 ///
 /// **`✕` is not a keyboard shortcut and gets no row in the shortcut table.**
-/// That table is dispatched from `shortcuts()` and pinned against
-/// ARCHITECTURE.md §12 by `docs::the_architecture_shortcut_table_matches_the_application`;
-/// a row for something the dispatcher does not contain would make the pin
-/// false. §12 says where the `✕` is guarded instead, in prose.
+/// That table is dispatched from `shortcuts()`, and a row for something the
+/// dispatcher does not contain would be a key that does nothing.
 ///
 /// Called from `App::logic`, which runs on every screen — including a hidden
 /// or minimised window, where no egui pass happens at all. On the lock screen
@@ -6548,7 +6546,7 @@ mod tests {
             ));
         }
 
-        // The owner's schedule of 2026-12-19, written out rather than derived
+        // The schedule of 2026-12-19, written out rather than derived
         // from `delay_secs`, so a change to it has to change this list too.
         assert_eq!(
             seen,
@@ -6745,7 +6743,7 @@ mod tests {
     ///   open on decryption is not, and nothing here touches that.
     /// * **The throttle no longer goes with it.** The trailer was always
     ///   forgeable by anyone holding the file — its key is a UUID stored in the
-    ///   clear in the same file, and `ARCHITECTURE.md` §9 has never claimed
+    ///   clear in the same file, and the design document has never claimed
     ///   otherwise — so "damage the last 44 bytes" was a reset of the Restore
     ///   throttle for the price of one hex editor. The machine-local entry is
     ///   not in the file, is keyed by something the file does not carry, and is
@@ -7316,7 +7314,7 @@ mod tests {
     /// The lockout survives cancelling the dialog and relaunching the
     /// application — in **both** halves of the counter, separately.
     ///
-    /// Existing behaviour (§3.8), and this asserts it of each record on its own
+    /// Existing behaviour, and this asserts it of each record on its own
     /// rather than of the pair, because "the maximum of the two" would go on
     /// reading correctly with one of them silently broken.
     #[test]
@@ -8648,8 +8646,7 @@ mod tests {
     /// flame and the word, at the left of the Security entries — is gone. The
     /// control is the flame alone, in the bottom-right corner of the window
     /// below Vault Info. It stays far from the one the user reaches for to
-    /// leave, the `\u{2715}` at the top-right: the whole height of the window
-    /// is between them.
+    /// leave, the `\u{2715}` at the top-left: the whole window is between them.
     ///
     /// The flame is U+1F525 out of a bundled monochrome face, painted as one
     /// run of its own — see `dialogs::wipe_glyph` — so it is found by that run.
@@ -8881,8 +8878,7 @@ mod tests {
 
     /// The title-bar cross of whichever wipe dialog is open.
     ///
-    /// egui paints it as two crossing line segments rather than as a glyph —
-    /// the same signature `ui::close_button_hover` looks for.
+    /// It is painted as two crossing line segments rather than as a glyph.
     fn wipe_cross(
         ctx: &egui::Context,
         shapes: &[egui::epaint::ClippedShape],
@@ -8905,7 +8901,7 @@ mod tests {
             .filter(|r| {
                 r.width() > 1.0
                     && (r.width() - r.height()).abs() < 0.5
-                    && r.right() > window.center().x
+                    && r.right() < window.center().x
                     && r.bottom() < window.center().y
             })
             .collect();
@@ -9183,7 +9179,7 @@ mod tests {
     ///
     /// The needles are the fact rather than the phrasing: that *earlier* backups
     /// are still openable, and that it takes a password **and** a code, because
-    /// §16's honest-claims list forbids describing a backup as defended by a
+    /// the design document's honest-claims list forbids describing a backup as defended by a
     /// password alone.
     #[test]
     fn the_backup_notice_says_older_backups_still_open_and_all_of_it_fits() {
@@ -9391,11 +9387,7 @@ mod tests {
 
     /// `Ctrl+L`'s description must not name a menu item that no longer exists.
     ///
-    /// The `docs::` scan over `ARCHITECTURE.md`'s shortcut table compares the
-    /// *keys*
-    /// and not the actions — deliberately, so a document may say more than a
-    /// narrow Info
-    /// column can. Nothing therefore holds this string to the interface, which
+    /// Nothing else holds this string to the interface, which
     /// is exactly how a shortcut comes to be documented at an address the user
     /// cannot go to.
     #[test]
@@ -11276,7 +11268,7 @@ mod tests {
 
     // ── F-02: the live vault is not a Restore source ─────────────────────────
     //
-    // `STRESS_REPORT_01.md` (removed in #222), F-02. Layer 1 is
+    // Layer 1 is
     // `begin_restore_from`'s refusal,
     // compared by file identity rather than by string; layer 2 is the trailer
     // key taken from the picked file's header; layer 3 is the guard on the
@@ -12263,7 +12255,7 @@ mod tests {
 
         // The window's own ways out.
         let cross = egui::Rect::from_center_size(
-            egui::pos2(window.right() - 14.0, window.top() + 13.0),
+            egui::pos2(window.left() + 14.0, window.top() + 13.0),
             Vec2::splat(4.0),
         );
         click_at(&ctx, &mut app, cross, &mut t);

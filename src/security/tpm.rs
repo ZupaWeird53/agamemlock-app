@@ -618,8 +618,7 @@ pub fn unseal_supplement(_vault_key_id: &str, _blob: &[u8]) -> Result<[u8; 32], 
 ///
 /// Must only be called AFTER a successful `atomic_write` in the disable flow.
 ///
-/// SECURITY — ownership is proved at the point of deletion (F-08 in
-/// `STRESS_REPORT_01.md`, removed in #222). The id comes from a vault header,
+/// SECURITY — ownership is proved at the point of deletion (F-08). The id comes from a vault header,
 /// and the header is
 /// read without its HMAC by the panic wipe, so a local user who can write the
 /// vault directory could name any UUID-shaped key in this user's store — a VPN

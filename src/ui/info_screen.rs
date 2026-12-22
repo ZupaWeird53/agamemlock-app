@@ -402,7 +402,7 @@ const SHORTCUT_ROW_GAP: f32 = 2.0;
 
 // ── Features wiki ─────────────────────────────────────────────────────────────
 
-/// One page of the wiki: a section heading, and one line per control in it.
+/// One section of the wiki: a heading, and one row per control in it.
 struct WikiSection {
     /// The heading.
     title: &'static str,
@@ -410,13 +410,19 @@ struct WikiSection {
     entries: Vec<(&'static str, &'static str)>,
 }
 
-/// The reference: every control the application has, one short line each, one
-/// section a page.
+/// The reference: the controls and features of the application, one short row
+/// each.
 ///
 /// Plain language, and only what the control itself does not already say on
-/// screen. `the_features_wiki_documents_every_control` holds every control the
-/// wiki has ever documented to a line here, and `every_wiki_line_is_one_row`
-/// holds each line to one row.
+/// screen. `the_features_wiki_documents_every_control` holds the list, and
+/// `every_wiki_line_is_one_row` holds each entry to one row.
+///
+/// Set anew on 2026-12-22 (easier to read, still two pages).
+/// What two rows used to say about one control is one row now — `[Edit]` /
+/// `[Save]`, the search and its Content tick, the countdown and its red last
+/// minute — and the rows for the help row and for Vault Info, which only
+/// repeated their own screens, gave their place to Tag Names and Delete
+/// leftover files, which the wiki did not name.
 fn wiki() -> [WikiSection; 6] {
     let c = crate::i18n::t();
     [
@@ -427,8 +433,6 @@ fn wiki() -> [WikiSection; 6] {
                 (c.wiki_1_2_label, c.wiki_1_2_text),
                 (c.wiki_1_3_label, c.wiki_1_3_text),
                 (c.wiki_1_4_label, c.wiki_1_4_text),
-                (c.wiki_1_5_label, c.wiki_1_5_text),
-                (c.wiki_1_6_label, c.wiki_1_6_text),
             ],
         },
         WikiSection {
@@ -455,20 +459,19 @@ fn wiki() -> [WikiSection; 6] {
                 ("", c.wiki_3_note),
             ],
         },
+        // In Settings' own order.
         WikiSection {
             title: c.wiki_4_title,
             entries: vec![
                 (c.wiki_4_1_label, c.wiki_4_1_text),
                 (c.wiki_4_2_label, c.wiki_4_2_text),
                 (c.wiki_4_3_label, c.wiki_4_3_text),
-                // REL-04: an optional Settings row since then, no longer
-                // "always on" — under TPM, as in Settings' own order.
-                (c.wiki_4_9_label, c.wiki_4_9_text),
                 (c.wiki_4_4_label, c.wiki_4_4_text),
                 (c.wiki_4_5_label, c.wiki_4_5_text),
                 (c.wiki_4_6_label, c.wiki_4_6_text),
                 (c.wiki_4_7_label, c.wiki_4_7_text),
                 (c.wiki_4_8_label, c.wiki_4_8_text),
+                (c.wiki_4_9_label, c.wiki_4_9_text),
             ],
         },
         WikiSection {
@@ -479,16 +482,14 @@ fn wiki() -> [WikiSection; 6] {
             ],
         },
         // "Status bar" and "Always on" were two sections until pre-release pass A
-        // (1.4): one heading fewer is what fits the wiki on two pages, and every
-        // line of both is here.
+        // (1.4): one heading fewer is what fits the wiki on two pages.
         WikiSection {
             title: c.wiki_6_title,
             entries: vec![
                 (c.wiki_6_1_label, c.wiki_6_1_text),
                 (c.wiki_6_2_label, c.wiki_6_2_text),
                 (c.wiki_6_3_label, c.wiki_6_3_text),
-                (c.wiki_6_5_label, c.wiki_6_5_text),
-                (c.wiki_6_6_label, c.wiki_6_6_text),
+                (c.wiki_6_4_label, c.wiki_6_4_text),
             ],
         },
     ]
@@ -496,100 +497,156 @@ fn wiki() -> [WikiSection; 6] {
 
 /// The wiki's pages: which of [`wiki`]'s sections each one carries, in order.
 ///
-/// As many whole sections a page as fit the full-note-area window — a section
-/// is never split across two pages — packed front to back (C1). Two pages
-/// since pre-release pass A (1.4), which took the line pitch to
-/// [`WIKI_LINE_H`] and the descriptions to [`WIKI_TEXT_FONT`].
-/// `the_wiki_pages_fit_and_none_could_take_the_next_section`
-/// holds every page to fitting and every page break to being necessary.
+/// Three whole sections a page — a section is never split across two pages —
+/// and as many rows on the one as on the other, so both fill the window alike.
+/// `the_wiki_pages_fit_and_none_could_take_the_next_section` holds every page to
+/// fitting, in every language and at every display scale.
 const WIKI_PAGES: [&[usize]; 2] = [&[0, 1, 2], &[3, 4, 5]];
 
-/// Vertical gap between two wiki lines: none, the leading in [`WIKI_LINE_H`] is the gap.
-const WIKI_ROW_GAP: f32 = 0.0;
-
-/// Line pitch of a wiki line: the term's 12 px with one pixel of leading,
-/// where a plain label at that size takes sixteen.
+/// Height of one row of the wiki.
+const WIKI_ROW_H: f32 = 14.0;
+/// Line pitch of the text in a row: the term's 12 px with one pixel of
+/// leading, where a plain label at that size takes sixteen.
 const WIKI_LINE_H: f32 = window::BODY_FONT + 1.0;
+/// Height of a section's heading band.
+const WIKI_HEADING_H: f32 = 18.0;
+/// Line pitch of the text in a heading band.
+const WIKI_HEADING_LINE_H: f32 = window::HEADING_FONT + 2.0;
+/// Space above a section that is not the first on its page.
+const WIKI_SECTION_GAP: f32 = 5.0;
+/// Width of the gold mark at the left-hand end of a heading band.
+const WIKI_MARK_W: f32 = 3.0;
+/// Space between the left-hand edge of a row or a band and its text.
+const WIKI_PAD: f32 = 8.0;
+/// Space between the two columns.
+const WIKI_COLUMN_GAP: f32 = 12.0;
 
-/// Line pitch of a wiki section heading: its 13 px with two pixels of leading.
-const WIKI_HEADING_H: f32 = window::HEADING_FONT + 2.0;
-
-/// Size of a wiki line's description: the 10.5 px floor secondary text keeps.
-/// The term, which names the control, stays at [`window::BODY_FONT`].
+/// Size of a row's description: the 10.5 px floor secondary text keeps. The
+/// term, which names the control, stays at [`window::BODY_FONT`].
 pub(crate) const WIKI_TEXT_FONT: f32 = 10.5;
 
-/// One page of the wiki: its sections, each a heading and one line per
-/// control.
+/// One page of the wiki.
 fn features_body(ui: &mut egui::Ui, page: usize) {
     if let Some(sections) = WIKI_PAGES.get(page) {
         wiki_sections(ui, sections);
     }
 }
 
-/// `sections` of [`wiki`], in order: each a heading, a full-width rule under it
-/// (1.4), and one line per control. The one function that draws them, so the
-/// fit test measures exactly what a page paints.
+/// `sections` of [`wiki`], in order: each a heading on a band of its own, and
+/// one row per control in two columns — the control, and what it does. The one
+/// function that draws them, so the fit test measures exactly what a page
+/// paints.
+///
+/// Three things tell the features apart: the
+/// descriptions all start in one column, every other row stands on white, and
+/// the headings are bands rather than one more line of text. Until then a
+/// description began wherever its control's name ended.
 fn wiki_sections(ui: &mut egui::Ui, sections: &[usize]) {
-    ui.spacing_mut().item_spacing.y = WIKI_ROW_GAP;
-    // The pitches on whole device pixels, rounded down (2026-12-19). epaint
+    ui.spacing_mut().item_spacing.y = 0.0;
+    // Every height on whole device pixels, rounded down (2026-12-19). epaint
     // rounds each row of text to the nearest device pixel, so at a fractional
     // display scale a 13 pt line is laid out taller than 13 pt — 20 px, not
-    // 19.5, at 150 % — and over a page's twenty rows that came to six points
-    // more than the page has: the last line was cut off at 150 %, 175 % and
-    // 250 % (owner's report, Windows at 150 %). Taken down to a whole pixel,
-    // no row is ever taller than its design, at any scale.
+    // 19.5, at 150 % — and over a page's rows that came to more than the page
+    // has: the last line was cut off at 150 %, 175 % and 250 %. Taken down to a whole pixel, no row is ever taller
+    // than its design, at any scale.
     let line_h = whole_pixels_down(ui, WIKI_LINE_H);
+    let row_h = whole_pixels_down(ui, WIKI_ROW_H);
     let heading_h = whole_pixels_down(ui, WIKI_HEADING_H);
+    let gap = whole_pixels_down(ui, WIKI_SECTION_GAP);
     let wiki = wiki();
+    let column = wiki_column(ui, &wiki);
+
+    // Where everything goes, from the top down.
+    let left_top = ui.cursor().left_top();
+    let width = ui.available_width();
+    let mut y = left_top.y;
+    let mut take = |height: f32| {
+        let at = egui::Rect::from_min_size(egui::pos2(left_top.x, y), egui::vec2(width, height));
+        y += height;
+        at
+    };
+    let mut headings = Vec::new();
+    let mut rows = Vec::new();
     for (n, section) in sections.iter().filter_map(|i| wiki.get(*i)).enumerate() {
         if n > 0 {
-            ui.add_space(WIKI_SECTION_GAP);
+            let _ = take(gap);
         }
-        ui.label(
-            RichText::new(section.title)
+        headings.push((take(heading_h), section.title));
+        for (row, entry) in section.entries.iter().enumerate() {
+            rows.push((take(row_h), *entry, row % 2 == 1));
+        }
+    }
+    let page = egui::Rect::from_min_max(left_top, egui::pos2(left_top.x + width, y));
+    ui.allocate_rect(page, egui::Sense::hover());
+
+    // Every band and stripe before any text, so a stripe never covers the tail
+    // of a letter in the row above it.
+    for (at, _) in &headings {
+        ui.painter().rect_filled(*at, 0.0, theme::WINDOW_HEADER_BG);
+        let mark = egui::Rect::from_min_size(at.min, egui::vec2(WIKI_MARK_W, at.height()));
+        ui.painter().rect_filled(mark, 0.0, theme::GOLD);
+    }
+    for (at, _, _) in rows.iter().filter(|(_, _, striped)| *striped) {
+        ui.painter().rect_filled(*at, 0.0, theme::WINDOW_FIELD_BG);
+    }
+    let heading_line_h = whole_pixels_down(ui, WIKI_HEADING_LINE_H);
+    for (at, title) in headings {
+        wiki_label(
+            ui,
+            at,
+            RichText::new(title)
                 .size(window::HEADING_FONT)
-                .line_height(Some(heading_h))
+                .line_height(Some(heading_line_h))
                 .color(TEXT)
                 .family(egui::FontFamily::Name(theme::FONT_MEDIUM.into())),
         );
-        heading_rule(ui);
-        for (term, text) in &section.entries {
-            wiki_line(ui, term, text, line_h);
-        }
+    }
+    for (at, (term, text), _) in rows {
+        let job = wiki_job(ui, term, text, line_h, column);
+        wiki_label(ui, at, job);
     }
 }
 
-/// Extra space above a section that is not the first on its page.
-///
-/// Two pixels since 2026-12-07 (was three): with it, the first page has the
-/// 13 px the Exchange section's last line (`wiki_3_note`, disclaimer 5) takes,
-/// and the wiki stays two pages — the owner's decision of that date.
-const WIKI_SECTION_GAP: f32 = 2.0;
-
-/// A full-width rule under a heading: one pixel in [`theme::BORDER`] across the
-/// whole body, with [`HEADING_RULE_GAP`] above and below it.
-fn heading_rule(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::Vec2::new(ui.available_width(), 1.0 + 2.0 * HEADING_RULE_GAP),
-        egui::Sense::hover(),
-    );
-    let y = rect.center().y.round() - 0.5;
-    ui.painter().rect_filled(
-        egui::Rect::from_min_max(
-            egui::pos2(rect.left(), y),
-            egui::pos2(rect.right(), y + 1.0),
-        ),
-        0.0,
-        theme::BORDER,
-    );
+/// How far from the start of a row its description begins: past the widest
+/// control name of the whole wiki, so the column is the same on both pages.
+fn wiki_column(ui: &egui::Ui, wiki: &[WikiSection]) -> f32 {
+    wiki.iter()
+        .flat_map(|s| s.entries.iter())
+        .map(|(term, _)| term_width(ui, term))
+        .fold(0.0, f32::max)
+        .ceil()
+        + WIKI_COLUMN_GAP
 }
 
-/// Space above and below a heading's rule, inside the room it allocates.
-const HEADING_RULE_GAP: f32 = 1.0;
+/// The width of the control name `term` as the wiki draws it.
+fn term_width(ui: &egui::Ui, term: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(term.to_owned(), term_font(), TEXT)
+        .size()
+        .x
+}
 
-/// One wiki line: the control in the medium cut, then what it does, on one row.
-fn wiki_line(ui: &mut egui::Ui, term: &str, text: &str, line_h: f32) {
-    ui.add(egui::Label::new(wiki_job(term, text, line_h)).wrap());
+/// The font of a control name.
+fn term_font() -> egui::FontId {
+    egui::FontId::new(
+        window::BODY_FONT,
+        egui::FontFamily::Name(theme::FONT_MEDIUM.into()),
+    )
+}
+
+/// `text` as a label inside `rect`, [`WIKI_PAD`] from its left-hand edge and
+/// centred in its height by eye: a pixel above the centre of its line, whose
+/// room for tails is mostly empty.
+fn wiki_label(ui: &mut egui::Ui, rect: egui::Rect, text: impl Into<egui::WidgetText>) {
+    let inside = egui::Rect::from_min_max(egui::pos2(rect.left() + WIKI_PAD, rect.top()), rect.max)
+        .translate(egui::vec2(0.0, -1.0));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inside)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.spacing_mut().interact_size.y = 0.0;
+    child.add(egui::Label::new(text).wrap());
 }
 
 /// `points` rounded down to a whole number of device pixels at the scale `ui`
@@ -606,22 +663,26 @@ fn whole_pixels_down(ui: &egui::Ui, points: f32) -> f32 {
     }
 }
 
-/// The layout of one wiki line, shared with the one-row test.
+/// The layout of one row, shared with the one-row test: the control, then what
+/// it does, starting `column` from the left.
 ///
 /// A line with an empty term is a sentence about the whole section: it starts
-/// at the left edge, with no gap where a term would be.
+/// at the left-hand edge, with no gap where a term would be.
 ///
 /// `line_h` is [`WIKI_LINE_H`] on whole device pixels ([`whole_pixels_down`]).
-fn wiki_job(term: &str, text: &str, line_h: f32) -> egui::text::LayoutJob {
+fn wiki_job(
+    ui: &egui::Ui,
+    term: &str,
+    text: &str,
+    line_h: f32,
+    column: f32,
+) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.append(
         term,
         0.0,
         egui::TextFormat {
-            font_id: egui::FontId::new(
-                window::BODY_FONT,
-                egui::FontFamily::Name(theme::FONT_MEDIUM.into()),
-            ),
+            font_id: term_font(),
             line_height: Some(line_h),
             color: TEXT,
             ..Default::default()
@@ -629,7 +690,11 @@ fn wiki_job(term: &str, text: &str, line_h: f32) -> egui::text::LayoutJob {
     );
     job.append(
         text,
-        if term.is_empty() { 0.0 } else { 8.0 },
+        if term.is_empty() {
+            0.0
+        } else {
+            column - term_width(ui, term)
+        },
         egui::TextFormat {
             font_id: egui::FontId::proportional(WIKI_TEXT_FONT),
             line_height: Some(line_h),
@@ -646,11 +711,10 @@ fn wiki_job(term: &str, text: &str, line_h: f32) -> egui::text::LayoutJob {
 /// What the application is and what protects it, on one screen, under clear
 /// headings (pre-release pass A, 1.5).
 ///
-/// Every sentence is a fact the code or `ARCHITECTURE.md` carries, within that
-/// document's honest-claims list (§16): purpose and the no-recovery trade
-/// (§1), no network code (§1), what protects the vault and a backup (§5, §5.3),
-/// TPM binding as a this-PC restriction rather than a second factor (§5.4), the
-/// `.agasec` exchange (§5.5), and the platform, version and licence — the last
+/// Every sentence is a fact the code carries: purpose and the no-recovery trade,
+/// the lack of any network code, what protects the vault and a backup,
+/// TPM binding as a this-PC restriction rather than a second factor, the
+/// `.agasec` exchange, and the platform, version and licence — the last
 /// two read from the package metadata, so they cannot drift from `Cargo.toml`.
 /// It names no emergency decryptor: that tool is the owner's, built by CI and
 /// never given to users (`REL-01`, 2026-12-06), so About no longer sends anyone
@@ -658,7 +722,7 @@ fn wiki_job(term: &str, text: &str, line_h: f32) -> egui::text::LayoutJob {
 /// notices. Nothing here is a claim the application
 /// cannot back: the hard-coded "Release signature: GPG VALID" it used to show
 /// was one (the application verifies no signature of its own), and so was a
-/// bare "VirtualLock memory protection", which §16 forbids saying without
+/// bare "VirtualLock memory protection", which the design document forbids saying without
 /// "only the session key".
 fn about_body(ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing.y = ABOUT_GAP;
@@ -670,52 +734,34 @@ fn about_body(ui: &mut egui::Ui) {
     }
     ui.add_space(ABOUT_SECTION_GAP);
     window::text(ui, about_footer(), GRAY);
-    // `L1` (2026-12-14): the GPL's appropriate legal notice and the user's
-    // responsibility, in the language in use; Licences shows the licence.
-    window::text(ui, crate::i18n::t().about_legal, GRAY);
-    // The website and the source repository, on one row (2026-12-19).
-    //
-    // The website is plain text: not a link, not selectable, nothing opens and
-    // nothing is fetched — the product has no network code (`TST-01`).
-    //
-    // The repository is where the source, the licence and the documentation
-    // are, so a Store customer can find them from the app itself (owner's
-    // decision, 2026-12-19). Its address is text the user can select and copy
-    // with Ctrl+C — through egui's copy channel, so the copy is taken over by
-    // `security::clipboard` like every other one (`M-03`, §6.5) — and never a
-    // link. It shares the website's row because About has no row to spare in
-    // German and Italian; the legal line above it already says the program is
-    // free software under GPL-3.0-only, which is what the address is for.
+    // What the program is, the password, and the legal line, in the language
+    // in use; Licences shows the licence itself.
+    let c = crate::i18n::t();
+    for line in [c.about_summary, c.about_password, c.about_legal] {
+        window::text(ui, line, GRAY);
+    }
+    // The website and the source repository, on one row. Both are plain text:
+    // not a link, not selectable, nothing opens, nothing is copied and nothing
+    // is fetched — the program has no network code.
     //
     // The row is exactly one line of text tall, as the navigation row is
-    // (`window::show`): at egui's interact height it would be a pixel taller
-    // than the plain line the website used to be. The height is taken when the
-    // row is made, so it is set on the parent; the row is About's last item and
-    // nothing after it reads the setting.
+    // (`window::show`): at egui's interact height it would be a pixel taller.
+    // The height is taken when the row is made, so it is set on the parent; the
+    // row is About's last item and nothing after it reads the setting.
     ui.spacing_mut().interact_size.y = 0.0;
     ui.horizontal(|ui| {
-        let plain = |ui: &mut egui::Ui, text: &str| {
+        for text in [WEBSITE, "\u{00B7}", SOURCE_URL] {
             ui.add(
                 egui::Label::new(RichText::new(text).size(window::BODY_FONT).color(GRAY))
                     .selectable(false)
                     .sense(egui::Sense::empty()),
             );
-        };
-        plain(ui, WEBSITE);
-        plain(ui, "\u{00B7}");
-        ui.add(
-            egui::Label::new(
-                RichText::new(SOURCE_URL)
-                    .size(window::BODY_FONT)
-                    .color(GRAY),
-            )
-            .selectable(true),
-        );
+        }
     });
 }
 
-/// The public source repository, shown on About beside the website as text
-/// that can be selected and copied, never as a link. It is `Cargo.toml`'s
+/// The public source repository, shown on About beside the website as plain
+/// text, like the website. It is `Cargo.toml`'s
 /// `repository`, so the address has one home; `release::SOURCE_URL` pins that
 /// field, and `release::every_statement_of_the_licence_agrees` holds this to it.
 pub(crate) const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
@@ -1156,10 +1202,10 @@ mod tests {
             concat!("Licence: ", env!("CARGO_PKG_LICENSE")),
             "Author: Roman Ivat",
             "Licences",
-            "Free software: you may share and change it under GPL-3.0-only.",
-            "without any warranty",
-            "has not been independently audited",
-            "how you use it is your responsibility",
+            "The program does not go online.",
+            "Only you know the password, and nobody can recover it.",
+            "Free of charge, GPL-3.0.",
+            "\u{201C}as is\u{201D}, without an independent audit",
         ] {
             assert!(all.contains(fact), "About does not say {fact:?}: {all}");
         }
@@ -1181,7 +1227,7 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
     }
 
-    /// Nothing on About is a claim ARCHITECTURE.md's honest-claims list (§16)
+    /// Nothing on About is a claim the honest-claims list
     /// forbids, or one the application cannot back (1.5: "no marketing").
     #[test]
     fn about_makes_no_claim_the_product_cannot_back() {
@@ -1206,33 +1252,25 @@ mod tests {
         }
     }
 
-    /// The repository is on About in every language (2026-12-19): on the
-    /// website's row, after it, identical everywhere and inside the one
-    /// screen. The address is not a link — no pointing hand, nothing
-    /// opened, no URL asked of the platform — but it can be selected and
-    /// copied, and the copy is exactly the address, on egui's copy channel
-    /// (`OutputCommand::CopyText`), the one `App::ui` hands to
-    /// `security::clipboard`.
+    /// The website and the repository share one row of About in every language,
+    /// inside the one screen, and both are plain text (2026-12-22): dragging across either, a double click and a copy select
+    /// nothing, copy nothing, open nothing and change no cursor.
     #[test]
-    fn the_repository_is_on_about_and_can_be_copied_but_not_opened() {
+    fn the_addresses_on_about_are_not_selected_copied_or_opened() {
         assert!(SOURCE_URL.starts_with("https://github.com/"));
         for lang in crate::i18n::Lang::ALL {
             crate::i18n::set(lang);
-            let c = crate::i18n::t();
             let (ctx, mut app, out) = help(HelpPage::About, 0);
-            let fit = window::fit_of(&ctx, c.help_about).expect("fit recorded");
+            let fit = window::fit_of(&ctx, crate::i18n::t().help_about).expect("fit recorded");
             assert!(fit.fits(), "{lang:?}: About does not fit: {fit:?}");
-            let at = |out: &egui::FullOutput, needle: &str| {
-                texts(out)
+            let at = |needle: &str| {
+                texts(&out)
                     .into_iter()
                     .find(|(t, _)| t == needle)
-                    .map_or_else(
-                        || panic!("{lang:?}: About does not show {needle:?}"),
-                        |(_, r)| r,
-                    )
+                    .unwrap_or_else(|| panic!("{lang:?}: About does not show {needle:?}"))
+                    .1
             };
-            let site = at(&out, WEBSITE);
-            let url = at(&out, SOURCE_URL);
+            let (site, url) = (at(WEBSITE), at(SOURCE_URL));
             assert!(
                 url.left() >= site.right() && (url.center().y - site.center().y).abs() < 1.0,
                 "{lang:?}: the address is not on the website's row, after it"
@@ -1241,43 +1279,40 @@ mod tests {
                 url.bottom() <= fit.body.bottom() + 0.5 && url.right() <= fit.body.right() + 0.5,
                 "{lang:?}: the address is off the screen"
             );
-
-            // Select the whole address by dragging across it, then copy.
-            let y = url.center().y;
-            let (from, to) = (
-                egui::pos2(url.left() + 0.5, y),
-                egui::pos2(url.right() + 4.0, y),
-            );
-            let button = |pos, pressed| egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::default(),
-            };
-            let mut outs = vec![run(&ctx, &mut app, vec![egui::Event::PointerMoved(from)])];
-            outs.push(run(&ctx, &mut app, vec![button(from, true)]));
-            outs.push(run(&ctx, &mut app, vec![egui::Event::PointerMoved(to)]));
-            outs.push(run(&ctx, &mut app, vec![button(to, false)]));
-            let copied = run(&ctx, &mut app, vec![egui::Event::Copy]);
-            assert_eq!(
-                crate::app::copied_text_of(&copied.platform_output),
-                SOURCE_URL,
-                "{lang:?}: the copy is not the address"
-            );
-            outs.push(copied);
-            for out in &outs {
-                assert_ne!(
-                    out.platform_output.cursor_icon,
-                    egui::CursorIcon::PointingHand,
-                    "{lang:?}: the address looks like a link"
+            for (what, rect) in [(WEBSITE, site), (SOURCE_URL, url)] {
+                let y = rect.center().y;
+                let (from, to) = (
+                    egui::pos2(rect.left() + 0.5, y),
+                    egui::pos2(rect.right() - 0.5, y),
                 );
-                assert!(
-                    !out.platform_output
-                        .commands
-                        .iter()
-                        .any(|c| matches!(c, egui::OutputCommand::OpenUrl(_))),
-                    "{lang:?}: the address asked the platform to open something"
-                );
+                let button = |pos, pressed| egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::default(),
+                };
+                for events in [
+                    vec![egui::Event::PointerMoved(from)],
+                    vec![button(from, true)],
+                    vec![egui::Event::PointerMoved(to)],
+                    vec![button(to, false)],
+                    vec![button(to, true)],
+                    vec![button(to, false)],
+                    vec![egui::Event::Copy],
+                    vec![],
+                ] {
+                    let out = run(&ctx, &mut app, events);
+                    assert_eq!(
+                        out.platform_output.cursor_icon,
+                        egui::CursorIcon::Default,
+                        "{lang:?}: {what} changes the cursor"
+                    );
+                    assert!(
+                        out.platform_output.commands.is_empty(),
+                        "{lang:?}: {what} asked the platform for {:?}",
+                        out.platform_output.commands
+                    );
+                }
             }
             assert_eq!(app.active_dialog, ActiveDialog::Help, "{lang:?}");
             assert_eq!(app.help_page, HelpPage::About, "{lang:?}");
@@ -1746,12 +1781,11 @@ mod tests {
         assert_eq!(first_row(&settle(&ctx, &mut app)), 0);
     }
 
-    /// About's **Licences** is underlined while the pointer is over it, and
-    /// only then (owner's decision, 2026-12-19): a filled one-pixel row, on the
-    /// pixel grid, spanning the label, at the bottom of its text. `← Back`
-    /// beside it is unchanged.
+    /// About's **Licences** and `← Back` beside it are each underlined while the
+    /// pointer is over them, and only then (2026-12-19 and 2026-12-22): a filled one-pixel row, on the pixel grid, spanning the
+    /// label, at the bottom of its text.
     #[test]
-    fn licences_is_underlined_under_the_pointer_and_only_there() {
+    fn licences_and_back_are_underlined_under_the_pointer_and_only_there() {
         let underline_under = |out: &egui::FullOutput, label: egui::Rect| {
             out.shapes.iter().any(|c| match &c.shape {
                 egui::epaint::Shape::Rect(r) => {
@@ -1793,8 +1827,9 @@ mod tests {
                 underline_under(&out, at(&out, c.help_licences)),
                 "{lang:?}: not underlined under the pointer"
             );
-            // `← Back` under the pointer: Licences loses it, Back gains none.
+            // `← Back` under the pointer: Licences loses it, Back gains it.
             let back = at(&out, c.back_label);
+            assert!(!underline_under(&out, back), "{lang:?}");
             let _ = run(
                 &ctx,
                 &mut app,
@@ -1805,7 +1840,7 @@ mod tests {
                 !underline_under(&out, at(&out, c.help_licences)),
                 "{lang:?}"
             );
-            assert!(!underline_under(&out, at(&out, c.back_label)), "{lang:?}");
+            assert!(underline_under(&out, at(&out, c.back_label)), "{lang:?}");
         }
         crate::i18n::set(crate::i18n::Lang::En);
     }
@@ -1915,9 +1950,8 @@ mod tests {
 
     // ── Features Wiki ─────────────────────────────────────────────────────────
 
-    /// Every control the wiki has documented still has its line: shortening
-    /// removes words, not controls. Updated for UI pass 3: the Security
-    /// trigger is Settings, and Settings carries Vault Info and the help row.
+    /// Every control on the list has its row: shortening removes words, not
+    /// controls. Set anew with the wiki on 2026-12-22 (see [`wiki`]).
     #[test]
     fn the_features_wiki_documents_every_control() {
         let wiki = wiki();
@@ -1929,12 +1963,10 @@ mod tests {
             "[+]  New note",
             "[\u{1F50D}]  Search",
             "[\u{21C5}]  Sort",
-            "[Edit] / [Save]",
             "[\u{1F5D1}]  Delete",
-            "[\u{21A9}] [\u{21AA}]  Undo and Redo",
-            "Search: titles or content",
             "Viewing",
-            "Editing",
+            "[Edit] / [Save]",
+            "[\u{21A9}] [\u{21AA}]  Undo, Redo",
             "Right-click menu",
             "Unsaved Changes",
             "Send",
@@ -1945,17 +1977,16 @@ mod tests {
             "Auto-lock",
             "Master Password",
             "TPM Protection",
+            "Tag Names",
+            "Screen capture",
             "Backup vault",
             "Restore vault",
+            "Delete leftover files",
             "The flame",
-            "Help row",
-            "Vault Info",
             "[\u{1F512}]  Lock",
-            "auto-lock countdown",
-            "Clipboard clears itself",
-            "Screenshot prevention",
-            "Wrong-password delay",
             "Auto-lock countdown",
+            "Clipboard",
+            "Wrong password",
         ] {
             assert!(terms.contains(&control), "{control} is undocumented");
         }
@@ -1965,8 +1996,9 @@ mod tests {
             .collect::<Vec<_>>()
             .join(" ");
         for fact in [
-            "999 notes",
-            "most recently changed",
+            "up to 999",
+            "tick Content",
+            "red in the last minute",
             "30 seconds",
             "eight hours",
             "not an idle timer",
@@ -2000,16 +2032,15 @@ mod tests {
                 ..Default::default()
             };
             let _ = crate::app::settled(ctx.run_ui(input, |ui| {
-                let width = help_body(ui.ctx()).width();
+                let width = help_body(ui.ctx()).width() - WIKI_PAD;
+                let column = wiki_column(ui, &wiki());
                 for section in &wiki() {
                     for (term, text) in &section.entries {
                         // The layout the page paints (`wiki_job`), so this test
                         // cannot measure a different line from the one drawn.
-                        let rows = ui.fonts_mut(|f| {
-                            let mut job = wiki_job(term, text, WIKI_LINE_H);
-                            job.wrap.max_width = width;
-                            f.layout_job(job).rows.len()
-                        });
+                        let mut job = wiki_job(ui, term, text, WIKI_LINE_H, column);
+                        job.wrap.max_width = width;
+                        let rows = ui.fonts_mut(|f| f.layout_job(job).rows.len());
                         assert_eq!(rows, 1, "{lang:?}: {term:?} takes {rows} rows");
                     }
                 }
@@ -2025,6 +2056,62 @@ mod tests {
                     all.contains(&label),
                     "{lang:?} page {page} has no {label}: {all}"
                 );
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+    }
+
+    /// What tells the features apart: on a page
+    /// every description starts in one column, clear of every control name, the
+    /// column is the same on both pages, and every section's heading stands on
+    /// its band with the gold mark beside it — in every language.
+    #[test]
+    fn the_wiki_is_two_columns_under_marked_headings() {
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let mut column: Option<f32> = None;
+            for (page, sections) in WIKI_PAGES.iter().enumerate() {
+                let (ctx, _, out) = help(HelpPage::Features, page);
+                let body = help_body(&ctx);
+                let marks = out
+                    .shapes
+                    .iter()
+                    .filter(|c| matches!(&c.shape, egui::Shape::Rect(r) if r.fill == theme::GOLD))
+                    .count();
+                assert_eq!(marks, sections.len(), "{lang:?} page {page}");
+                let mut rows = 0;
+                for clipped in &out.shapes {
+                    let egui::Shape::Text(t) = &clipped.shape else {
+                        continue;
+                    };
+                    let job = &t.galley.job;
+                    // A row: a control name, then its description.
+                    if job.sections.len() != 2
+                        || !body.contains(t.pos)
+                        || job.sections[0].byte_range.is_empty()
+                    {
+                        continue;
+                    }
+                    rows += 1;
+                    let split = job.text[..job.sections[0].byte_range.end.0].chars().count();
+                    let glyphs = &t.galley.rows[0].glyphs;
+                    let term_end = glyphs[split - 1].max_x();
+                    let start = glyphs[split].pos.x;
+                    assert!(start > term_end + 6.0, "{lang:?}: {:?} touches", job.text);
+                    let first = *column.get_or_insert(start);
+                    assert!(
+                        (start - first).abs() < 0.6,
+                        "{lang:?}: {:?} at {start}, not {first}",
+                        job.text
+                    );
+                }
+                let wiki = wiki();
+                let want: usize = sections
+                    .iter()
+                    .flat_map(|i| &wiki[*i].entries)
+                    .filter(|(term, _)| !term.is_empty())
+                    .count();
+                assert_eq!(rows, want, "{lang:?} page {page}");
             }
         }
         crate::i18n::set(crate::i18n::Lang::En);
@@ -2049,7 +2136,7 @@ mod tests {
     /// would not have fitted on the page before it.
     ///
     /// The scales since 2026-12-19: at 150 % the first page was six points
-    /// taller than its window and its last line was cut off (owner's report),
+    /// taller than its window and its last line was cut off,
     /// because epaint rounds every row to a whole device pixel. The fit was
     /// only ever measured at 100 %, where that rounding does nothing.
     #[test]

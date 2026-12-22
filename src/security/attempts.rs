@@ -1,6 +1,6 @@
 //! Failed-password attempt counter with escalating delay enforcement.
 //!
-//! Delays per consecutive failed attempt (the owner's schedule of 2026-12-19):
+//! Delays per consecutive failed attempt (the schedule of 2026-12-19):
 //!   1 → 2 s, then one second more per failure up to 10 → 11 s,
 //!   11–15 → 600 s (10 min) each, 16+ → 28 800 s (8 h)
 //!
@@ -17,7 +17,7 @@
 //! vault it guesses at: the lock screen charges the trailer of the live vault,
 //! and the backup-restore dialog (Ctrl+Shift+R) the trailer inside the backup
 //! plus a machine-local record keyed by the backup's vault UUID
-//! (ARCHITECTURE.md §6.1). The screens used to keep their own in-memory
+//! The screens used to keep their own in-memory
 //! tallies, so an attacker holding the vault file could feed it to Restore and
 //! guess without limit while the trailer stayed at zero.
 //!
@@ -692,7 +692,7 @@ pub fn charge(path: &Path, key: &TrailerKey<'_>) -> Charge {
 /// reader never has to ask which of the two shapes it has.
 ///
 /// The key is the caller's, and for a backup it is the vault UUID alone: a
-/// backup is re-encrypted **unbound** (§4.7 of the reference), so there is no
+/// backup is re-encrypted **unbound**, so there is no
 /// sealed supplement to mix in and no machine it could be unsealed on.
 ///
 /// # Errors
@@ -765,8 +765,8 @@ pub fn reset(path: &Path) -> Result<(), String> {
 // backup resolve to one entry. The machine identifier is what stops an entry
 // being lifted out of one machine's hive and replayed into another's, which a
 // UUID-only key could not tell from a genuine entry. Neither is a secret and
-// neither is claimed to be: DPAPI provides the confidentiality, and §3.8 of the
-// reference states the boundary plainly.
+// neither is claimed to be: DPAPI provides the confidentiality, and the design document
+// states the boundary plainly.
 //
 // ## This is not the live vault's counter, and cannot reach it
 //
@@ -869,7 +869,7 @@ impl MachineState {
     /// `HKCU` can also simply *delete* the value, and a deleted value is
     /// [`Self::Fresh`] by the rule above — which is not negotiable, because it
     /// is the new-PC case. Failing closed on damage therefore buys strictly
-    /// less than it looks like it buys, and `ARCHITECTURE.md` §6.2 on the
+    /// less than it looks like it buys, and the design document on the
     /// machine-local Restore attempt counter says so rather than implying
     /// otherwise. What it does buy is that damage short of a
     /// clean delete — a partial overwrite, a substituted blob, a hive restored
@@ -2239,7 +2239,7 @@ mod tests {
     /// The prose half of this invariant used to live in two documents that have
     /// both since been deleted. A pointer to a document that does not exist is
     /// worse than no pointer, so the invariant is stated here in full instead.
-    /// **This test is the enforceable copy**, and `ARCHITECTURE.md` §6.1 on the
+    /// **This test is the enforceable copy**, and the design document on the
     /// failed-attempt throttle describes it rather than the other way round — if
     /// the two ever disagree, this one is right, because it is the one that can
     /// fail.
@@ -2570,7 +2570,11 @@ mod tests {
             panic!("the charge did not land");
         };
 
-        assert_eq!(entry.len(), COUNTER_TRAILER_LEN, "44 bytes, as §3.8 prints");
+        assert_eq!(
+            entry.len(),
+            COUNTER_TRAILER_LEN,
+            "44 bytes, as the design document prints"
+        );
         assert_eq!(
             u32::from_le_bytes(entry[0..4].try_into().unwrap()),
             1,

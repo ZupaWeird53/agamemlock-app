@@ -242,8 +242,7 @@ pub fn read_vault_bytes_at(path: &Path) -> Result<Vec<u8>, String> {
 /// whole file — for a caller that has the file open already and must not look
 /// at the path a second time. `vault::recovery` is that caller: the copy it
 /// keeps of a file it found unreadable has to be of the file it read, not of
-/// whatever the live path leads to by the time the copy is made (G-09 in
-/// `STRESS_REPORT_02.md`, removed in #222).
+/// whatever the live path leads to by the time the copy is made (G-09).
 ///
 /// The size comes from `fstat` on the handle rather than from a `stat` of a
 /// path, so it is this file's length and the gate is the same gate.
@@ -488,7 +487,7 @@ pub fn copy_to_unclaimed_name(src: &Path, name: &Path) -> Result<PathBuf, String
 /// For a caller that has read the bytes it means to keep and must copy *those*
 /// and not the file they came from: `vault::recovery` preserving a live file it
 /// read and found unreadable, where another instance can replace that file
-/// between the read and the copy (G-09 in `STRESS_REPORT_02.md`, removed in #222). The file it
+/// between the read and the copy (G-09). The file it
 /// read is what the user is entitled to have kept, so the bytes are the source.
 ///
 /// # Errors
@@ -904,7 +903,7 @@ pub fn atomic_write(dir: &Path, bytes: &[u8]) -> Result<(), String> {
 /// with `truncate(true)` and write in place. The first byte of that write
 /// destroyed whatever was already at that path, so a write that failed part-way
 /// — the USB stick pulled out, the disk filling up — left the user with a
-/// truncated old file and an incomplete new one. §7.4 of ARCHITECTURE.md asks
+/// truncated old file and an incomplete new one. The design document asks
 /// the user to keep exactly the file a backup lands on, and it was being
 /// destroyed by the operation that exists to create it (`B-04`); the `.agasec`
 /// export reached the same shape by a different route, with `std::fs::write`,
@@ -1123,10 +1122,24 @@ impl<'a> EncodeOptions<'a> {
 /// the only caller that passes one. Everything else passes a password-only key
 /// and writes `recovery_code_required = 0x00`.
 ///
+/// A payload that [`decode_vault`] would refuse to hand back is refused here,
+/// before anything is encrypted: a vault is written only if it can be opened
+/// again, so a fault anywhere above this costs one save and never the notes.
+///
 /// # Errors
-/// Returns an error if any key derivation, encryption, serialisation or header
-/// step fails.
+/// Returns an error if the payload breaks a limit of the model, or if any key
+/// derivation, encryption, serialisation or header step fails.
 pub fn encode_vault(
+    key: &kdf::SessionKey,
+    payload: &VaultPayload,
+    opts: &EncodeOptions<'_>,
+) -> Result<Vec<u8>, String> {
+    crate::notes::model::validate_payload(payload).map_err(|e| e.to_string())?;
+    encode_checked_payload(key, payload, opts)
+}
+
+/// [`encode_vault`] after its check of the payload.
+fn encode_checked_payload(
     key: &kdf::SessionKey,
     payload: &VaultPayload,
     opts: &EncodeOptions<'_>,
@@ -1457,7 +1470,7 @@ fn parse_container(bytes: &[u8]) -> Result<format::VaultHeader, UnlockFailure> {
 ///    written with. That is [`UnlockFailure::DamagedBody`] — "the password is
 ///    right, the contents are damaged" — which costs no attempt. A torn write
 ///    that reached the header's sector and not the body's is exactly this state
-///    (G-08 in `STRESS_REPORT_02.md`, removed in #222), and reporting it as `Auth` charged the
+///    (G-08), and reporting it as `Auth` charged the
 ///    owner for a password they had just proved.
 ///
 /// A failure of the header HMAC is [`UnlockFailure::Auth`] and nothing more:
@@ -2399,7 +2412,7 @@ pub fn change_master_password(
 /// "enable failed" on one that did not, and neither sentence had looked at the
 /// file. An enable interrupted between the scrub and the rename could therefore
 /// tell the user the vault was **not** hardware-bound when the next start would
-/// recover a vault that is — §5.4 then has them move that vault to another
+/// recover a vault that is — the design document then has them move that vault to another
 /// machine, where it will not open. The inverse is reachable too: a write that
 /// landed and an `adopt_rewritten` that then failed reports a failure over a
 /// vault whose binding did change.
@@ -2489,8 +2502,7 @@ pub fn counter_trailer_supplement(header: &format::VaultHeader) -> Option<Zeroiz
 /// `vault_dir()/vault.agamemlock` — under any name.
 ///
 /// SECURITY: the Restore flow uses this to refuse the live vault as a "backup"
-/// and to refuse ever writing a Restore counter trailer into it (F-02 in
-/// `STRESS_REPORT_01.md`, removed in #222). A string comparison would be the
+/// and to refuse ever writing a Restore counter trailer into it (F-02). A string comparison would be the
 /// appearance of a
 /// check rather than one: on Windows the same file is reachable through a
 /// different case, an 8.3 short name, a junction, a trailing dot, a `\\?\`
@@ -3333,6 +3345,41 @@ mod tests {
         }
     }
 
+    /// A vault that could not be opened again is never written.
+    #[test]
+    fn a_payload_that_would_not_open_is_not_encoded() {
+        let key = kdf::SessionKey::fresh(PASS).unwrap();
+        let mut too_long = sample_payload();
+        too_long.notes[0].content = "x".repeat(crate::notes::model::MAX_CONTENT_LEN + 1);
+        let mut untitled = sample_payload();
+        untitled.notes[1].title.clear();
+        for payload in [too_long, untitled] {
+            let refused = encode_vault(&key, &payload, &opts_plain()).unwrap_err();
+            assert!(!refused.is_empty());
+        }
+    }
+
+    /// A TPM-bound vault as this format has it opens: the header's two TPM
+    /// fields, the label the supplement is mixed in under, the salt it is mixed
+    /// with. `vault-4.0.0.bin` holds none of them, and without this file a
+    /// change to any would pass every test and lock out every bound vault. The
+    /// file and why it is never regenerated: `stress::old_files`.
+    #[test]
+    fn a_bound_vault_written_by_4_0_1_opens() {
+        let file = include_bytes!("../stress/testdata/vault-tpm-4.0.1.bin");
+        let h = format::parse_header(file).unwrap();
+        let tpm = h.tpm.as_ref().expect("bound");
+        assert_eq!(tpm.key_name, "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+        assert_eq!(tpm.blob, [0xB1; 256]);
+        let opened = decode_vault_inner(b"Golden-Bound-4.0.1!", file, Some(&[0x5A; 32]), None);
+        let payload = expect_real(opened);
+        assert_eq!(payload.notes[0].title, "Прив\u{2019}язана");
+        assert_eq!(payload.notes[0].content, "Лише на цьому комп\u{2019}ютері.");
+        let another_chip =
+            decode_vault_inner(b"Golden-Bound-4.0.1!", file, Some(&[0x5B; 32]), None);
+        assert_eq!(expect_failure(another_chip), UnlockFailure::DamagedBody);
+    }
+
     /// Every container, whatever is turned on inside it, is the same version
     /// and the same header length.
     fn assert_one_format(bytes: &[u8]) {
@@ -3411,7 +3458,7 @@ mod tests {
     /// `T-05` — the unsealed TPM supplement never outlives the HKDF mixing it
     /// was unsealed for, on any path.
     ///
-    /// The owner's decision for `T-05` was to shorten the supplement's
+    /// The decision for `T-05` was to shorten the supplement's
     /// lifetime in line with `M-02` option B, not to page-lock it: unseal, mix
     /// into HKDF, wipe. That is a statement about the **order of statements**
     /// in four functions — and about the absence of a supplement in a fifth —
@@ -3428,7 +3475,7 @@ mod tests {
     /// temp file, the `fsync`, the rename and the second `fsync`.
     ///
     /// None of this needs a TPM, which is the point: every TPM test in this
-    /// repository is `#[ignore]`d and none has ever run in CI (§15), so a
+    /// repository is `#[ignore]`d and none has ever run in CI, so a
     /// property checked by reading the source is the only one that is actually
     /// checked.
     #[test]
@@ -3533,7 +3580,7 @@ mod tests {
     /// A save refuses a TPM-bound vault it cannot unseal, and refuses it as a
     /// **binding failure** rather than as some error.
     ///
-    /// The property is the one §5.4 tells the user to rely on: a vault bound to
+    /// The property is the one the design document tells the user to rely on: a vault bound to
     /// another machine's chip does not open on this one. `CarriedProtections`
     /// is where that property is load-bearing for *writing* — every ordinary
     /// save reads the binding back off the file — and the alternative to this
@@ -3551,7 +3598,7 @@ mod tests {
     /// was not making. Both branches of the result now assert, on both
     /// platforms.
     ///
-    /// # The error branch is strict, which is the owner's decision (option A)
+    /// # The error branch is strict, by decision (option A)
     ///
     /// Not `is_err()`, and not `Hardware(_)`: the variant. `read_from` can fail
     /// three ways — `Malformed` or `Legacy` from `parse_header`, and
@@ -3575,7 +3622,7 @@ mod tests {
     ///   provider at all and the stub returns `TpmError::NotAvailable`.
     ///
     /// What is still **not** observed anywhere is a real unseal: that needs
-    /// hardware, and §15 says so. What is observed is the refusal, which is the
+    /// hardware, and the design document says so. What is observed is the refusal, which is the
     /// half that decides whether a save destroys a binding.
     ///
     /// The `Ok` branch keeps its assertion, for a machine that *can* unseal
@@ -3620,7 +3667,7 @@ mod tests {
                      there is a TPM to ask, `Unavailable` where there is not \
                      \u{2014} and this was {failure:?}. Any other class means the \
                      refusal came from somewhere other than the binding, and the \
-                     property \u{00a7}5.4 tells the user to rely on is not the \
+                     property the design document tells the user to rely on is not the \
                      one being observed here."
                 );
                 #[cfg(not(target_os = "windows"))]
@@ -3865,7 +3912,7 @@ mod tests {
         // argument that saying more would say which byte moved. It says nothing
         // of the kind: it says "the tag did not verify", to a reader who has just
         // proved they hold the password, and charging them for it is what G-08
-        // was (`STRESS_REPORT_02.md`, removed in #222).
+        // was.
         let mut tampered = bytes.clone();
         let last = tampered.len() - 1;
         tampered[last] ^= 0x01;
@@ -3985,8 +4032,14 @@ mod tests {
                 Note::new(id, &format!("N{i}"), "x", 0).expect("the note itself is well formed"),
             );
         }
-        let bytes = encode_vault_with_password(PASS, &payload, &opts_plain()).unwrap();
-        assert!(decode_vault(PASS, &bytes).is_err());
+        // `encode_vault` would not write it, so it is encoded past that check.
+        let key = kdf::SessionKey::fresh(PASS).unwrap();
+        assert!(encode_vault(&key, &payload, &opts_plain()).is_err());
+        let bytes = encode_checked_payload(&key, &payload, &opts_plain()).unwrap();
+        assert_eq!(
+            expect_failure(decode_vault(PASS, &bytes)),
+            UnlockFailure::Malformed
+        );
     }
 
     #[test]
@@ -5341,12 +5394,12 @@ mod tests {
     /// write access to its handle, and whether it accepts a *directory* handle
     /// opened with `FILE_FLAG_BACKUP_SEMANTICS` cannot be established from a
     /// Linux container. If this ever goes red on `windows-latest`, the fix is not
-    /// to delete it: it is to narrow the claim in this module's header and in
-    /// ARCHITECTURE.md §7.3 to what the platform actually provides.
+    /// to delete it: it is to narrow the claim in this module's header
+    /// to what the platform actually provides.
     ///
     /// It does **not** prove durability. No test can: `fsync` returning says
     /// nothing a later read can distinguish, and the FAT32 power-loss case stays
-    /// out of reach (§15). What it proves is that the call this product relies on
+    /// out of reach. What it proves is that the call this product relies on
     /// is accepted rather than refused.
     #[test]
     fn the_directory_sync_succeeds_on_this_platform() {
@@ -5363,8 +5416,8 @@ mod tests {
         assert!(
             synced.is_ok(),
             "R-05: the directory sync was refused after a rename, so the \
-             atomicity claim in this module's header and in ARCHITECTURE.md \
-             §7.3 does not hold on this platform and must be narrowed rather \
+             atomicity claim in this module's header \
+             does not hold on this platform and must be narrowed rather \
              than this test deleted: {synced:?}"
         );
 
@@ -5505,7 +5558,7 @@ mod tests {
 
     /// The body of the production function whose definition line starts with
     /// `signature`, up to the first line that is a lone `}`. Lines, never a
-    /// newline needle, so a CRLF checkout reads the same (ARCHITECTURE.md §15).
+    /// newline needle, so a CRLF checkout reads the same.
     fn production_fn_body(signature: &str) -> Vec<&'static str> {
         let lines: Vec<&'static str> = include_str!("storage.rs").lines().collect();
         let start = lines
@@ -5529,7 +5582,7 @@ mod tests {
     /// before it encrypts the supplement, so a failure after that point leaves
     /// a key nothing references. The encode-failure branch already deleted the
     /// key; the seal-failure branch returned without doing so. No seal can run
-    /// on this platform (ARCHITECTURE.md §15), so the branch is read off the
+    /// on this platform, so the branch is read off the
     /// source: between the `Err` arm of the seal and its `return`, the key is
     /// deleted.
     #[test]

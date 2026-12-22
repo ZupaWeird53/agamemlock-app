@@ -682,7 +682,7 @@ mod tests {
                         && (r.stroke.width - crate::ui::note_list::HINT_STROKE).abs() < 0.01
                         && window.contains_rect(r.rect)
                         && r.rect.top() < window.top() + 30.0
-                        && r.rect.left() > window.right() - 30.0 =>
+                        && r.rect.right() < window.left() + 30.0 =>
                 {
                     Some(r.rect)
                 }
@@ -1095,7 +1095,7 @@ mod tests {
                     let _ = rig.key(egui::Key::Escape, egui::Modifiers::NONE);
                 }
                 "cross" => {
-                    let x = Pos2::new(window.right() - 14.0, window.top() + 13.0);
+                    let x = Pos2::new(window.left() + 14.0, window.top() + 13.0);
                     let _ = rig.click(x);
                 }
                 _ => {
