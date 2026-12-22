@@ -1,0 +1,70 @@
+name: One-off settle
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. Whether the window settles in its place on a busy computer.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: pwsh
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          # Unix line endings: the vendored files are checked against their hashes.
+          git config core.autocrlf false
+          git rm --cached -r -q .
+          git reset --hard -q
+          New-Item -ItemType Directory out | Out-Null
+          git apply .github/scratch/again.patch
+          if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --frozen --target x86_64-pc-windows-msvc --bin agamemlock
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "target\x86_64-pc-windows-msvc\release\agamemlock.exe" out\again.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: again
+          path: out
+          retention-days: 1
+
+  settle:
+    name: settle ${{ matrix.n }}
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, cure: 'AT_ONCE=1' }
+          - { n: 2, cure: 'AT_ONCE=1' }
+          - { n: 3, cure: 'AGAMEMLOCK_AGAIN=2' }
+          - { n: 4, cure: 'AGAMEMLOCK_AGAIN=4' }
+          - { n: 5, cure: 'AGAMEMLOCK_NOT_NOW=1 AGAMEMLOCK_AGAIN=4' }
+          - { n: 6, cure: 'AGAMEMLOCK_FLUSH=1' }
+          - { n: 7, cure: 'AGAMEMLOCK_NOT_NOW=1' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: again
+          path: built
+      - name: Settle
+        shell: pwsh
+        run: |
+          Copy-Item src\stress\testdata\vault-4.0.0.bin .github\scratch\vault.bin
+          .\.github\scratch\settle.ps1 -Exe "$PWD\built\again.exe" -Cure '${{ matrix.cure }}'
