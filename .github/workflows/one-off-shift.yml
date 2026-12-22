@@ -1,0 +1,42 @@
+name: One-off shift
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. A picture drawn over its own title bar on Server 2022.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  shift:
+    name: ${{ matrix.exe }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        exe: [new, old]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: final-x64
+          merge-multiple: true
+          path: built
+          run-id: 50984849735
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: old
+          path: old
+          run-id: 50958242471
+          github-token: ${{ github.token }}
+      - name: Shift
+        shell: pwsh
+        run: |
+          $exe = if ('${{ matrix.exe }}' -eq 'new') { "$PWD\built\new-x64.exe" } else { "$PWD\old\x64.exe" }
+          .\.github\scratch\shift.ps1 -Exe $exe -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin" -What '${{ matrix.exe }}'
