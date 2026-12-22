@@ -150,10 +150,7 @@ fn honest(title: &str, content: &str) -> Vec<u8> {
 /// properties every case in this file shares: the largest allocation it asked
 /// for is bounded by its input, and anything it accepted is a note the model
 /// accepts.
-fn import_bounded(
-    recipient: &IdentityKeypair,
-    bytes: &[u8],
-) -> Result<(Note, Option<String>), String> {
+fn import_bounded(recipient: &IdentityKeypair, bytes: &[u8]) -> Result<Received, String> {
     let (result, largest) = largest_allocation_during(|| secure_import(recipient, &[], bytes));
     // The AEAD copies the ciphertext once and unpadding copies it once more;
     // bincode's slice reader never reserves more than the bytes that remain.
@@ -165,7 +162,7 @@ fn import_bounded(
         "secure_import asked for {largest} bytes on a {}-byte input (bound {bound})",
         bytes.len()
     );
-    if let Ok((note, _)) = &result {
+    if let Ok(Received { note, .. }) = &result {
         assert!(
             validate_note(note).is_ok(),
             "secure_import returned a note the model refuses: title {} chars, content {} chars",
@@ -199,10 +196,38 @@ fn the_forge_builds_what_secure_export_builds() {
     );
 
     let file = Forge::to(&recipient).seal(&sender, &pkcs7_pad(&expected));
-    let (decoded, name) = import_bounded(&recipient, &file).expect("a forged file must decode");
-    assert_eq!(decoded.title, "Forged");
-    assert_eq!(decoded.content, "content");
-    assert!(name.is_none(), "the sender is not a contact");
+    let received = import_bounded(&recipient, &file).expect("a forged file must decode");
+    assert_eq!(received.note.title, "Forged");
+    assert_eq!(received.note.content, "content");
+    assert!(
+        received.sender_name.is_none(),
+        "the sender is not a contact"
+    );
+}
+
+/// `SEC-06`: whatever a sender writes after the note, the sender's fingerprint
+/// is over the key that signed the file. Fewer than 32 bytes there are no key
+/// and show none; the first 32 are the X25519 half; the rest is nothing.
+#[test]
+fn what_follows_the_note_is_the_other_half_of_the_signing_key_or_nothing() {
+    let sender = IdentityKeypair::generate();
+    let recipient = IdentityKeypair::generate();
+    let somebody = IdentityKeypair::generate();
+    let theirs =
+        crate::crypto::identity::fingerprint(&somebody.ed25519_public, &somebody.x25519_public);
+    let claims = [&somebody.x25519_public[..], &somebody.ed25519_public[..]].concat();
+    for len in 0..=claims.len() {
+        let mut plaintext = honest("Forged", "content");
+        plaintext.extend_from_slice(&claims[..len]);
+        let file = Forge::to(&recipient).seal(&sender, &pkcs7_pad(&plaintext));
+        let received = import_bounded(&recipient, &file).expect("a forged file must decode");
+        assert_eq!(received.note.content, "content");
+        let expected = (len >= 32).then(|| {
+            crate::crypto::identity::fingerprint(&sender.ed25519_public, &somebody.x25519_public)
+        });
+        assert_eq!(received.sender_fingerprint, expected, "{len} bytes");
+        assert_ne!(received.sender_fingerprint.as_ref(), Some(&theirs));
+    }
 }
 
 // ── Valid signature, hostile payload ──────────────────────────────────────────
@@ -462,7 +487,9 @@ fn a_file_at_the_cap_decodes_and_one_block_more_is_refused() {
     plaintext.resize(biggest_padded - 1, 0xEE);
     let file = Forge::to(&recipient).seal(&sender, &pkcs7_pad(&plaintext));
     assert_eq!(file.len(), HEADER_LEN + biggest_padded + 16);
-    let (note, _) = import_bounded(&recipient, &file).expect("the largest valid file decodes");
+    let note = import_bounded(&recipient, &file)
+        .expect("the largest valid file decodes")
+        .note;
     assert_eq!(note.title, "At the cap");
 
     let mut over = honest("Over", "small");

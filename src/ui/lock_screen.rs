@@ -2042,34 +2042,7 @@ pub(crate) fn open_pending_file(app: &mut crate::app::App, path: &std::path::Pat
             crate::backup::secure_exchange::secure_import(id, contacts, &bytes)
         });
     match result {
-        Some(Ok((note, sender_name))) => {
-            // Compute sender fingerprint and verify status from bytes header.
-            let mut sender_ed25519 = [0u8; 32];
-            if bytes.len() >= 41 {
-                sender_ed25519.copy_from_slice(&bytes[9..41]);
-            }
-            let fp = crate::crypto::identity::fingerprint(&sender_ed25519);
-            let is_verified = app.vault.as_ref().is_some_and(|v| {
-                v.contacts
-                    .iter()
-                    .any(|c| c.ed25519_public == sender_ed25519 && c.fingerprint_verified)
-            });
-            let timestamp = if bytes.len() >= 129 {
-                i64::from_le_bytes(bytes[121..129].try_into().unwrap_or([0u8; 8]))
-            } else {
-                0
-            };
-            app.secure_import_note = Some(note);
-            app.secure_import_sender_name = sender_name;
-            app.secure_import_sender_fp = fp;
-            app.secure_import_is_verified = is_verified;
-            app.secure_import_timestamp = timestamp;
-            // SECURITY: see the same line in
-            // `main_window::cmd_import_agasec` — the id has to be taken
-            // while the file's bytes are still in hand.
-            app.secure_import_message_id = crate::backup::secure_exchange::message_id_of(&bytes);
-            app.offer_incoming_note();
-        }
+        Some(Ok(received)) => app.offer_received(received),
         Some(Err(e)) => {
             app.set_status(fill(
                 t().status_cannot_open_file,

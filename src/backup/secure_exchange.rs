@@ -14,9 +14,10 @@
 //! Body: XChaCha20-Poly1305 ciphertext of PKCS#7-padded plaintext (256-byte blocks).
 //!
 //! The plaintext is an [`ExchangeNote`] — this format's own wire type, fixint
-//! bincode, five fields: `id`, `title`, `content`, `created_at`, `modified_at`.
-//! It is deliberately **not** [`Note`], the vault's model type: see
-//! [`ExchangeNote`] for why, and for the test that pins its bytes.
+//! bincode, five fields: `id`, `title`, `content`, `created_at`, `modified_at` —
+//! and after it the sender's own X25519 public key (32 bytes; see
+//! [`ExchangeBody`]). It is deliberately **not** [`Note`], the vault's model
+//! type: see [`ExchangeNote`] for why, and for the test that pins its bytes.
 
 use bincode::Options;
 use chacha20poly1305::{
@@ -165,6 +166,25 @@ impl ExchangeNote {
     }
 }
 
+/// Everything inside an `.agasec` file: the note, and after it the half of the
+/// sender's key that the header does not carry.
+///
+/// SECURITY (`SEC-06`): a fingerprint covers both halves of a key
+/// ([`crate::crypto::identity::fingerprint`]) and the header names the sender by
+/// the Ed25519 half alone, so without this the recipient could not be shown the
+/// fingerprint the sender's own My Identity tab shows. It is in here, not in the
+/// header, because the header is not encrypted and the X25519 half is what the
+/// files *sent to* that person carry in theirs: side by side the two would tell
+/// anybody who sees the files which are from and which to the same person.
+///
+/// Nobody but the sender can have written it. The body opens only under the key
+/// the signed header leads to.
+#[derive(Serialize)]
+struct ExchangeBody {
+    note: ExchangeNote,
+    sender_x25519_public: [u8; 32],
+}
+
 /// A character that changes how a line is laid out instead of being drawn on
 /// it: a control character, a line or paragraph separator, or a bidirectional
 /// embedding, override or isolate. The plain direction marks (U+200E, U+200F)
@@ -288,12 +308,9 @@ pub fn is_agasec_file(bytes: &[u8]) -> bool {
 /// The 16-byte `message_id` from an AGAMSEC1 header, or `None` when `bytes` is
 /// too short to carry one.
 ///
-/// Read from the raw file rather than returned by [`secure_import`], because the
-/// id has to outlive the bytes: the import preview holds the decoded note while
-/// the user decides, and the file's buffer is long gone by the time the vault is
-/// asked whether it has seen this message before. It sits inside the
-/// Ed25519-signed header range `[0..153]`, so it cannot be edited to dodge the
-/// duplicate check without breaking the signature `secure_import` verifies.
+/// It sits inside the Ed25519-signed header range `[0..153]`, so it cannot be
+/// edited to dodge the duplicate check without breaking the signature
+/// `secure_import` verifies.
 #[must_use]
 pub fn message_id_of(bytes: &[u8]) -> Option<[u8; 16]> {
     bytes.get(105..121)?.try_into().ok()
@@ -332,12 +349,20 @@ fn pkcs7_unpad(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(data[..data_len].to_vec())
 }
 
-fn encrypt_note(key: &[u8; 32], nonce: &[u8; 24], note: &Note) -> Result<Vec<u8>, String> {
+fn encrypt_note(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    note: &Note,
+    sender_x25519_public: [u8; 32],
+) -> Result<Vec<u8>, String> {
     // SECURITY: both buffers hold the note in the clear; wipe them before the
     // allocations go back to the allocator, on the error paths too.
     let mut plaintext = Zeroizing::new(
         exchange_bincode_config()
-            .serialize(&ExchangeNote::from_note(note))
+            .serialize(&ExchangeBody {
+                note: ExchangeNote::from_note(note),
+                sender_x25519_public,
+            })
             .map_err(|e| format!("serialize: {e}"))?,
     );
     let padded = Zeroizing::new(pkcs7_pad(&plaintext));
@@ -350,7 +375,13 @@ fn encrypt_note(key: &[u8; 32], nonce: &[u8; 24], note: &Note) -> Result<Vec<u8>
         .map_err(|_| "encryption failed".to_string())
 }
 
-fn decrypt_note(key: &[u8; 32], nonce: &[u8; 24], ciphertext: &[u8]) -> Result<Note, String> {
+/// The note, and the sender's X25519 public key when the file holds one: the
+/// builds before `SEC-06` wrote the note alone.
+fn decrypt_note(
+    key: &[u8; 32],
+    nonce: &[u8; 24],
+    ciphertext: &[u8],
+) -> Result<(Note, Option<[u8; 32]>), String> {
     let cipher = XChaCha20Poly1305::new(key.into());
     let nonce_arr = chacha20poly1305::XNonce::from_slice(nonce);
     let padded = Zeroizing::new(
@@ -366,15 +397,22 @@ fn decrypt_note(key: &[u8; 32], nonce: &[u8; 24], ciphertext: &[u8]) -> Result<N
     }
     let note = exchange_bincode_config()
         .deserialize::<ExchangeNote>(&plaintext)
-        .map_err(|e| format!("deserialize: {e}"))?
-        .into_note();
+        .map_err(|e| format!("deserialize: {e}"))?;
+    // What follows the note. In this encoding a value's size is the number of
+    // bytes it was read from.
+    let sender_x25519_public = exchange_bincode_config()
+        .serialized_size(&note)
+        .ok()
+        .and_then(|size| plaintext.get(usize::try_from(size).ok()?..)?.first_chunk())
+        .copied();
+    let note = note.into_note();
 
     // SECURITY: authentication only proves the message was produced by whoever
     // holds the sending key — and an unknown sender is explicitly accepted here.
     // Reject a note that breaks the model limits rather than handing the rest of
     // the app a "note" with a megabyte-long title.
     crate::notes::model::validate_note(&note).map_err(|e| format!("invalid note: {e}"))?;
-    Ok(note)
+    Ok((note, sender_x25519_public))
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -434,7 +472,7 @@ pub fn secure_export(
     let key = Zeroizing::new(shared.derive_message_key(&salt, &message_id)?);
 
     // Encrypt
-    let ciphertext = encrypt_note(&key, &nonce, note)?;
+    let ciphertext = encrypt_note(&key, &nonce, note, sender_identity.x25519_public)?;
 
     let mut out = Vec::with_capacity(HEADER_LEN + ciphertext.len());
     out.extend_from_slice(&header);
@@ -442,10 +480,31 @@ pub fn secure_export(
     Ok(out)
 }
 
+/// What an `.agasec` file held, and what it says about itself: everything the
+/// Incoming window shows.
+#[derive(Debug)]
+pub struct Received {
+    /// The note, in no section.
+    pub note: Note,
+    /// The sender's name in the contact list; `None` for one who is not in it.
+    pub sender_name: Option<String>,
+    /// Whether the user has compared that contact's fingerprint.
+    ///
+    /// SECURITY: not merely that the sender is in the contact list. Keying the
+    /// green line off the name showed it for a contact that had been added and
+    /// never verified — the ones the rest of the interface marks with `?` and
+    /// refuses to send to.
+    pub sender_verified: bool,
+    /// The fingerprint the sender's own My Identity tab shows. `None` when the
+    /// sender is unknown and the file does not hold their whole key.
+    pub sender_fingerprint: Option<String>,
+    /// When the sender's computer says it was sent, in Unix seconds.
+    pub sent_at: i64,
+    /// What the vault's import log knows the file by.
+    pub message_id: [u8; 16],
+}
+
 /// Decodes an AGAMSEC1 file addressed to `recipient_identity`.
-///
-/// Returns `(note, sender_name)` where `sender_name` is `Some` when the sender
-/// is in `known_contacts`, or `None` for an unknown sender.
 ///
 /// # Errors
 /// - Wrong magic / version
@@ -457,7 +516,7 @@ pub fn secure_import(
     recipient_identity: &IdentityKeypair,
     known_contacts: &[Contact],
     bytes: &[u8],
-) -> Result<(Note, Option<String>), String> {
+) -> Result<Received, String> {
     let now = chrono::Utc::now().timestamp();
     secure_import_at(recipient_identity, known_contacts, bytes, now)
 }
@@ -470,7 +529,7 @@ fn secure_import_at(
     known_contacts: &[Contact],
     bytes: &[u8],
     now: i64,
-) -> Result<(Note, Option<String>), String> {
+) -> Result<Received, String> {
     if bytes.len() >= 8 && &bytes[0..8] == b"ZELDASEC" {
         return Err(
             "This file uses the old ZELDASEC format which is no longer supported. \
@@ -499,14 +558,13 @@ fn secure_import_at(
     let mut sender_ed25519_pub = [0u8; 32];
     let mut sender_eph_x25519_pub = [0u8; 32];
     let mut recipient_x25519_pub = [0u8; 32];
-    let mut message_id = [0u8; 16];
     let mut nonce = [0u8; 24];
     let mut header_sig = [0u8; 64];
 
     sender_ed25519_pub.copy_from_slice(&bytes[9..41]);
     sender_eph_x25519_pub.copy_from_slice(&bytes[41..73]);
     recipient_x25519_pub.copy_from_slice(&bytes[73..105]);
-    message_id.copy_from_slice(&bytes[105..121]);
+    let message_id = message_id_of(bytes).ok_or("file too short")?;
     // INVARIANT: `bytes.len() >= HEADER_LEN` (217) was checked above, so this
     // 8-byte window exists and the `try_into` into `[u8; 8]` cannot fail. The
     // length check is what keeps every fixed offset in this block in bounds.
@@ -550,15 +608,32 @@ fn secure_import_at(
     let key = Zeroizing::new(shared.derive_message_key(&salt, &message_id)?);
 
     // Decrypt
-    let note = decrypt_note(&key, &nonce, &bytes[HEADER_LEN..])?;
+    let (note, sender_x25519_pub) = decrypt_note(&key, &nonce, &bytes[HEADER_LEN..])?;
 
-    // Look up sender in contacts
-    let sender_name = known_contacts
-        .iter()
-        .find(|c| c.ed25519_public == sender_ed25519_pub)
-        .map(|c| c.name.clone());
+    // Look up sender in contacts.
+    //
+    // SECURITY (`SEC-06`): by both halves of the key. An entry that holds the
+    // sender's Ed25519 half beside another X25519 half is a key somebody changed
+    // on its way here, and the sender is not the person it was verified as: the
+    // window shows an unknown sender and the fingerprint of the key that did
+    // sign the file.
+    let contact = known_contacts.iter().find(|c| {
+        c.ed25519_public == sender_ed25519_pub
+            && sender_x25519_pub.is_none_or(|x25519_pub| c.x25519_public == x25519_pub)
+    });
 
-    Ok((note, sender_name))
+    Ok(Received {
+        note,
+        sender_name: contact.map(|c| c.name.clone()),
+        sender_verified: contact.is_some_and(|c| c.fingerprint_verified),
+        sender_fingerprint: sender_x25519_pub
+            .or_else(|| contact.map(|c| c.x25519_public))
+            .map(|x25519_pub| {
+                crate::crypto::identity::fingerprint(&sender_ed25519_pub, &x25519_pub)
+            }),
+        sent_at: timestamp,
+        message_id,
+    })
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -606,10 +681,10 @@ mod tests {
         assert!(bytes.len() >= HEADER_LEN);
         assert_eq!(&bytes[0..8], MAGIC);
 
-        let (imported, name) = secure_import(&recipient_id, &[sender_contact], &bytes).unwrap();
-        assert_eq!(imported.title, note.title);
-        assert_eq!(imported.content, note.content);
-        assert_eq!(name.as_deref(), Some("Alice"));
+        let received = secure_import(&recipient_id, &[sender_contact], &bytes).unwrap();
+        assert_eq!(received.note.title, note.title);
+        assert_eq!(received.note.content, note.content);
+        assert_eq!(received.sender_name.as_deref(), Some("Alice"));
     }
 
     /// `BUG-24`: a received title is one line, whatever the sender put in it,
@@ -622,9 +697,9 @@ mod tests {
         note.title = "a\nb\u{202E}c\u{2028}d\u{200F}e".to_string();
         note.content = "one\ntwo".to_string();
         let bytes = secure_export(&sender_id, &make_contact(&recipient_id), &note).unwrap();
-        let (received, _) = secure_import(&recipient_id, &[], &bytes).unwrap();
-        assert_eq!(received.title, "a b c d\u{200F}e");
-        assert_eq!(received.content, "one\ntwo");
+        let received = secure_import(&recipient_id, &[], &bytes).unwrap();
+        assert_eq!(received.note.title, "a b c d\u{200F}e");
+        assert_eq!(received.note.content, "one\ntwo");
     }
 
     #[test]
@@ -642,9 +717,81 @@ mod tests {
         let note = sample_note();
 
         let bytes = secure_export(&sender_id, &recipient_contact, &note).unwrap();
-        let (imported, name) = secure_import(&recipient_id, &[], &bytes).unwrap();
-        assert_eq!(imported.title, note.title);
-        assert!(name.is_none(), "unknown sender should return None");
+        let received = secure_import(&recipient_id, &[], &bytes).unwrap();
+        assert_eq!(received.note.title, note.title);
+        assert!(
+            received.sender_name.is_none(),
+            "unknown sender should return None"
+        );
+    }
+
+    /// `SEC-06`: the fingerprint shown for a file is the one its sender reads in
+    /// their own My Identity tab, whether or not they are a contact.
+    #[test]
+    fn a_file_shows_the_fingerprint_the_sender_sees() {
+        let sender_id = make_identity();
+        let recipient_id = make_identity();
+        let bytes = secure_export(&sender_id, &make_contact(&recipient_id), &sample_note());
+        let bytes = bytes.unwrap();
+        let own = crate::crypto::identity::fingerprint(
+            &sender_id.ed25519_public,
+            &sender_id.x25519_public,
+        );
+
+        for contacts in [vec![], vec![make_contact(&sender_id)]] {
+            let received = secure_import(&recipient_id, &contacts, &bytes).unwrap();
+            assert_eq!(received.sender_fingerprint.as_deref(), Some(&*own));
+            assert_eq!(received.sender_name.is_some(), !contacts.is_empty());
+            assert_eq!(received.sender_verified, !contacts.is_empty());
+        }
+
+        // A contact nobody has verified is named, and is not verified.
+        let mut unverified = make_contact(&sender_id);
+        unverified.fingerprint_verified = false;
+        let received = secure_import(&recipient_id, &[unverified], &bytes).unwrap();
+        assert_eq!(received.sender_name.as_deref(), Some("Alice"));
+        assert!(!received.sender_verified);
+    }
+
+    /// `SEC-06`, from the other side: whoever carries a key text can put an
+    /// X25519 half of their own in it, and could then read everything sent to
+    /// that contact. The contact no longer shows the owner's fingerprint, so the
+    /// comparison finds it, and a file from the owner no longer passes for one
+    /// from the contact with the changed key.
+    #[test]
+    fn a_contact_with_half_of_somebody_elses_key_is_not_the_sender() {
+        use crate::crypto::identity::{fingerprint, format_public_key, parse_public_key};
+
+        let owner = make_identity();
+        let carrier = make_identity();
+        let recipient_id = make_identity();
+
+        let text = format_public_key(&owner.ed25519_public, &carrier.x25519_public);
+        let mut changed = make_contact(&owner);
+        (changed.ed25519_public, changed.x25519_public) = parse_public_key(&text).unwrap();
+        let own = fingerprint(&owner.ed25519_public, &owner.x25519_public);
+        assert_ne!(
+            fingerprint(&changed.ed25519_public, &changed.x25519_public),
+            own,
+            "the comparison would pass"
+        );
+
+        let bytes = secure_export(&owner, &make_contact(&recipient_id), &sample_note()).unwrap();
+        let received = secure_import(&recipient_id, &[changed], &bytes).unwrap();
+        assert_eq!(received.sender_name, None);
+        assert!(!received.sender_verified);
+        assert_eq!(received.sender_fingerprint.as_deref(), Some(&*own));
+    }
+
+    /// `SEC-06`: nothing outside the encrypted body tells which X25519 key the
+    /// sender receives files under.
+    #[test]
+    fn the_senders_other_half_is_not_in_the_clear() {
+        let sender_id = make_identity();
+        let contact = make_contact(&make_identity());
+        let bytes = secure_export(&sender_id, &contact, &sample_note()).unwrap();
+        let half = sender_id.x25519_public;
+        assert!(!bytes.windows(half.len()).any(|window| window == half));
     }
 
     #[test]
@@ -727,7 +874,7 @@ mod tests {
         let note = sample_note();
         let bytes = secure_export(&sender_id, &recipient_contact, &note).unwrap();
         assert_eq!(&bytes[0..8], b"AGAMSEC1");
-        let (imported, _) = secure_import(&recipient_id, &[], &bytes).unwrap();
+        let imported = secure_import(&recipient_id, &[], &bytes).unwrap().note;
         assert_eq!(imported.title, note.title);
         assert_eq!(imported.content, note.content);
     }
@@ -747,13 +894,29 @@ mod tests {
         };
 
         let last_moment = sent_at + REPLAY_WINDOW_SECS;
-        let (note, sender) = secure_import_at(&recipient, &[], file, last_moment).unwrap();
+        let received = secure_import_at(&recipient, &[], file, last_moment).unwrap();
+        let note = received.note;
         assert_eq!(note.title, "Від друга");
         assert_eq!(note.content, "Meet at 19:00.\nДо зустрічі!");
         assert_eq!((note.id, note.section), ([0xEE; 16], None));
         assert_eq!(note.created_at, 1_796_083_205);
-        assert_eq!(sender, None, "nobody is in the contact list");
-        assert_eq!(message_id_of(file).map(|id| id.len()), Some(16));
+        assert_eq!(received.sender_name, None, "nobody is in the contact list");
+        assert_eq!(
+            received.sender_fingerprint, None,
+            "4.0.0 did not write the other half of the sender's key"
+        );
+        assert_eq!(received.sent_at, sent_at);
+        assert_eq!(Some(received.message_id), message_id_of(file));
+
+        // A sender who is a contact is still named, and shown with the
+        // fingerprint of the key in the contact list.
+        let mut contact = make_contact(&make_identity());
+        contact.ed25519_public.copy_from_slice(&file[9..41]);
+        let fingerprint =
+            crate::crypto::identity::fingerprint(&contact.ed25519_public, &contact.x25519_public);
+        let received = secure_import_at(&recipient, &[contact], file, last_moment).unwrap();
+        assert_eq!(received.sender_name.as_deref(), Some("Alice"));
+        assert_eq!(received.sender_fingerprint, Some(fingerprint));
 
         assert!(secure_import_at(&recipient, &[], file, last_moment + 1)
             .unwrap_err()
@@ -963,7 +1126,7 @@ mod tests {
                 small.as_slice(),
             )
             .unwrap();
-        assert_eq!(decrypt_note(&key, &nonce, &ok_ct).unwrap().title, "Big");
+        assert_eq!(decrypt_note(&key, &nonce, &ok_ct).unwrap().0.title, "Big");
     }
 
     // ── The wire type ────────────────────────────────────────────────────────
@@ -1007,6 +1170,16 @@ mod tests {
         assert_eq!(wire, expected, "the .agasec payload bytes moved");
         assert_eq!(wire.len(), 16 + 8 + 2 + 8 + 3 + 8 + 8);
 
+        // `SEC-06`: the whole body is those bytes and the sender's X25519 public
+        // key after them, with nothing in between.
+        let body = exchange_bincode_config()
+            .serialize(&ExchangeBody {
+                note: ExchangeNote::from_note(&note),
+                sender_x25519_public: [0x5E; 32],
+            })
+            .unwrap();
+        assert_eq!(body, [&expected[..], &[0x5E; 32]].concat());
+
         // …and they decode back, into a note with no section.
         let back = exchange_bincode_config()
             .deserialize::<ExchangeNote>(&expected)
@@ -1038,7 +1211,7 @@ mod tests {
             let mut note = sample_note();
             note.section = Some(section);
             let bytes = secure_export(&sender_id, &recipient_contact, &note).unwrap();
-            let (imported, _) = secure_import(&recipient_id, &[], &bytes).unwrap();
+            let imported = secure_import(&recipient_id, &[], &bytes).unwrap().note;
             assert_eq!(imported.section, None, "{section:?} travelled");
             assert_eq!(imported.title, note.title);
             assert_eq!(imported.content, note.content);

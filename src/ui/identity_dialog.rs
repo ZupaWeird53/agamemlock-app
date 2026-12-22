@@ -268,7 +268,8 @@ fn show_my_identity_tab(ui: &mut egui::Ui, app: &mut App) {
         &identity.ed25519_public,
         &identity.x25519_public,
     );
-    let fp = crate::crypto::identity::fingerprint(&identity.ed25519_public);
+    let fp =
+        crate::crypto::identity::fingerprint(&identity.ed25519_public, &identity.x25519_public);
 
     ui.add_space(6.0);
     ui.label(
@@ -347,7 +348,10 @@ fn show_contacts_tab(ui: &mut egui::Ui, app: &mut App, page: usize) {
             .skip(page * CONTACTS_PER_PAGE)
             .take(CONTACTS_PER_PAGE)
         {
-            let fp = crate::crypto::identity::fingerprint(&contact.ed25519_public);
+            let fp = crate::crypto::identity::fingerprint(
+                &contact.ed25519_public,
+                &contact.x25519_public,
+            );
             let (verified_icon, verified_color) = if contact.fingerprint_verified {
                 ("\u{2713}", VERIFIED)
             } else {
@@ -365,20 +369,15 @@ fn show_contacts_tab(ui: &mut egui::Ui, app: &mut App, page: usize) {
                     .layout(Layout::left_to_right(Align::Center)),
             );
             let ui = &mut row_ui;
-            ui.label(RichText::new(&contact.name).color(TEXT).size(BODY_FONT));
+            // What stands after the name, on every row in full.
+            let mut after = vec![
+                (verified_icon.to_owned(), verified_color),
+                (format!(" \u{2014} {fp}"), GRAY),
+            ];
             if is_broken {
-                ui.label(RichText::new(t().id_readd).color(ATTENTION).size(BODY_FONT));
+                after.insert(0, (t().id_readd.to_owned(), ATTENTION));
             }
-            ui.label(
-                RichText::new(verified_icon)
-                    .color(verified_color)
-                    .size(BODY_FONT),
-            );
-            ui.label(
-                RichText::new(format!(" \u{2014} {fp}"))
-                    .color(GRAY)
-                    .size(BODY_FONT),
-            );
+            // The buttons first, from the right: the text gets what they leave.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // A contact is deleted through a confirmation, not on the click
                 // itself: the key behind it cannot be recovered from anything
@@ -426,6 +425,12 @@ fn show_contacts_tab(ui: &mut egui::Ui, app: &mut App, page: usize) {
                         },
                     );
                 }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    contact_name(ui, &contact.name, &after);
+                    for (text, color) in after {
+                        ui.label(RichText::new(text).color(color).size(BODY_FONT));
+                    }
+                });
             });
         }
     }
@@ -447,6 +452,31 @@ fn show_contacts_tab(ui: &mut egui::Ui, app: &mut App, page: usize) {
         }
         report_save_failure(app, t().id_verification_not_saved);
     }
+}
+
+/// A contact's name at the start of its row, no wider than what `after` leaves
+/// of the row: a longer one ends in `…` and is whole in its tooltip.
+///
+/// `BUG-58`: the fingerprint is what this row is read for. Behind a long name it
+/// ran on under [Verify], where its last groups could not be compared.
+fn contact_name(ui: &mut egui::Ui, name: &str, after: &[(String, Color32)]) {
+    use crate::ui::window::BODY_FONT;
+    let gap = ui.spacing().item_spacing.x;
+    let after_w: f32 = ui.fonts_mut(|fonts| {
+        after
+            .iter()
+            .map(|(text, color)| {
+                let font = egui::FontId::proportional(BODY_FONT);
+                let galley = fonts.layout_no_wrap(text.clone(), font, *color);
+                gap + galley.size().x
+            })
+            .sum()
+    });
+    let room = (ui.available_width() - after_w).max(0.0);
+    ui.scope(|ui| {
+        ui.set_max_width(room);
+        ui.add(egui::Label::new(RichText::new(name).color(TEXT).size(BODY_FONT)).truncate());
+    });
 }
 
 /// The Verify popup's question line.
@@ -2329,8 +2359,66 @@ mod tests {
                 .iter()
                 .find(|c| c.name == name)
                 .unwrap();
-            crate::crypto::identity::fingerprint(&c.ed25519_public)
+            crate::crypto::identity::fingerprint(&c.ed25519_public, &c.x25519_public)
         }
+    }
+
+    /// `BUG-58`: in a contact's row the fingerprint is always whole and clear of
+    /// the buttons, whatever the name and the language: the name gives way. It
+    /// used to be drawn on under [Verify], where nobody could compare it.
+    #[test]
+    fn a_contacts_fingerprint_is_whole_beside_every_name() {
+        let names = [
+            "alice".to_owned(),
+            "OlenaPetrenko1234567".to_owned(),
+            "W".repeat(ADD_CONTACT_NAME_MAX),
+            // What a vault may hold, whoever wrote it.
+            "W".repeat(MAX_CONTACT_NAME_LEN),
+        ];
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            for name in &names {
+                for verified in [false, true] {
+                    let mut rig = VerifyRig::new();
+                    let contacts = &mut rig.app.vault.as_mut().unwrap().contacts;
+                    contacts.truncate(1);
+                    contacts[0].name.clone_from(name);
+                    contacts[0].fingerprint_verified = verified;
+                    // The widest there can be, or near it.
+                    contacts[0].ed25519_public = [0x2D; 32];
+                    let _ = rig.frame(Vec::new());
+                    let out = rig.frame(Vec::new());
+                    let painted = VerifyRig::texts(&out);
+                    let shown = format!(" \u{2014} {}", rig.fingerprint(name));
+                    let fingerprint = painted
+                        .iter()
+                        .find(|(text, _)| *text == shown)
+                        .unwrap_or_else(|| panic!("{lang:?}, {name}: no {shown} in {painted:?}"))
+                        .1;
+                    let row = painted
+                        .iter()
+                        .filter(|(_, r)| (r.center().y - fingerprint.center().y).abs() < 8.0);
+                    let mut buttons = 0;
+                    for (text, r) in row {
+                        if text == t().verify_label || text == "\u{1F5D1}" {
+                            buttons += 1;
+                            // The button's own padding is part of it.
+                            assert!(
+                                fingerprint.right() + 4.0 <= r.left(),
+                                "{lang:?}, {name}: {text} at {r:?} is on {fingerprint:?}"
+                            );
+                        } else if *text != shown {
+                            assert!(
+                                r.right() <= fingerprint.left() + 0.01,
+                                "{lang:?}, {name}: {text} at {r:?} is on {fingerprint:?}"
+                            );
+                        }
+                    }
+                    assert_eq!(buttons, if verified { 1 } else { 2 });
+                }
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     /// Verify opens a popup anchored to it, fully drawn on the very frame the
@@ -2652,7 +2740,9 @@ mod tests {
         bytes: &[u8],
         now: i64,
     ) -> String {
-        let (note, _) = secure_import(recipient, &[], bytes).expect("the file must decode");
+        let note = secure_import(recipient, &[], bytes)
+            .expect("the file must decode")
+            .note;
         let mid = message_id_of(bytes).expect("a decoded file carries a message id");
 
         if !accept_message_id(vault, &mid, now) {
@@ -2876,8 +2966,9 @@ mod tests {
             fill(t().send_sent, &[("name", &"Olena")])
         );
         let file = std::fs::read(&dest).unwrap();
-        let (received, _) =
-            crate::backup::secure_exchange::secure_import(&recipient, &[], &file).unwrap();
+        let received = crate::backup::secure_exchange::secure_import(&recipient, &[], &file)
+            .unwrap()
+            .note;
         assert_eq!(
             (received.title.as_str(), received.content.as_str()),
             ("Note", "body")

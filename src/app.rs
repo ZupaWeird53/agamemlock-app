@@ -913,10 +913,9 @@ pub struct App {
     /// SECURITY: the vault records every id it has imported, and an id it
     /// already holds is refused — which is what makes one exchange file
     /// importable once per vault instead of once a day for a week. The id is
-    /// read off the raw file when the preview opens, because the file's bytes
-    /// are gone by the time the user presses [Import Note]. `None` only for a
-    /// file too short to carry a header, which `secure_import` has already
-    /// refused. Cleared with the rest of the preview state.
+    /// kept from the moment the preview opens, because the file's bytes are gone
+    /// by the time the user presses [Import Note]. Cleared with the rest of the
+    /// preview state.
     pub secure_import_message_id: Option<[u8; 16]>,
 
     // ── Ctrl+Shift+R Restore (re-encrypt) ─────────────────────────────────────
@@ -2921,6 +2920,18 @@ impl App {
             }
             WindowFlow::Wipe => self.wipe_confirm_input.clear(),
         }
+    }
+
+    /// Puts what an `.agasec` file held in front of the user — for both ways one
+    /// arrives, Exchange → Get and a double click in Explorer.
+    pub(crate) fn offer_received(&mut self, received: crate::backup::secure_exchange::Received) {
+        self.secure_import_note = Some(received.note);
+        self.secure_import_sender_name = received.sender_name;
+        self.secure_import_sender_fp = received.sender_fingerprint.unwrap_or_default();
+        self.secure_import_is_verified = received.sender_verified;
+        self.secure_import_timestamp = received.sent_at;
+        self.secure_import_message_id = Some(received.message_id);
+        self.offer_incoming_note();
     }
 
     /// Puts an incoming secure note — its content already staged in the

@@ -3516,7 +3516,7 @@ pub(crate) fn import_file_at(app: &mut crate::app::App, path: &std::path::Path) 
             return;
         }
         Err(refused) => {
-            app.set_status(refused.to_string());
+            app.set_status(core_message(&refused));
             return;
         }
     };
@@ -3561,35 +3561,7 @@ pub(crate) fn cmd_import_agasec(app: &mut crate::app::App, bytes: &[u8]) {
         .unwrap_or_default();
 
     match crate::backup::secure_exchange::secure_import(&identity, &contacts, bytes) {
-        Ok((note, sender_name)) => {
-            let mut sender_ed25519 = [0u8; 32];
-            sender_ed25519.copy_from_slice(&bytes[9..41]);
-            let fp = crate::crypto::identity::fingerprint(&sender_ed25519);
-            // SECURITY: "verified" means the user has confirmed this contact's
-            // fingerprint out of band, not merely that the sender appears in the
-            // contact list. Keying it off `sender_name.is_some()` showed the green
-            // "✓ Signature verified" badge for any contact that had been added but
-            // never verified — exactly the ones the rest of the UI marks with "?"
-            // and refuses to send to. This matches the check `post_real_unlock`
-            // already uses for the same dialog.
-            let is_verified = app.vault.as_ref().is_some_and(|v| {
-                v.contacts
-                    .iter()
-                    .any(|c| c.ed25519_public == sender_ed25519 && c.fingerprint_verified)
-            });
-            let ts = i64::from_le_bytes(bytes[121..129].try_into().unwrap_or([0u8; 8]));
-            app.secure_import_note = Some(note);
-            app.secure_import_sender_name = sender_name;
-            app.secure_import_sender_fp = fp;
-            app.secure_import_is_verified = is_verified;
-            app.secure_import_timestamp = ts;
-            // SECURITY: read off the raw file here, while there still is one —
-            // the import itself happens after the preview, with the bytes long
-            // dropped, and the vault has to be able to ask whether it has
-            // already seen this message.
-            app.secure_import_message_id = crate::backup::secure_exchange::message_id_of(bytes);
-            app.offer_incoming_note();
-        }
+        Ok(received) => app.offer_received(received),
         Err(e) => {
             app.set_status(fill(
                 t().status_secure_import_failed,
@@ -12818,7 +12790,7 @@ mod tests {
             // `core_message(&e)` is what `e.to_string()` was before Part 2
             // (the size cap's refusal), now in the language in use: exempt as
             // it was, ended with `…` and whole on hover.
-            "msg" | "e.to_string()" | "core_message(&e)" | "refused.to_string()" | "status" => {
+            "msg" | "e.to_string()" | "core_message(&e)" | "core_message(&refused)" | "status" => {
                 Vec::new()
             }
             // `BUG-27`: why the save at the end of a Windows session failed —

@@ -631,6 +631,20 @@ One encrypted note sent to a specific person with no shared password.
   field.**
 * **Body** — authenticated by Poly1305 under a key only the sender and recipient
   can derive.
+* **The fingerprint** (`crypto::identity::fingerprint`) — what two people read
+  to each other before [Verify] — is the first 10 bytes of SHA-256 over the 64
+  bytes of the key text, both halves (`SEC-06`). It covered the Ed25519 half
+  alone, so somebody who carried the key text could put an X25519 half of their
+  own in it: the comparison passed, and every note sent to that contact was
+  theirs to read. It is 80 bits, not 64, because the Ed25519 half of such a key
+  can be anything, which makes a try one hash: 2⁶⁴ of them are about fifty years
+  of one graphics card of 2026, a few weeks of a thousand rented ones.
+* **The sender's X25519 half travels in the body**, after the note
+  (`ExchangeBody`), so that the Incoming window shows the fingerprint the sender
+  sees in their own My Identity tab. It is not in the header: that is in the
+  clear, and the half is what files *to* this person carry in theirs. A contact
+  is the sender only when both halves match. A file from before `SEC-06` holds
+  no such half; it opens, and an unknown sender then has no fingerprint line.
 * **Replay protection is bounded by count, not by clock**: a ±7-day window
   (with `saturating_sub().unsigned_abs()`, so an `i64::MIN` timestamp cannot
   abort the process), which the Send Note window states before the file is
@@ -646,8 +660,9 @@ One encrypted note sent to a specific person with no shared password.
   `secure_exchange::ExchangeNote` — `id`, `title`, `content`, `created_at`,
   `modified_at`, fixint bincode — not the vault's `Note`, so a field added to
   `Note` cannot change the wire format. The bytes are pinned by a literal
-  (`wire_bytes_are_pinned_independently_of_the_note_model`). **No tag travels**:
-  an imported note arrives in no section.
+  (`wire_bytes_are_pinned_independently_of_the_note_model`), and so is the place
+  of the sender's half after them. **No tag travels**: an imported note arrives
+  in no section.
 
 **The one property to state: the sender's identity key is in the clear.** The
 exchange is point-to-point authenticated encryption, not an anonymous channel —
@@ -1721,7 +1736,9 @@ session without saving, and its safety copy holds only what was on disk.
   backup, a safety copy — is refused with a status line that names Restore,
   before any password is asked for and without charging anything (`IMP-01`).
   A double-clicked `.agasec` file (§3) is read by the same reader once the vault
-  is open, and one that can no longer be read is reported (`BUG-39`).
+  is open, and one that can no longer be read is reported (`BUG-39`). Both ways
+  give a refusal in the language in use (`BUG-59`: "this exchange file is too
+  large" was English in all of them when the file was picked under Get).
 
 ### 7.7 Password change
 
@@ -2479,7 +2496,10 @@ under the field ("Only English letters and digits: a–z, A–Z, 0–9.",
 cleared or the window closes (2026-12-19). Add Contact's "Their public key" is a multi-line box
 of My Identity's key box's width and rows (`KEY_BOX_W`, `KEY_BOX_ROWS`); Enter
 inserts nothing, and a pasted line break still becomes a space before the
-unchanged sanitising and truncation. **[Verify] asks first**: a small popup
+unchanged sanitising and truncation. In a contact's row the fingerprint is always
+whole and clear of the buttons, in every language: the name gives way to it, ends
+in `…` and is whole on hover (`BUG-58`; behind a long name the last groups lay
+under [Verify], where nobody could compare them). **[Verify] asks first**: a small popup
 anchored to the button, built like Delete's (`identity_dialog::confirm_popup`) —
 "Verify <name>?", the fingerprint in monospace exactly as the list shows it,
 "Same as in <name>'s My Identity? Check by call or in person.", and "Yes,
