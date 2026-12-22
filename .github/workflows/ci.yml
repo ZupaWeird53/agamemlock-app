@@ -65,7 +65,7 @@ jobs:
       # and it also made the step's own name a false description of what it did.
       # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
       # fingerprints a registry crate by its version, never by its files, so a
-      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # local patch to `vendor/` (`.cargo/config.toml`, "LOCAL PATCHES") that
       # leaves Cargo.lock as it was would otherwise restore a `target/` holding
       # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
       # itself checks each vendored file against, so it changes with any edit;
@@ -91,6 +91,12 @@ jobs:
 
       - name: Build (release)
         run: cargo build --release --frozen
+
+      # `BUG-42`: this runner has the Visual C++ Redistributable, so running the
+      # executables here could not show that they start without it.
+      - name: The executables need nothing but Windows
+        shell: pwsh
+        run: .\packaging\check-runtime.ps1 target\release\agamemlock.exe target\release\agamemlock-decrypt.exe
 
       # Builds both binaries, including the emergency decryptor. Its whole value
       # is that it still compiles when the UI stack does not, so it has to be
@@ -236,7 +242,7 @@ jobs:
       # and it also made the step's own name a false description of what it did.
       # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
       # fingerprints a registry crate by its version, never by its files, so a
-      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # local patch to `vendor/` (`.cargo/config.toml`, "LOCAL PATCHES") that
       # leaves Cargo.lock as it was would otherwise restore a `target/` holding
       # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
       # itself checks each vendored file against, so it changes with any edit;

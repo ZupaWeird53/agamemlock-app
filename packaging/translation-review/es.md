@@ -9,7 +9,7 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
-**2026-12-21, catalogue and Store listing — the 7-day limit and the opening line.** One new key, `send_open_within`: the Send Note window now says that an `.agasec` file opens only within 7 days of being made. In the listing's first paragraph the examples «keys» and «recovery phrases» are gone (Store Policy 10.8.3 names both as financial information). Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
+**2026-12-22, catalogue — two new keys, `lock_title_not_saved` and `lock_file_window_open`.** What the lock screen says when a lock saved the text being edited but could not use its new title (`BUG-35`), and when the vault locked with one of Windows' file windows still open (`SEC-03`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
 
 **2026-12-21, catalogue — two new keys, `window_failed` and `core_destination_is_vault`.** The message box shown when the application's window cannot be created (`BUG-21`), and the refusal to save a backup or an exchange file over the vault in use (`BUG-22`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
 
@@ -207,7 +207,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 625 keys
+## The catalogue — 627 keys
 
 From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -579,7 +579,9 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `help_about` | About | Acerca de |
 | `help_licences` | Licences | Licencias |
 | `lock_job_incomplete` | The vault was locked. The operation it waited for did not complete. | La bóveda se bloqueó. La operación que esperaba no terminó. |
+| `lock_file_window_open` | The vault was locked while a file window was open. No file was saved or opened. | La bóveda se bloqueó con una ventana de archivos abierta. No se guardó ni se abrió ningún archivo. |
 | `lock_unsaved_not_saved` | Your unsaved changes could not be saved before the vault locked. {reason} | Tus cambios no se pudieron guardar antes de bloquear la bóveda. {reason} |
+| `lock_title_not_saved` | Your text was saved, but the new title was not. {reason} | Tu texto se guardó, pero el título nuevo no. {reason} |
 | `lock_job_incomplete_why` | The vault was locked. The operation it waited for did not complete: {reason} | La bóveda se bloqueó. La operación que esperaba no terminó: {reason} |
 | `wiki_1_title` | Note list | Lista de notas |
 | `wiki_1_1_label` | [+]  New note | [+]  Nota nueva |
@@ -717,7 +719,7 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `core_err_wrong_password_or_code` | The password or the recovery code is wrong. | La contraseña o el código de recuperación son incorrectos. |
 | `core_tpm_key_not_found` | TPM key not found. If the TPM was cleared, this vault cannot be recovered. | No se encontró la clave del TPM. Si el TPM se borró, esta bóveda no se puede recuperar. |
 | `core_hardware_bound` | This vault is hardware-bound to a different machine. | Esta bóveda está vinculada al hardware de otro equipo. |
-| `core_appdata_not_set` | APPDATA environment variable not set | la variable de entorno APPDATA no está definida |
+| `core_appdata_not_set` | APPDATA / LOCALAPPDATA environment variable not set | la variable de entorno APPDATA / LOCALAPPDATA no está definida |
 | `core_cannot_read_vault` | cannot read vault: {error} | no se puede leer la bóveda: {error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | No se escribió: un borrado de pánico ha destruido esta carpeta de bóveda. |
 | `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | No se guardó: este archivo es la bóveda en uso. Elige otro nombre u otra carpeta. |

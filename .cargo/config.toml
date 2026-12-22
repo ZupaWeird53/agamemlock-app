@@ -52,18 +52,74 @@
 # rather than as thousands of unattributed line changes inside a same-named
 # directory.
 #
-# ONE LOCAL PATCH: `vendor/rfd-0.14.1`
+# LOCAL PATCHES
 #
-# `rfd`'s Windows file dialogs are patched so that a picked or saved file is
-# never added to Windows' recent items (`FOS_DONTADDTORECENT`, finding `N1`,
-# 2026-12-14): `src/backend/win_cid/file_dialog/dialog_ffi.rs` and `com.rs`,
-# every change marked "AgamemLock patch (N1)", with the two files' hashes
-# updated in `vendor/rfd-0.14.1/.cargo-checksum.json`. `cargo vendor` in step 3
-# above overwrites it, so re-apply it after any re-vendoring;
-# `release::n1_file_dialogs_never_add_to_windows_recent_items` fails until you do.
+# Four vendored crates are not what crates.io serves. `cargo vendor` in step 3
+# above overwrites them, so re-apply the patches after any re-vendoring; the test
+# named with each fails until you do. After editing a vendored file, write its new
+# SHA-256 into the crate's `.cargo-checksum.json`, or cargo refuses to build it,
+# and run `cargo clean -p <crate>`: cargo goes by a dependency's version and would
+# go on using the build it has.
+#
+# `vendor/rfd-0.14.1` (`N1`, 2026-12-14). The Windows file dialogs never add a
+# picked or saved file to Windows' recent items (`FOS_DONTADDTORECENT`):
+# `src/backend/win_cid/file_dialog/dialog_ffi.rs` and `com.rs`, every change
+# marked "AgamemLock patch (N1)".
+# `release::n1_file_dialogs_never_add_to_windows_recent_items`.
+#
+# `vendor/egui-wgpu-0.36.2`, two patches,
+# `release::the_painter_keeps_its_two_local_patches`:
+#
+#   * `src/winit.rs`, marked "PATCH": the swap chain is configured only when its
+#     size has changed. Windows reports an unchanged size at every activation, and
+#     each report used to cost a new swap chain and a one-frame flash.
+#   * `src/winit.rs`, `src/renderer.rs` and `src/lib.rs`, marked "AgamemLock patch
+#     (BUG-26)", 2026-12-22: a graphics device that is lost (its driver was
+#     updated or reset) is replaced in the same window. Upstream panics, which
+#     ends the release build together with whatever was not saved yet.
+#     `ui::device_loss` runs it against a real window.
+#
+# `vendor/winit-0.30.13`, two patches of 2026-12-22, both run against a real window
+# by `ui::device_loss`:
+#
+#   * `src/platform_impl/windows/event_loop.rs`, one line in `WM_MOUSELEAVE`, marked
+#     "AgamemLock patch (BUG-46)": a pointer that leaves the window and comes back to
+#     the same pixel is reported again. Without that egui does not know where it is
+#     and drops every click until the mouse moves.
+#     `release::a_pointer_that_comes_back_is_reported_again`.
+#   * the same file, in `WM_SIZE`, `WM_GETDPISCALEDSIZE` and `WM_DPICHANGED`, with
+#     `window.rs` and `window_state.rs`, marked "AgamemLock patch" with "BUG-53" or
+#     "BUG-57": when the scale of the screen changes, a window gets the size it was
+#     asked to have, not one worked out from the size it has at that moment; Windows is
+#     told this size beforehand, and the window goes where Windows then puts it.
+#     Without that, on Windows 11, one that was minimized meanwhile comes back with
+#     nothing in it, and one that is dragged to another screen is pushed back to the
+#     first, ends up too small and grows with every way back.
+#     `release::a_window_keeps_its_size_when_the_scale_changes`.
+#
+# `vendor/wgpu-hal-30.0.1` (`BUG-50`, 2026-12-22). The table a shader looks its
+# sampler up in is kept in cached memory on an adapter that shares the processor's
+# caches, which Windows' software renderer is. Upstream (up to 31.0.1) keeps it in
+# memory no processor caches, and there every frame cost about ten times as much:
+# `src/dx12/device.rs`, one expression in `create_bind_group`, marked "AgamemLock
+# patch (BUG-50)". `release::a_software_renderer_finds_its_samplers_in_cached_memory`.
 
 [source.crates-io]
 replace-with = "vendored-sources"
 
 [source.vendored-sources]
 directory = "vendor"
+
+# `BUG-42`: the C runtime is linked into the executables. An MSVC build otherwise
+# loads `VCRUNTIME140.dll`, which is not part of Windows: it arrives with the
+# Visual C++ Redistributable that some other program installed, and on a computer
+# without it neither AgamemLock nor the emergency decryptor starts. Both have to
+# run on a freshly installed Windows with nothing else on it, for as long as
+# there are such computers. `packaging/check-runtime.ps1` looks at every
+# executable before it is shipped;
+# `release::the_shipped_executables_need_nothing_that_windows_lacks`.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,4 +1,4 @@
-use crate::dpi::{PhysicalPosition, PhysicalSize, Size};
+use crate::dpi::{LogicalSize, PhysicalPosition, PhysicalSize, Size};
 use crate::icon::Icon;
 use crate::keyboard::ModifiersState;
 use crate::platform_impl::platform::{event_loop, util, Fullscreen, SelectedCursor};
@@ -35,6 +35,10 @@ pub(crate) struct WindowState {
 
     pub saved_window: Option<SavedWindow>,
     pub scale_factor: f64,
+    // AgamemLock patch (BUG-53, BUG-57): the size the client area was last asked to have or,
+    // if the user can resize the window, was last given. In logical pixels, so that it is the
+    // same on every screen.
+    pub inner_size: Option<LogicalSize<f64>>,
 
     pub modifiers_state: ModifiersState,
     pub fullscreen: Option<Fullscreen>,
@@ -160,6 +164,8 @@ impl WindowState {
 
             saved_window: None,
             scale_factor,
+            // AgamemLock patch (BUG-53, BUG-57).
+            inner_size: None,
 
             modifiers_state: ModifiersState::default(),
             fullscreen: None,
@@ -182,6 +188,26 @@ impl WindowState {
 
     pub fn window_flags(&self) -> WindowFlags {
         self.window_flags
+    }
+
+    // AgamemLock patch (BUG-53, BUG-57): how large the client area is to be at a scale, unless
+    // the window fills the screen. Worked out from the one size every time, not from the client
+    // area there is: that one has been rounded to whole pixels at every scale so far, and is
+    // empty while the window is minimized.
+    pub fn inner_size_at(&self, scale_factor: f64) -> Option<PhysicalSize<u32>> {
+        let fills_screen =
+            self.fullscreen.is_some() || self.window_flags.contains(WindowFlags::MAXIMIZED);
+        self.inner_size.filter(|_| !fills_screen).map(|size| size.to_physical(scale_factor))
+    }
+
+    // AgamemLock patch (BUG-53, BUG-57): notes that size. An empty one does not count, and one
+    // that is the known size in whole pixels leaves it as exact as it is.
+    pub fn remember_inner_size(&mut self, size: Size) {
+        let pixels = size.to_physical::<u32>(self.scale_factor);
+        let is_empty = pixels.width == 0 || pixels.height == 0;
+        if !is_empty && self.inner_size_at(self.scale_factor) != Some(pixels) {
+            self.inner_size = Some(size.to_logical(self.scale_factor));
+        }
     }
 
     pub fn set_window_flags<F>(mut this: MutexGuard<'_, Self>, window: HWND, f: F)
@@ -425,7 +451,18 @@ impl WindowFlags {
         }
     }
 
-    pub fn adjust_rect(self, hwnd: HWND, mut rect: RECT) -> Result<RECT, io::Error> {
+    pub fn adjust_rect(self, hwnd: HWND, rect: RECT) -> Result<RECT, io::Error> {
+        self.adjust_rect_for_dpi(hwnd, rect, None)
+    }
+
+    // AgamemLock patch (BUG-57): `Self::adjust_rect` as it was, and for a scale that the window
+    // does not have yet.
+    pub fn adjust_rect_for_dpi(
+        self,
+        hwnd: HWND,
+        mut rect: RECT,
+        dpi: Option<u32>,
+    ) -> Result<RECT, io::Error> {
         unsafe {
             let mut style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
             let style_ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
@@ -441,7 +478,7 @@ impl WindowFlags {
                 if let (Some(get_dpi_for_window), Some(adjust_window_rect_ex_for_dpi)) =
                     (*util::GET_DPI_FOR_WINDOW, *util::ADJUST_WINDOW_RECT_EX_FOR_DPI)
                 {
-                    let dpi = get_dpi_for_window(hwnd);
+                    let dpi = dpi.unwrap_or_else(|| get_dpi_for_window(hwnd));
                     adjust_window_rect_ex_for_dpi(&mut rect, style, b_menu.into(), style_ex, dpi)
                 } else {
                     AdjustWindowRectEx(&mut rect, style, b_menu.into(), style_ex)

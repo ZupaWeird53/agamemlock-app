@@ -30,7 +30,8 @@
 //! Nothing can tell two parsable vaults apart without the password, so any
 //! choice between them waits for the one moment a password exists.
 //!
-//! **At startup — no password.** [`recover_interrupted_save_in`]:
+//! **With no password — at startup, and whenever the lock screen finds no vault it
+//! can read.** [`recover_interrupted_save_in`]:
 //!
 //! | Live file | Complete temp file | Result |
 //! |---|---|---|
@@ -38,6 +39,15 @@
 //! | header will not parse | present | The live file is copied aside to `vault-unreadable-<ts>.bak`, then the temp file is renamed over it. The lock screen says so. |
 //! | header parses | present | **Nothing happens here.** The choice is deferred to the first unlock. |
 //! | anything | not a candidate | Nothing happens. |
+//!
+//! Not at startup alone, because a save can be interrupted without the process
+//! ending (`BUG-28`): a program holding the file refuses the rename, and then the
+//! recovery the save itself asks for (`storage::write_vault_bytes`). The lock
+//! screen applies this table before it tries a password and before it takes a
+//! missing file for a vault that was deleted. The two operations that replace a
+//! vault on purpose honour it as well: a new vault is refused while the only copy
+//! of the old one is the temp file, and a restore keeps a copy of the temp file as
+//! it does of the live one.
 //!
 //! **At the first unlock — the password in hand.** The attempt is charged once,
 //! before any derivation, against the live file's trailer, whatever follows.
@@ -59,7 +69,7 @@
 //! | fails | opens, confirmed, **and that move cannot be made** | nothing | nothing: the copy the move had already made is undone | the password opens a save that could not be put in place, and the attempt was counted |
 //! | fails | fails | nothing | nothing | the live file's own failure, exactly as today |
 //! | fails | no candidate | nothing | nothing | the live file's own failure, exactly as today |
-//! | absent | — | nothing: there is no vault to unlock | nothing | as today; startup already promoted any complete temp file |
+//! | absent, or header will not parse | — | as the table above leaves it: a complete temp file has become the live file, and the attempt is made and charged against that | as the table above says | the lock screen says a save was recovered, whatever the password then does |
 //!
 //! **Newer** is decided by the payload's own `modified_at`, which a save
 //! carries inside the encrypted body, and never by filesystem timestamps, which
@@ -519,6 +529,17 @@ fn is_complete_temp_file(path: &Path) -> bool {
         return false;
     };
     bytes.len() == format::HEADER_LEN + header.body_len()
+}
+
+/// Whether `dir` holds a complete interrupted save: a whole vault at the temp
+/// file's path, which whatever writes the vault next would write over.
+///
+/// `BUG-28`. Asked by the two operations that replace a vault on purpose —
+/// creating one and restoring one — because "nothing is deleted" has to hold for
+/// them as well.
+#[must_use]
+pub fn holds_an_interrupted_save_in(dir: &Path) -> bool {
+    is_complete_temp_file(&dir.join(VAULT_TMP))
 }
 
 /// The name for the file recovery is about to replace: `vault-unreadable-`,

@@ -33,3 +33,7 @@ vendor/** linguist-generated
 # a line diff for a multi-megabyte object file.
 *.lib binary
 *.a binary
+
+# Vaults written by a released version, which must keep opening
+# (`src/stress/old_files.rs`). Any translation would destroy them.
+src/stress/testdata/*.bin binary

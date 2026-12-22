@@ -602,8 +602,13 @@ fn stored_char_range(ctx: &egui::Context, app: &crate::app::App) -> Option<Range
     Some(a.min(b)..a.max(b))
 }
 
-/// Snaps what a right-click Copy should put on the clipboard, on the frame the
-/// secondary button goes *down*.
+/// Snaps what Copy in the menu of the text should put on the clipboard, on the
+/// frame the press that opens it goes *down*: the secondary button, or a finger on a
+/// touch screen, which opens the same menu when it stays down.
+///
+/// `BUG-56`: a finger is a primary press to egui, and nothing was snapped for it, so
+/// Copy in that menu copied nothing. The next touch is the tap on the menu itself,
+/// which must not snap again: the selection is gone by then.
 ///
 /// BUG FIX: the `context_menu` closure runs on the frames after the press — the
 /// menu opens on the release — and by then egui has already collapsed the
@@ -619,8 +624,15 @@ fn stored_char_range(ctx: &egui::Context, app: &crate::app::App) -> Option<Range
 /// SECURITY: the snapshot is decrypted note content and lives in a
 /// `Zeroizing<String>` — see [`crate::app::App::context_menu_selection`].
 fn snap_context_menu_selection(ui: &egui::Ui, app: &mut crate::app::App) {
-    let pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary));
-    if !pressed {
+    let (secondary, touched_at) = ui.input(|i| {
+        let touched = i.any_touches() && i.pointer.primary_pressed();
+        (
+            i.pointer.button_pressed(egui::PointerButton::Secondary),
+            i.pointer.interact_pos().filter(|_| touched),
+        )
+    });
+    let finger = touched_at.is_some_and(|at| ui.ctx().layer_id_at(at) == Some(ui.layer_id()));
+    if !secondary && !finger {
         return;
     }
     let range = stored_char_range(ui.ctx(), app);
@@ -922,6 +934,8 @@ fn render_edit_mode(
             .interactive(!inert)
             .show(ui)
     });
+    // `BUG-52`: the suggestions of an input method go next to the word.
+    crate::ui::input_method_at_the_word(ui, &output);
 
     // `as_sorted_char_range` now yields a `Range<CharIndex>`; unwrapped here to
     // the plain character range the rest of this module speaks in.
@@ -950,37 +964,31 @@ fn render_edit_mode(
             }
         })
         .is_some();
-    forget_selection_when_the_menu_closes(ui, app, open);
+    forget_selection_without_a_menu(ui, app, open);
 
     if let Some(range) = paste_at {
         paste_into_editor(ui.ctx(), app, &range);
     }
 }
 
-/// Wipes the snapshot on the frame the context menu goes from open to closed.
+/// Wipes the snapshot once there is no menu to copy it from: it has closed, or none
+/// came of the press, as when a finger only taps the text.
 ///
-/// Not simply "whenever the menu is not open": the snapshot is taken on the
-/// secondary *press* and the menu opens on the *release*, so a frame in between
-/// with the menu still closed would wipe the answer before the menu that needs
-/// it exists.
-fn forget_selection_when_the_menu_closes(ui: &egui::Ui, app: &mut crate::app::App, open_now: bool) {
-    let marker = egui::Id::new("note_context_menu_open");
-    let was_open = ui
-        .memory(|m| m.data.get_temp::<bool>(marker))
-        .unwrap_or(false);
-    if was_open && !open_now {
+/// Not while a button or a finger is still down: the snapshot is taken on the *press*
+/// and the menu opens on the *release*, or when the finger has been down for long
+/// enough, so a frame in between would wipe the answer before the menu that needs it
+/// exists.
+fn forget_selection_without_a_menu(ui: &egui::Ui, app: &mut crate::app::App, open: bool) {
+    if !open && !ui.input(|i| i.pointer.any_down()) {
         clear_context_menu_selection(app);
-    }
-    if was_open != open_now {
-        ui.memory_mut(|m| m.data.insert_temp(marker, open_now));
     }
 }
 
-/// Wipes the right-click Copy snapshot.
+/// Wipes the snapshot of [`snap_context_menu_selection`].
 ///
 /// SECURITY: `zeroize`, not `clear` — the snapshot is decrypted note content and
-/// `clear()` drops only the length. Called when the context menu closes, and by
-/// `main_window::select_note_now` when the selection moves to another note;
+/// `clear()` drops only the length. Called when there is no menu to copy it from, and
+/// by `main_window::select_note_now` when the selection moves to another note;
 /// `App::zeroize_secrets` covers the lock and the drop.
 pub(crate) fn clear_context_menu_selection(app: &mut crate::app::App) {
     use zeroize::Zeroize;
@@ -1093,6 +1101,9 @@ fn render_view_mode(
             .interactive(!inert)
             .show(ui)
     });
+    // Nothing typed here goes anywhere, so no input method is asked for (`SEC-04`):
+    // with one on, its window came up over the note, and the hint below did not.
+    crate::ui::refuse_input_method(ui, &output.response);
 
     // The user typed into a note that is not open for editing.
     //
@@ -1128,7 +1139,7 @@ fn render_view_mode(
             }
         })
         .is_some();
-    forget_selection_when_the_menu_closes(ui, app, open);
+    forget_selection_without_a_menu(ui, app, open);
 }
 
 /// One row of the editor's right-click menu. Returns `true` when clicked, and
@@ -1262,9 +1273,12 @@ mod tests {
         })
     }
 
-    /// Types `text` into a main-window frame with the editor focused, and
-    /// reports whether the `[Edit]` hint was armed.
-    fn typing_in_view_mode_arms_the_hint(edit_mode: bool) -> bool {
+    /// Clicks into the open note, so that it has the keyboard, and then runs one
+    /// frame of the main window for each of `events`.
+    fn in_a_note(
+        edit_mode: bool,
+        events: Vec<egui::Event>,
+    ) -> (crate::app::App, Vec<egui::PlatformOutput>) {
         use crate::app::{App, AppScreen};
         const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
@@ -1284,14 +1298,13 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let _ =
-                crate::app::settled(ctx.run_ui(input, |ui| crate::ui::main_window::show(ui, app)));
+            crate::app::settled(ctx.run_ui(input, |ui| crate::ui::main_window::show(ui, app)))
+                .platform_output
         };
 
         frame(&mut app, Vec::new());
         frame(&mut app, Vec::new());
 
-        // Click into the editor so it has focus, then type.
         let pos = egui::pos2(300.0, 200.0);
         let button = |pressed| egui::Event::PointerButton {
             pos,
@@ -1303,9 +1316,18 @@ mod tests {
             &mut app,
             vec![egui::Event::PointerMoved(pos), button(true), button(false)],
         );
-        frame(&mut app, vec![egui::Event::Text("X".to_owned())]);
+        let outputs = events
+            .into_iter()
+            .map(|event| frame(&mut app, vec![event]))
+            .collect();
+        (app, outputs)
+    }
 
-        app.edit_hint_active()
+    /// Types into the open note, and reports whether the `[Edit]` hint was armed
+    /// and whether the frame asked for an input method.
+    fn typing_in_a_note(edit_mode: bool) -> (bool, bool) {
+        let (app, outputs) = in_a_note(edit_mode, vec![egui::Event::Text("X".to_owned())]);
+        (app.edit_hint_active(), outputs[0].ime.is_some())
     }
 
     /// Typing into a read-only note goes nowhere — view mode binds the widget to
@@ -1313,14 +1335,68 @@ mod tests {
     /// lights up instead of leaving the user typing into a void.
     #[test]
     fn typing_into_a_read_only_note_arms_the_edit_hint() {
-        assert!(typing_in_view_mode_arms_the_hint(false));
+        assert!(typing_in_a_note(false).0);
     }
 
     /// In edit mode the keystroke lands in the note, so there is nothing to
     /// hint at.
     #[test]
     fn typing_in_edit_mode_does_not_arm_the_hint() {
-        assert!(!typing_in_view_mode_arms_the_hint(true));
+        assert!(!typing_in_a_note(true).0);
+    }
+
+    /// An input method is for a note that is open for editing (`SEC-04`). With one
+    /// on in view mode its window came up, no key arrived here as text, and the
+    /// hint above stayed dark.
+    #[test]
+    fn only_a_note_open_for_editing_asks_for_an_input_method() {
+        assert!(!typing_in_a_note(false).1);
+        assert!(typing_in_a_note(true).1);
+    }
+
+    /// `BUG-52`: an input method keeps its suggestions off the place it is given,
+    /// and that is the line of the word being typed. It was the whole box, so they
+    /// were always in the same place over the note's upper lines.
+    #[test]
+    fn an_input_method_is_told_where_the_word_being_typed_is() {
+        let word = |text: &str| {
+            egui::Event::Ime(egui::ImeEvent::Preedit {
+                text: text.to_owned(),
+                active_range_chars: None,
+            })
+        };
+        let (_, outputs) = in_a_note(
+            true,
+            vec![
+                egui::Event::Text("X".to_owned()),
+                egui::Event::Text("\nsecond\nthird ".to_owned()),
+                word("a"),
+                word("a long one"),
+            ],
+        );
+        let place = |i: usize| outputs[i].ime.expect("the note asks for one").rect;
+        let row = place(0).height();
+        assert!((8.0..30.0).contains(&row), "one line, not the box: {row}");
+
+        let down = place(1).top() - place(0).top();
+        assert!(down > row, "two lines further down, not {down}");
+
+        for i in [2, 3] {
+            assert!(
+                (place(i).top() - place(1).top()).abs() < 1.0,
+                "the word is on the same line"
+            );
+            assert!(
+                (place(i).left() - place(1).left()).abs() < 3.0,
+                "and the place starts with it: {} and {}",
+                place(i).left(),
+                place(1).left()
+            );
+        }
+        assert!(
+            place(3).width() > place(2).width() + 20.0,
+            "and grows with it"
+        );
     }
 
     /// A note that fits the panel must not reserve or draw a scrollbar.
@@ -1526,6 +1602,61 @@ mod tests {
 
         crate::ui::main_window::select_note_now(&mut app, [2u8; 16]);
         assert!(app.context_menu_selection.is_empty());
+    }
+
+    /// …and so does a press that no menu comes of: a right button that moved before it
+    /// was let go, and a finger that only tapped the text.
+    #[test]
+    fn a_press_without_a_menu_leaves_no_snapshot() {
+        let away = IN_EDITOR + egui::vec2(60.0, 0.0);
+        let button = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let touch = |phase| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase,
+            pos: IN_EDITOR,
+            force: None,
+        };
+        let primary = egui::PointerButton::Primary;
+        for (what, press, release) in [
+            (
+                "a right button",
+                secondary_press(IN_EDITOR),
+                vec![
+                    egui::Event::PointerMoved(away),
+                    button(away, egui::PointerButton::Secondary, false),
+                ],
+            ),
+            (
+                "a finger",
+                vec![
+                    touch(egui::TouchPhase::Start),
+                    egui::Event::PointerMoved(IN_EDITOR),
+                    button(IN_EDITOR, primary, true),
+                ],
+                vec![
+                    touch(egui::TouchPhase::End),
+                    button(IN_EDITOR, primary, false),
+                    egui::Event::PointerGone,
+                ],
+            ),
+        ] {
+            for edit_mode in [false, true] {
+                let (ctx, mut app) = editor_harness("alpha beta", edit_mode);
+                let _ = run_frame(&ctx, &mut app, Vec::new());
+                let _ = run_frame(&ctx, &mut app, Vec::new());
+                let _ = run_frame(&ctx, &mut app, press.clone());
+                assert_eq!(app.context_menu_selection.as_str(), "alpha beta", "{what}");
+                let _ = run_frame(&ctx, &mut app, release.clone());
+                assert!(!egui::Popup::is_any_open(&ctx), "{what} opened a menu");
+                assert!(app.context_menu_selection.is_empty(), "{what}");
+            }
+        }
     }
 
     /// …and so does locking the vault.

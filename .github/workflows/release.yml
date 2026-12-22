@@ -153,7 +153,7 @@ jobs:
 
       # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
       # fingerprints a registry crate by its version, never by its files, so a
-      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # local patch to `vendor/` (`.cargo/config.toml`, "LOCAL PATCHES") that
       # leaves Cargo.lock as it was would otherwise restore a `target/` holding
       # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
       # itself checks each vendored file against, so it changes with any edit;
@@ -186,6 +186,14 @@ jobs:
             throw "$exe reports version '$reported' but the tag says '$env:VERSION'."
           }
           Write-Host "OK: $exe reports $reported"
+
+      # `BUG-42`: this runner has the Visual C++ Redistributable, so running the
+      # executables here could not show that they start without it.
+      - name: The executables need nothing but Windows
+        shell: pwsh
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: .\packaging\check-runtime.ps1 "target\$env:TRIPLE\release\agamemlock.exe" "target\$env:TRIPLE\release\agamemlock-decrypt.exe"
 
       - name: Stage the executables
         shell: pwsh
@@ -232,7 +240,7 @@ jobs:
 
       # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
       # fingerprints a registry crate by its version, never by its files, so a
-      # local patch to `vendor/` (`.cargo/config.toml`, "ONE LOCAL PATCH") that
+      # local patch to `vendor/` (`.cargo/config.toml`, "LOCAL PATCHES") that
       # leaves Cargo.lock as it was would otherwise restore a `target/` holding
       # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
       # itself checks each vendored file against, so it changes with any edit;

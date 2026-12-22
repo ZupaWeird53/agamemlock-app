@@ -78,9 +78,13 @@ const UTC_STAMP_FORMAT: &str = "%Y-%m-%d %H:%M UTC";
 
 /// Default filename offered by the Secure Send save dialog.
 ///
-/// Deliberately says nothing about the note inside it — see the comment at its
-/// use site in [`cmd_secure_send`].
-const DEFAULT_EXCHANGE_FILE_NAME: &str = "agamemlock-exchange.agasec";
+/// SECURITY: fixed, and it says nothing about the note inside. It used to be
+/// `<title>-agasec.agasec`, which wrote the note's title into the filesystem in
+/// the clear — and from there into the mail attachment, the messenger preview
+/// and every other place the file passes through, none of which the encryption
+/// inside it reaches. The sender already sees which note they are encrypting:
+/// the dialog says `Sending: "<title>"`.
+pub(crate) const DEFAULT_EXCHANGE_FILE_NAME: &str = "agamemlock-exchange.agasec";
 
 /// Longest contact name the add-contact field accepts, in characters.
 ///
@@ -1012,21 +1016,14 @@ fn cmd_secure_send(app: &mut App, note: &crate::notes::model::Note) {
         }
     };
 
-    // Ask user where to save.
-    //
-    // SECURITY: a fixed, generic name. The default used to be
-    // `<title>-agasec.agasec`, which wrote the note's title into the filesystem
-    // in the clear — and from there into the mail attachment, the messenger
-    // preview and every other place the file passes through, none of which the
-    // encryption inside it reaches. The sender already sees which note they are
-    // encrypting: the dialog above says `Sending: "<title>"`.
-    if let Some(path) = rfd::FileDialog::new()
-        .set_file_name(DEFAULT_EXCHANGE_FILE_NAME)
-        .add_filter(t().exchange_file_filter, &["agasec"])
-        .save_file()
-    {
-        app.set_status(save_exchange_file(&path, &bytes, &contact.name));
-    }
+    // Where it goes; `save_exchange_file` writes it there.
+    crate::ui::file_window::ask(
+        app,
+        crate::ui::file_window::Purpose::Send {
+            file: bytes,
+            contact: zeroize::Zeroizing::new(contact.name.clone()),
+        },
+    );
 }
 
 /// `P-07` — writes the exported `.agasec` to the path the user picked, and
@@ -2835,6 +2832,57 @@ mod tests {
             "Not sent: the contact's key is outdated. \
              Re-add the contact in Identity \u{2192} Contacts."
         );
+    }
+
+    /// A send asks where the file goes and writes it there: the note, for that
+    /// contact, encrypted before the window opens — so what is saved is the note
+    /// as it was when the button was pressed. Closing the window writes nothing
+    /// and says nothing.
+    #[test]
+    fn a_sent_note_is_written_where_the_user_says() {
+        use crate::ui::file_window::{answer_for_test, asked_for, Purpose};
+
+        let dir = crate::platform::redirect_vault_dir("send_asks_where");
+        let ctx = crate::app::test_context();
+        let mut app = App::with_context(&ctx, None);
+        let recipient = IdentityKeypair::generate();
+        let mut vault = VaultPayload::new(0);
+        vault.identity = Some(IdentityKeypair::generate());
+        vault.contacts.push(Contact {
+            id: [5u8; 16],
+            name: "Olena".to_owned(),
+            ed25519_public: recipient.ed25519_public,
+            x25519_public: recipient.x25519_public,
+            fingerprint_verified: true,
+            added_at: 0,
+        });
+        vault.add_note([1u8; 16], "Note", "body", 0).unwrap();
+        app.selected_note_id = Some([1u8; 16]);
+        app.vault = Some(vault);
+        app.secure_send_contact_idx = 0;
+        let note = app.selected_note().unwrap().clone();
+
+        cmd_secure_send(&mut app, &note);
+        assert!(matches!(asked_for(&app), Some(Purpose::Send { .. })));
+        answer_for_test(&mut app, None);
+        assert_eq!(app.status_message, "");
+
+        let dest = dir.join("for-olena.agasec");
+        cmd_secure_send(&mut app, &note);
+        assert!(!dest.exists());
+        answer_for_test(&mut app, Some(&dest));
+        assert_eq!(
+            app.status_message,
+            fill(t().send_sent, &[("name", &"Olena")])
+        );
+        let file = std::fs::read(&dest).unwrap();
+        let (received, _) =
+            crate::backup::secure_exchange::secure_import(&recipient, &[], &file).unwrap();
+        assert_eq!(
+            (received.title.as_str(), received.content.as_str()),
+            ("Note", "body")
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     /// …and the [Send (save file)] button is disabled for one, which is what

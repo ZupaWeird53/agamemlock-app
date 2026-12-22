@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use chrono::{DateTime, FixedOffset, Utc};
 
 use crate::crypto::kdf;
 use crate::crypto::recovery_code::RecoveryCode;
@@ -341,10 +341,25 @@ pub const DEFAULT_BACKUP_PREFIX: &str = "agamemlock-backup-";
 /// The date stays. A user with several backups has to be able to tell them
 /// apart in a file dialog, and the date is the one thing that distinguishes
 /// them without describing their contents.
+///
+/// `BUG-40`: today's date where the user is, like every date the application
+/// shows. It used to be the date in UTC: in Japan yesterday's until nine in the
+/// morning, on the American west coast tomorrow's from late afternoon, so the
+/// next day's backup was offered the name this one already had.
 #[must_use]
 pub fn default_vault_backup_name() -> String {
-    let date = Utc::now().format("%Y-%m-%d").to_string();
-    format!("{DEFAULT_BACKUP_PREFIX}{date}.agamemlock")
+    let now = Utc::now();
+    vault_backup_name_on(
+        crate::ui::dialogs::display_time(now.timestamp()).unwrap_or_else(|| now.fixed_offset()),
+    )
+}
+
+/// [`default_vault_backup_name`] on the day `now` is where it was read.
+fn vault_backup_name_on(now: DateTime<FixedOffset>) -> String {
+    format!(
+        "{DEFAULT_BACKUP_PREFIX}{}.agamemlock",
+        now.format("%Y-%m-%d")
+    )
 }
 
 // ── Internals ────────────────────────────────────────────────────────────────
@@ -366,6 +381,12 @@ fn restore_with_reencrypt_inner(
         &EncodeOptions::plain(backup_uuid, backup_vault_name),
     )?;
 
+    // `BUG-28`: an interrupted save beside the vault is the user's data too, and
+    // `atomic_write` below stages the restored vault at that very path. Where it
+    // *is* the vault — the live file is missing or cannot be read — it is put in
+    // place first, so that the safety copy is of it and not of a damaged file.
+    let _ = crate::vault::recovery::recover_interrupted_save_in(vault_dir_path);
+
     // Safety backup of the current vault (skipped if none exists yet).
     // Never over an earlier safety copy of the same name — see
     // `storage::copy_to_unclaimed_name`. With no current vault nothing is
@@ -383,6 +404,15 @@ fn restore_with_reencrypt_inner(
     if present {
         safety_path = crate::vault::storage::copy_to_unclaimed_name(&current, &safety_path)
             .map_err(|e| format!("cannot create safety backup: {e}"))?;
+    }
+    // …and one still there waits for an unlock to choose between the two. This
+    // restore is replacing both, so it keeps both.
+    if crate::vault::recovery::holds_an_interrupted_save_in(vault_dir_path) {
+        crate::vault::storage::copy_to_unclaimed_name(
+            &vault_dir_path.join(crate::vault::storage::VAULT_TMP),
+            &safety_backup_path(vault_dir_path),
+        )
+        .map_err(|e| format!("cannot create safety backup: {e}"))?;
     }
 
     // Atomically replace the vault.
@@ -711,6 +741,54 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `BUG-28`: a restore replaces the vault, and what it replaces it keeps —
+    /// an interrupted save beside it included, since the restored vault is staged
+    /// at that very path. With a readable vault in place both are copied aside.
+    /// Where the live file is the scrubbed half of that save, the save is the
+    /// vault: it is what the safety copy holds, and the damage goes to `.bak`.
+    #[test]
+    fn a_restore_keeps_an_interrupted_save() {
+        for live_is_scrubbed in [false, true] {
+            let (dir, vault_data_dir, src_path) =
+                restore_fixture(&format!("keeps_interrupted_{live_is_scrubbed}"));
+            let live_path = vault_data_dir.join(VAULT_FILE);
+            let live = std::fs::read(&live_path).unwrap();
+            let save = encode_vault_with_password(
+                MASTER,
+                &VaultPayload::new(1),
+                &EncodeOptions::plain(TEST_UUID, None),
+            )
+            .unwrap();
+            std::fs::write(vault_data_dir.join(crate::vault::storage::VAULT_TMP), &save).unwrap();
+            if live_is_scrubbed {
+                std::fs::write(&live_path, vec![0u8; live.len()]).unwrap();
+            }
+
+            let safety = restore_at(&vault_data_dir, &src_path, MASTER, MASTER).unwrap();
+
+            let mut kept: Vec<Vec<u8>> = leftover_vault_files_in(&vault_data_dir)
+                .iter()
+                .map(|path| std::fs::read(path).unwrap())
+                .collect();
+            kept.sort();
+            let mut expected = if live_is_scrubbed {
+                vec![vec![0u8; live.len()], save.clone()]
+            } else {
+                vec![live.clone(), save.clone()]
+            };
+            expected.sort();
+            assert!(kept == expected, "scrubbed: {live_is_scrubbed}");
+            let named = std::fs::read(&safety).unwrap();
+            assert!(
+                named == if live_is_scrubbed { save } else { live },
+                "the copy the user is told about is not of their vault"
+            );
+            let restored = decode_vault_real(MASTER, &std::fs::read(&live_path).unwrap()).unwrap();
+            assert_eq!(restored.notes.len(), 2);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
     /// With every safety-copy name for this second and the next taken, the
     /// restore ends in an error — it does not loop — and the vault is untouched.
     #[test]
@@ -974,6 +1052,25 @@ mod tests {
             DEFAULT_BACKUP_PREFIX.len() + "2026-01-01".len() + ".agamemlock".len(),
             "{name}"
         );
+    }
+
+    /// `BUG-40`: the date in the name is the day it is for the user, on either
+    /// side of midnight in UTC.
+    #[test]
+    fn the_default_backup_name_carries_the_local_date() {
+        for (moment, day) in [
+            // Half past eight in the morning in Tokyo.
+            ("2026-12-23T08:30:00+09:00", "2026-12-23"),
+            // Five in the afternoon in Los Angeles.
+            ("2026-12-22T17:00:00-08:00", "2026-12-22"),
+            ("2026-12-22T12:00:00+00:00", "2026-12-22"),
+        ] {
+            assert_eq!(
+                vault_backup_name_on(DateTime::parse_from_rfc3339(moment).unwrap()),
+                format!("agamemlock-backup-{day}.agamemlock"),
+                "{moment}"
+            );
+        }
     }
 
     /// The default filename says nothing about the vault it came from.
@@ -2328,5 +2425,28 @@ mod tests {
         assert_eq!(live.section_names.name(Section::Indigo), "Private");
 
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// A backup made by the released 4.0.0 opens the way the Restore dialog opens
+    /// it. The file, and why it is never regenerated: `stress::old_files`.
+    #[test]
+    fn a_backup_written_by_4_0_0_opens() {
+        use crate::stress::old_files::{assert_the_same, what_4_0_0_wrote};
+
+        let opened = match crate::jobs::run(crate::jobs::Job::OpenBackup {
+            password: zeroize::Zeroizing::new("Golden-Backup-4.0.0!".to_owned()),
+            recovery_code: Some(RecoveryCode::parse("2HM7B-M134B-NJBVW-RA13T-NCNCN-ES").unwrap()),
+            backup_bytes: include_bytes!("../stress/testdata/backup-4.0.0.bin").to_vec(),
+        }) {
+            crate::jobs::Outcome::OpenBackup(opened) => {
+                opened.expect("this build cannot open a backup written by 4.0.0")
+            }
+            _ => panic!("the wrong outcome came back"),
+        };
+
+        // The one thing a backup leaves out: the custom tag names.
+        let mut expected = what_4_0_0_wrote();
+        expected.section_names = crate::notes::model::SectionNames::default();
+        assert_the_same(&opened, &expected);
     }
 }

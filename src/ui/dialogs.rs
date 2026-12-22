@@ -717,6 +717,8 @@ pub fn password_field(
             // the lock screen. Here, in the one helper every password box goes
             // through, so no box can be added without it.
             crate::ui::clear_undo_history(ui.ctx(), field_id);
+            // SECURITY (`SEC-04`): the keys come here directly, masked or not.
+            crate::ui::refuse_input_method(ui, &resp);
             let eye = ui.add_enabled(
                 interactive,
                 egui::Button::new(
@@ -1166,6 +1168,7 @@ pub fn autolock_label(minutes: u16) -> String {
 /// Returns `None` for a non-positive timestamp — a vault or note written before
 /// the field it comes from was populated — because "01/01/1970" reports a date
 /// the user is then left to interpret. Every caller renders [`UNKNOWN`] instead.
+/// So does a Windows that cannot say what its timezone is ([`in_zone`]).
 ///
 /// [`chrono::FixedOffset`] is still the return type, so the callers do not have
 /// to name `chrono::Local`'s own offset type: `DateTime::fixed_offset` converts
@@ -1177,8 +1180,34 @@ pub fn display_time(ts: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     if ts <= 0 {
         return None;
     }
-    let utc = chrono::DateTime::from_timestamp(ts, 0)?;
-    Some(utc.with_timezone(&chrono::Local).fixed_offset())
+    in_zone(&chrono::Local, chrono::DateTime::from_timestamp(ts, 0)?)
+}
+
+/// `utc` as `zone` writes it, or `None` when the operating system has no rules
+/// for `zone` in that year.
+///
+/// `BUG-44`: `chrono` asks Windows for the rules with
+/// `GetTimeZoneInformationForYear`, a call that can fail. The conversion from UTC
+/// has no way to say so and panics, and a panic ends the release build: the first
+/// note opened would have closed the application, on every start. Seen under Wine,
+/// which has no list of timezones there; Windows Server 2022 and 2025 answered
+/// even when the registry named a timezone they do not have.
+///
+/// The conversion the other way does say so, with the answer it also gives for an
+/// hour that the clocks skipped. Hence two days half a year apart: no year skips
+/// both.
+fn in_zone<Z: chrono::TimeZone>(
+    zone: &Z,
+    utc: chrono::DateTime<chrono::Utc>,
+) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::Datelike as _;
+
+    let has_rules = [1, 7].into_iter().any(|month| {
+        chrono::NaiveDate::from_ymd_opt(utc.year(), month, 1)
+            .and_then(|day| day.and_hms_opt(12, 0, 0))
+            .is_some_and(|noon| zone.offset_from_local_datetime(&noon).earliest().is_some())
+    });
+    has_rules.then(|| utc.with_timezone(zone).fixed_offset())
 }
 
 /// `ts` in the application's one date format, `DD/MM/YY HH:MM`, in this
@@ -2017,11 +2046,7 @@ pub fn show_change_password_dialog(
         // the rules.
         password_recommendation(ui);
         window::text(ui, t().change_pw_warning, DANGER);
-        window::slot(ui, CHANGE_PW_ERROR_ROWS, |ui| {
-            if let Some(err) = error {
-                window::text(ui, err, DANGER);
-            }
-        });
+        window::error_slot(ui, CHANGE_PW_ERROR_ROWS, error.unwrap_or(""));
         let ready = !current_buf.is_empty()
             && password_requirements_met(new_buf)
             && !confirm_buf.is_empty();
@@ -2727,19 +2752,19 @@ pub fn show_restore_password_dialog(
                         .hint_text(t().restore_code_hint)
                         .desired_width(f32::INFINITY),
                 );
-                // SECURITY (`SEC-01`): the code is the second secret of a
-                // backup, and it gets the password box's treatment — no undo
-                // history for Ctrl+Z to bring back once the buffer is wiped.
+                // SECURITY (`SEC-01`, `SEC-04`): the code is the second secret of
+                // a backup, and it gets the password box's treatment — no undo
+                // history for Ctrl+Z to bring back once the buffer is wiped, and
+                // no input method that sees it first.
                 crate::ui::clear_undo_history(ui.ctx(), code.id);
+                crate::ui::refuse_input_method(ui, &code);
             });
         }
         // The error line and the lockout warning share one reserved block,
         // under the fields and above the button: the last thing read before
         // the next guess is made.
-        window::slot(ui, RESTORE_PW_ERROR_ROWS + 1, |ui| {
-            if !view.error.is_empty() {
-                window::text(ui, view.error, DANGER);
-            }
+        let warned = usize::from(lockout_warning(view.failed_attempts).is_some());
+        window::error_slot_over(ui, RESTORE_PW_ERROR_ROWS + 1, view.error, warned, |ui| {
             draw_lockout_warning(ui, view.failed_attempts);
         });
         // Busy wins over the countdown, and the countdown over the name.
@@ -2836,11 +2861,7 @@ pub fn show_restore_new_password_dialog(
                 .color(TEXT)
                 .size(window::BODY_FONT),
         );
-        window::slot(ui, RESTORE_NEW_PW_ERROR_ROWS, |ui| {
-            if !error.is_empty() {
-                window::text(ui, error.as_str(), DANGER);
-            }
-        });
+        window::error_slot(ui, RESTORE_NEW_PW_ERROR_ROWS, error);
         // Gated on the checklist, like every other place a new master password
         // is chosen, and on the acknowledgement (`L4`).
         let ready = password_requirements_met(new_pw_buf) && !confirm_buf.is_empty() && *understood;
@@ -2921,11 +2942,7 @@ pub fn show_backup_password_dialog(
             error.clear();
         }
         window::text(ui, t().backup_warning, DANGER);
-        window::slot(ui, BACKUP_ERROR_ROWS, |ui| {
-            if !error.is_empty() {
-                window::text(ui, error.as_str(), DANGER);
-            }
-        });
+        window::error_slot(ui, BACKUP_ERROR_ROWS, error);
         let ready = password_requirements_met(pw_buf) && !confirm_buf.is_empty();
         let button = footer.add_enabled(
             ready,
@@ -3363,11 +3380,7 @@ fn enable_tpm_step(ui: &mut egui::Ui, step: usize, password_buf: &mut String, er
             true,
         );
         window::focus_first(ui, &resp, "enable_tpm", 1);
-        window::slot(ui, TPM_ERROR_ROWS, |ui| {
-            if let Some(err) = error {
-                window::text(ui, err, DANGER);
-            }
-        });
+        window::error_slot(ui, TPM_ERROR_ROWS, error.unwrap_or(""));
     }
 }
 
@@ -3432,11 +3445,7 @@ pub fn show_disable_tpm_dialog(
                 true,
             );
             window::focus_first(ui, &resp, "disable_tpm", 0);
-            window::slot(ui, TPM_ERROR_ROWS, |ui| {
-                if let Some(err) = error {
-                    window::text(ui, err, DANGER);
-                }
-            });
+            window::error_slot(ui, TPM_ERROR_ROWS, error.unwrap_or(""));
         }
         press = window::step_footer(
             footer,
@@ -3544,11 +3553,7 @@ pub fn show_capture_dialog(
             true,
         );
         window::focus_first(ui, &resp, id, 0);
-        window::slot(ui, TPM_ERROR_ROWS, |ui| {
-            if let Some(err) = error {
-                window::text(ui, err, DANGER);
-            }
-        });
+        window::error_slot(ui, TPM_ERROR_ROWS, error.unwrap_or(""));
         press = window::step_footer(
             footer,
             at,
@@ -4459,6 +4464,51 @@ mod tests {
         assert_eq!(shown.naive_local(), local.naive_local());
         assert_eq!(shown.offset(), local.offset());
         assert_eq!(shown.timestamp(), TS, "the instant must not move");
+    }
+
+    /// `BUG-44`: a Windows with no rules for its own timezone gets no date, and
+    /// the application goes on.
+    #[test]
+    fn a_timezone_without_rules_has_no_display_time() {
+        use chrono::{FixedOffset, LocalResult, NaiveDate, NaiveDateTime, TimeZone};
+
+        /// `chrono::Local` on such a machine, as the vendored `chrono` has it.
+        #[derive(Clone)]
+        struct NoRules;
+        impl TimeZone for NoRules {
+            type Offset = FixedOffset;
+            fn from_offset(_: &FixedOffset) -> Self {
+                Self
+            }
+            fn offset_from_local_date(&self, _: &NaiveDate) -> LocalResult<FixedOffset> {
+                LocalResult::None
+            }
+            fn offset_from_local_datetime(&self, _: &NaiveDateTime) -> LocalResult<FixedOffset> {
+                LocalResult::None
+            }
+            fn offset_from_utc_date(&self, _: &NaiveDate) -> FixedOffset {
+                LocalResult::None.unwrap()
+            }
+            fn offset_from_utc_datetime(&self, _: &NaiveDateTime) -> FixedOffset {
+                LocalResult::None.unwrap()
+            }
+        }
+
+        let utc = chrono::DateTime::from_timestamp(1_710_027_000, 0).unwrap();
+        assert!(in_zone(&NoRules, utc).is_none());
+    }
+
+    /// …and a machine that has them gets a date in every year, whichever hours
+    /// its clocks skip.
+    #[test]
+    fn every_year_ahead_has_a_display_time() {
+        const YEAR: i64 = 31_556_952;
+        for year in 1..=150 {
+            for part in 0..12 {
+                let ts = year * YEAR + part * (YEAR / 12);
+                assert_eq!(display_time(ts).map(|shown| shown.timestamp()), Some(ts));
+            }
+        }
     }
 
     /// A timestamp that says nothing renders as nothing — the callers paint a
@@ -7607,6 +7657,83 @@ mod tests {
             buf.is_empty(),
             "Ctrl+Z put a wiped password back into the box: {buf:?}"
         );
+    }
+
+    /// `SEC-04`: a box for a secret asks Windows for no input method, which would
+    /// show, remember and perhaps send away what is typed in it. The restore window
+    /// has both kinds, the password's, masked and with the eye held down, and the
+    /// recovery code's. An ordinary box asks for one.
+    #[test]
+    fn a_box_for_a_secret_asks_for_no_input_method() {
+        /// Whether that pass asked for an input method. Without the keyboard no
+        /// box asks for one, so that has to be somewhere.
+        fn asks(ctx: &egui::Context, out: &egui::FullOutput) -> bool {
+            assert!(
+                ctx.memory(egui::Memory::focused).is_some(),
+                "no box has the keyboard"
+            );
+            out.platform_output.ime.is_some()
+        }
+
+        let context = ctx();
+        let mut note = String::new();
+        let mut ordinary = |ctx: &egui::Context| {
+            egui::Area::new(egui::Id::new("ordinary")).show(ctx, |ui| {
+                ui.text_edit_singleline(&mut note).request_focus();
+            });
+        };
+        let _ = run(&context, Vec::new(), &mut ordinary);
+        let out = run(&context, Vec::new(), &mut ordinary);
+        assert!(asks(&context, &out), "an ordinary box asks for none");
+
+        let context = ctx();
+        let (mut pw, mut code) = (String::new(), String::new());
+        let mut show = |ctx: &egui::Context| {
+            let view = RestorePasswordView {
+                vault_name: "v",
+                file_date: "",
+                needs_recovery_code: true,
+                error: "",
+                delay_remaining: None,
+                failed_attempts: 0,
+                busy: None,
+                from_settings: false,
+                placement: AREA,
+            };
+            let _ = show_restore_password_dialog(ctx, &view, &mut pw, &mut code);
+        };
+        let _ = run(&context, Vec::new(), &mut show);
+        let out = run(&context, Vec::new(), &mut show);
+        let hint = |hint: &str| at(&out, hint).expect("the box shows its hint").center();
+        let boxes = [
+            hint(crate::i18n::t().restore_code_hint),
+            hint(crate::i18n::t().common_backup_password_hint),
+        ];
+        let eye = at(&out, "\u{1F441}").expect("the eye is there").center();
+        for (what, pos) in ["the recovery code", "the password"].into_iter().zip(boxes) {
+            let [press, release] = click_events(pos);
+            let _ = run(&context, press, &mut show);
+            let _ = run(&context, release, &mut show);
+            let typed = run(
+                &context,
+                vec![egui::Event::Text("Abc-1".to_owned())],
+                &mut show,
+            );
+            assert!(!asks(&context, &typed), "{what} asks for an input method");
+        }
+        let [hold, _] = click_events(eye);
+        let _ = run(&context, hold, &mut show);
+        let revealed = run(&context, Vec::new(), &mut show);
+        assert!(
+            at(&revealed, "Abc-1").is_some_and(|text| text.center().y < boxes[0].y - 5.0),
+            "the password is not shown: {:?}",
+            texts(&revealed)
+        );
+        assert!(
+            !asks(&context, &revealed),
+            "the password in plain sight asks for an input method"
+        );
+        assert_eq!((pw.as_str(), code.as_str()), ("Abc-1", "Abc-1"));
     }
 
     /// The overrides are scoped to the widget: a label added after one is still

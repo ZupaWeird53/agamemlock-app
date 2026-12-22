@@ -69,11 +69,12 @@ fn read(rel: &str) -> String {
 /// Every packaging file that could carry a version literal.
 ///
 /// Six until `REL-01` (2026-12-06) removed the Inno Setup script and its two
-/// PowerShell companions with the installer channel; the three left are every
-/// packaging file there is.
-const PACKAGING_FILES: [&str; 3] = [
+/// PowerShell companions with the installer channel; these are every packaging
+/// file there is.
+const PACKAGING_FILES: [&str; 4] = [
     "packaging/msix/AppxManifest.xml",
     "packaging/msix/build-msix.ps1",
+    "packaging/check-runtime.ps1",
     ".github/workflows/release.yml",
 ];
 
@@ -135,17 +136,23 @@ fn no_packaging_file_hardcodes_the_version() {
 fn the_declared_file_associations_match_what_the_application_accepts() {
     /// The extensions `src/main.rs` will take `argv[1]` as.
     ///
-    /// Read off the one statement that decides it, so a second accepted
-    /// extension added to that filter is picked up whatever shape it is written
-    /// in — a `matches!` with alternatives, or a second `Some(..)` comparison.
+    /// Read off the one function that decides it, every string in its body, so
+    /// a second accepted extension added there is picked up whatever shape it is
+    /// written in — a `matches!` with alternatives, or a second comparison.
     fn accepted() -> Vec<String> {
-        let source = read("src/main.rs");
-        let line = source
-            .lines()
-            .find(|line| line.contains("p.extension()"))
-            .expect("main.rs no longer filters argv[1] by extension");
+        // As LF: a Windows checkout has CRLF, where `\n}\n` never matches.
+        let source = read("src/main.rs").replace("\r\n", "\n");
+        assert!(
+            source.contains("std::env::args_os().nth(1).and_then(exchange_file)"),
+            "main.rs no longer takes argv[1] through `exchange_file`"
+        );
+        let body = source
+            .split_once("\nfn exchange_file(")
+            .and_then(|(_, after)| after.split_once("\n}\n"))
+            .expect("main.rs no longer filters argv[1] by extension")
+            .0;
         let mut out = Vec::new();
-        let mut rest = line;
+        let mut rest = body;
         while let Some(open) = rest.find('"') {
             rest = &rest[open + 1..];
             let Some(close) = rest.find('"') else { break };
@@ -154,7 +161,7 @@ fn the_declared_file_associations_match_what_the_application_accepts() {
         }
         assert!(
             !out.is_empty(),
-            "main.rs's extension filter names no extension: {line}"
+            "main.rs's extension filter names no extension: {body}"
         );
         out.sort();
         out
@@ -478,7 +485,7 @@ fn l2_every_description_states_the_users_responsibility_for_use_and_the_licence(
 /// exchange file are not recorded in Recent, Quick Access or a jump list.
 ///
 /// `rfd` creates the dialogs and offers no option for it, so its vendored copy
-/// is patched (`.cargo/config.toml`, "ONE LOCAL PATCH"): every new dialog gets
+/// is patched (`.cargo/config.toml`, "LOCAL PATCHES"): every new dialog gets
 /// `FOS_DONTADDTORECENT` on top of its default options, and every later
 /// `SetOptions` keeps it. A re-vendor silently undoes the patch, which is what
 /// this test is for. What the flag does not cover — the dialog's own
@@ -526,6 +533,187 @@ fn n1_file_dialogs_never_add_to_windows_recent_items() {
                  the N1 patch does not cover"
             );
         }
+    }
+}
+
+/// `CI-05`: the vendored `egui-wgpu` still has its two local patches
+/// (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Neither shows in a build that lost it. Without the first the window flashes
+/// when it is activated; without the second a graphics driver update ends the
+/// application, with whatever was typed and not saved (`BUG-26`).
+/// `ui::device_loss` exercises the second where there is a desktop to do it on;
+/// this holds everywhere, and names the file to look at.
+#[test]
+fn the_painter_keeps_its_two_local_patches() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"egui-wgpu\"\nversion = \"0.36.2\"\n"),
+        "egui-wgpu is no longer 0.36.2: re-apply both patches to the new vendored \
+         version and point this test at it"
+    );
+    for (file, needles) in [
+        (
+            "winit.rs",
+            &[
+                "if surface_state.configured == Some((width, height)) {",
+                "renderer.try_update_buffers(",
+                "keep_texture(&mut self.textures, id, image_delta);",
+                "for (id, texture) in &self.textures {",
+                "if let Some(why) = self.failure() {\n            self.start_over(why);",
+                "if render_state.failure.get().is_some() || surface_state.configured.is_none() {",
+            ][..],
+        ),
+        ("renderer.rs", &["pub fn try_update_buffers("][..]),
+        ("lib.rs", &["let failure = note_failures_of(&device);"][..]),
+    ] {
+        let path = format!("vendor/egui-wgpu-0.36.2/src/{file}");
+        let source = read(&path).replace("\r\n", "\n");
+        for needle in needles {
+            assert!(
+                source.contains(needle),
+                "{path} has lost a local patch: {needle:?} is not in it"
+            );
+        }
+    }
+    // The other half of `BUG-26` is on this side: see the comment there.
+    assert!(
+        read("src/app.rs").contains("frame.wgpu_render_state = None;"),
+        "App::logic keeps eframe's handle to the graphics device"
+    );
+}
+
+/// `BUG-46`: the vendored `winit` still forgets where the pointer was once it has
+/// left the window (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Without that, a click made on the pixel the pointer left from reaches nobody.
+/// `ui::device_loss` asks a real window on Windows; this holds everywhere.
+#[test]
+fn a_pointer_that_comes_back_is_reported_again() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"winit\"\nversion = \"0.30.13\"\n"),
+        "winit is no longer 0.30.13: re-apply the BUG-46 patch to the new vendored \
+         version, if it still needs it, and point this test at it"
+    );
+    let path = "vendor/winit-0.30.13/src/platform_impl/windows/event_loop.rs";
+    let source = read(path).replace("\r\n", "\n");
+    let left = source
+        .split("\n        WM_MOUSELEAVE => {\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n        },\n").next())
+        .unwrap_or_else(|| panic!("{path} no longer answers WM_MOUSELEAVE"));
+    assert!(
+        left.contains("w.mouse.last_position = None;"),
+        "{path} has lost the BUG-46 patch"
+    );
+}
+
+/// `BUG-53`, `BUG-57`: the vendored `winit` still works the size of a window out from the
+/// one it was asked to have, tells Windows this size before the scale changes, and does
+/// not push the window back to the screen it comes from (`.cargo/config.toml`, "LOCAL
+/// PATCHES").
+///
+/// Without that, Windows 11 leaves a title bar alone of a window that was minimized while
+/// the scale of the screen changed, and one that is dragged to a screen with another
+/// scale becomes too small, and larger with every way back. Neither can be mended by
+/// hand. `ui::device_loss` asks a real window on Windows; this holds everywhere.
+#[test]
+fn a_window_keeps_its_size_when_the_scale_changes() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"winit\"\nversion = \"0.30.13\"\n"),
+        "winit is no longer 0.30.13: re-apply the BUG-53 and BUG-57 patches to the new \
+         vendored version, if it still needs them, and point this test at it"
+    );
+    let windows = "vendor/winit-0.30.13/src/platform_impl/windows";
+    let path = format!("{windows}/event_loop.rs");
+    let source = read(&path).replace("\r\n", "\n");
+    for (message, needle) in [
+        ("WM_SIZE", "w.remember_inner_size(physical_size.into());"),
+        (
+            "WM_GETDPISCALEDSIZE",
+            "window_state.inner_size_at(dpi_to_scale_factor(dpi))",
+        ),
+        (
+            "WM_DPICHANGED",
+            "window_state.inner_size_at(new_scale_factor)",
+        ),
+        (
+            "WM_DPICHANGED",
+            "MonitorFromRect(&suggested_rect, MONITOR_DEFAULTTONEAREST)",
+        ),
+    ] {
+        let answer = source
+            .split(&format!("\n        {message} => {{\n"))
+            .nth(1)
+            .and_then(|rest| rest.split("\n        },\n").next())
+            .unwrap_or_else(|| panic!("{path} no longer answers {message}"));
+        assert!(
+            answer.contains(needle),
+            "{path} has lost a local patch in its answer to {message}: {needle}"
+        );
+    }
+    // The size it is made with, and one it is given later.
+    let path = format!("{windows}/window.rs");
+    let source = read(&path);
+    for window in ["win", "self"] {
+        let needle = format!(" {window}.window_state_lock().remember_inner_size(size);");
+        assert!(
+            source.contains(&needle),
+            "{path} has lost a local patch:{needle}"
+        );
+    }
+}
+
+/// `BUG-50`: the vendored `wgpu-hal` still keeps the table a shader looks its sampler
+/// up in where a processor can cache it (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Nothing looks wrong without that: on a machine that has no graphics card, every
+/// frame takes about ten times the processor time it has to.
+#[test]
+fn a_software_renderer_finds_its_samplers_in_cached_memory() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"wgpu-hal\"\nversion = \"30.0.1\"\n"),
+        "wgpu-hal is no longer 30.0.1: re-apply the BUG-50 patch to the new vendored \
+         version, if it still needs it, and point this test at it"
+    );
+    let path = "vendor/wgpu-hal-30.0.1/src/dx12/device.rs";
+    let source = read(path).replace("\r\n", "\n");
+    let table = source
+        .split("(Internal Sampler Index Buffer)")
+        .nth(1)
+        .and_then(|rest| rest.split(".create_buffer(&buffer_desc)").next())
+        .unwrap_or_else(|| panic!("{path} no longer makes a sampler index buffer"));
+    assert!(
+        table.contains(
+            "cache_coherent: true,\n                        } => wgt::BufferUses::MAP_READ,"
+        ),
+        "{path} has lost the BUG-50 patch"
+    );
+}
+
+/// `BUG-25`: `app::is_a_font` asks a Windows font file the question egui will ask
+/// it, which holds only while both use one parser. One `skrifa` in `Cargo.lock`
+/// is that: `epaint` and this package then share it.
+#[test]
+fn the_font_check_uses_the_parser_egui_uses() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert_eq!(
+        lock.matches("name = \"skrifa\"\n").count(),
+        1,
+        "two versions of skrifa: name the one epaint uses in Cargo.toml"
+    );
+    for package in ["agamemlock", "epaint"] {
+        let entry = lock
+            .split("\n[[package]]\n")
+            .find(|entry| entry.starts_with(&format!("name = \"{package}\"\n")))
+            .unwrap_or_else(|| panic!("{package} is not in Cargo.lock"));
+        assert!(
+            entry.contains("\n \"skrifa\",\n"),
+            "{package} does not use skrifa: app::is_a_font no longer asks what egui asks"
+        );
     }
 }
 
@@ -2417,7 +2605,7 @@ fn the_documents_state_the_version_cargo_builds() {
 /// list against the `#[cfg(test)] mod` declarations in both directions, so a
 /// test-only file wired in without the gate fails, and so does a file left here
 /// after it became production code.
-const TEST_ONLY_FILES: [&str; 21] = [
+const TEST_ONLY_FILES: [&str; 23] = [
     "backup/secure_exchange_stress.rs",
     "docs.rs",
     "i18n/tests.rs",
@@ -2433,10 +2621,12 @@ const TEST_ONLY_FILES: [&str; 21] = [
     "stress/lock_machine.rs",
     "stress/machine_counter.rs",
     "stress/mod.rs",
+    "stress/old_files.rs",
     "stress/recovery.rs",
     "stress/replay_and_names.rs",
     "stress/unlock_writes.rs",
     "stress/vault_decode.rs",
+    "ui/device_loss.rs",
     "ui/identity_dialog_stress.rs",
     "ui/main_window_stress.rs",
 ];
@@ -2495,6 +2685,8 @@ const TEST_ONLY_FILES: [&str; 21] = [
 ///   does once it is set, which is the half that decides whether the vault is
 ///   sealed. Without the door there would be no test of `M-16` on any platform
 ///   this repository builds on. It sets one bit and reads nothing.
+///   `signal_session_end_for_test` beside it is the same door for the end of
+///   the session (`BUG-27`).
 /// * `security::clipboard::exclusion_writes_on_this_thread` — the same shape
 ///   again, one layer over: a `#[cfg(test)]` statement inside
 ///   `write_excluded_from_history` increments a thread-local, and this reads it.
@@ -2541,7 +2733,13 @@ const TEST_ONLY_FILES: [&str; 21] = [
 /// * `i18n::en_catalogue` — hands a test the English catalogue to compare a
 ///   language with, or to make the pseudo-language from; read-only, and
 ///   `#[cfg(test)]` keeps it out of every build that ships.
-const TEST_ONLY_DOORS: [(&str, &str); 29] = [
+/// * `ui::file_window::asked_for` — reads which operation is waiting for a file
+///   (`SEC-03`). Read-only.
+/// * `ui::file_window::answer_for_test` — answers Windows' file window in the
+///   user's place. The window itself needs a desktop and somebody at it; what it
+///   opens is only the answer, and everything done with one is the production
+///   `take_answer`.
+const TEST_ONLY_DOORS: [(&str, &str); 32] = [
     ("app.rs", "copied_text_of"),
     ("app.rs", "settle_pending_job"),
     ("app.rs", "settled"),
@@ -2574,8 +2772,11 @@ const TEST_ONLY_DOORS: [(&str, &str); 29] = [
         "recovery_code_writes_on_this_thread",
     ),
     ("security/crash_guard.rs", "is_registered"),
+    ("security/session_lock.rs", "signal_session_end_for_test"),
     ("security/session_lock.rs", "signal_session_lock_for_test"),
     ("security/single_instance.rs", "into_guard"),
+    ("ui/file_window.rs", "answer_for_test"),
+    ("ui/file_window.rs", "asked_for"),
     ("ui/note_editor.rs", "editor_id_for_test"),
     ("ui/window.rs", "fit_of"),
     ("vault/storage.rs", "adopt_rewritten"),
@@ -3168,7 +3369,7 @@ fn rust_sources_under_src() -> Vec<String> {
 }
 
 /// Whether `rel` is one of the files that exist only for the test binary.
-fn is_test_only(rel: &str) -> bool {
+pub(crate) fn is_test_only(rel: &str) -> bool {
     TEST_ONLY_FILES.contains(&rel)
 }
 
@@ -3776,6 +3977,56 @@ fn toml_table<'a>(manifest: &'a str, header: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// `BUG-42`: the shipped executables start on a computer that has Windows and
+/// nothing else.
+///
+/// An MSVC build imports `VCRUNTIME140.dll` unless the C runtime is linked in, and
+/// Windows does not include it. Neither did the package, nor did its manifest
+/// name the framework that brings it, and nothing here could have noticed: every
+/// computer that builds or certifies AgamemLock has the DLL. So what is held is
+/// that both architectures link it in, that nothing replaces those flags — a
+/// `RUSTFLAGS` variable does, silently — and that the executables themselves are
+/// looked at wherever one is built to be handed out.
+#[test]
+fn the_shipped_executables_need_nothing_that_windows_lacks() {
+    let config = read(".cargo/config.toml");
+    for triple in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
+        let table = toml_table(&config, &format!("[target.{triple}]"));
+        assert!(
+            table.contains(&r#"rustflags = ["-C", "target-feature=+crt-static"]"#),
+            ".cargo/config.toml no longer links the C runtime into the {triple} \
+             executables: they would need VCRUNTIME140.dll, which is not part of \
+             Windows"
+        );
+    }
+
+    for (rel, check) in [
+        (
+            "packaging/msix/build-msix.ps1",
+            r#"& "packaging\check-runtime.ps1" "target\$Triple\release\agamemlock.exe""#,
+        ),
+        (
+            ".github/workflows/release.yml",
+            r#".\packaging\check-runtime.ps1 "target\$env:TRIPLE\release\agamemlock.exe" "target\$env:TRIPLE\release\agamemlock-decrypt.exe""#,
+        ),
+        (
+            ".github/workflows/ci.yml",
+            r".\packaging\check-runtime.ps1 target\release\agamemlock.exe target\release\agamemlock-decrypt.exe",
+        ),
+    ] {
+        let source = read(rel);
+        assert!(
+            source.contains(check),
+            "{rel} hands out an executable nobody checked for DLLs that Windows \
+             does not have"
+        );
+        assert!(
+            !source.contains("RUSTFLAGS"),
+            "{rel} sets RUSTFLAGS, which replaces the flags in .cargo/config.toml"
+        );
+    }
+}
+
 /// Whether some line of `text` is `first` (trimmed) and the line after it
 /// starts with `then` — line by line, for the same CRLF reason as
 /// [`toml_table`].
@@ -4325,7 +4576,7 @@ fn the_crash_drill_is_absent_from_every_release_artefact() {
         line_then(
             &read("src/app.rs"),
             concat!("#[cfg(feature", " = \"crash-drill\")]"),
-            "crate::security::crash_drill::tick(self.vault.as_ref());"
+            "crate::security::crash_drill::tick(ctx, self.vault.as_ref());"
         ),
         "the crash drill is fed outside its feature"
     );
@@ -4349,8 +4600,8 @@ fn the_crash_drill_is_absent_from_every_release_artefact() {
 ///   chains the hook that was there before (the standard message still
 ///   reaches stderr), and neither catches nor swallows the panic;
 /// * the application is registered as the owner as soon as eframe builds it,
-///   and every call eframe makes into it — `logic`, `ui`, `clear_color` and
-///   `Drop` — holds the owner's turn.
+///   and every call eframe makes into it — `logic`, `ui`, `raw_input_hook`,
+///   `on_exit`, `clear_color` and `Drop` — holds the owner's turn.
 #[test]
 fn the_crash_report_protection_is_wired_and_terminates_as_before() {
     let manifest = read("Cargo.toml");
@@ -4411,6 +4662,8 @@ fn the_crash_report_protection_is_wired_and_terminates_as_before() {
     for entry in [
         "fn logic(&mut self",
         "fn ui(&mut self",
+        "fn raw_input_hook(&mut self",
+        "fn on_exit(&mut self",
         "fn clear_color(&self",
         "fn drop(&mut self)",
     ] {

@@ -353,23 +353,28 @@ impl Argon2Arena {
     /// figure: `block_count` is read off the [`Params`] the derivation will run
     /// under, which is what `fill_blocks` requires and refuses to run without.
     /// So the memory pre-flight standing in front of it still describes what is
-    /// about to be asked for, and the allocation failure mode is the one that
-    /// was always there rather than a new one.
+    /// about to be asked for.
+    ///
+    /// `None` when the allocator refuses (`BUG-29`). The pre-flight lets go of
+    /// its probe before this asks, so another program can take the memory in
+    /// between; `vec!` would then abort the process, which is the very thing
+    /// [`ensure_memory_available`] is there to prevent.
     ///
     /// `PRIV-01`: the array is registered with the crash guard for its whole
     /// life — zeroed by the panic wipe, left out of a Windows crash report — and
     /// forgotten in [`Drop`] after the wipe, before the free. It is not page
     /// locked (above), so it registers directly rather than through
     /// `memlock::lock_memory`.
-    fn zeroed(block_count: usize) -> Self {
-        let arena = Self {
-            blocks: vec![Block::default(); block_count],
-        };
+    fn zeroed(block_count: usize) -> Option<Self> {
+        let mut blocks: Vec<Block> = Vec::new();
+        blocks.try_reserve_exact(block_count).ok()?;
+        blocks.resize(block_count, Block::default());
+        let arena = Self { blocks };
         crate::security::crash_guard::register_secret(
             arena.blocks.as_ptr().cast(),
             std::mem::size_of_val(arena.blocks.as_slice()),
         );
-        arena
+        Some(arena)
     }
 
     /// The backing store, for the crate to fill.
@@ -502,7 +507,8 @@ pub fn derive_key(password: &[u8], salt: &[u8; 32], kdf: &KdfParams) -> Result<D
     // every exit path, the error one below included. The explicit `drop` is
     // there so that the wipe also precedes the key being returned, rather than
     // trailing the end of the scope.
-    let mut arena = Argon2Arena::zeroed(argon2.params().block_count());
+    let blocks = argon2.params().block_count();
+    let mut arena = Argon2Arena::zeroed(blocks).ok_or_else(|| not_enough_memory(kdf))?;
     let outcome = argon2.hash_password_into_with_memory(
         password,
         salt.as_ref(),
@@ -569,16 +575,36 @@ pub(crate) fn derivations_on_this_thread() -> usize {
 /// # Errors
 /// Returns a message naming the approximate requirement, for the UI to show.
 pub fn ensure_memory_available(kdf: &KdfParams) -> Result<(), String> {
-    let memory_mib = kdf.memory_mib();
+    #[cfg(test)]
+    if REFUSE_MEMORY.with(std::cell::Cell::get) {
+        return Err(not_enough_memory(kdf));
+    }
     let mut probe: Vec<u8> = Vec::new();
     let outcome = probe.try_reserve_exact(kdf.memory_bytes());
     drop(probe);
-    outcome.map_err(|_| {
-        format!(
-            "Not enough memory to unlock. AgamemLock needs about {memory_mib} MiB free to \
-             derive the vault key. Close some applications and try again."
-        )
-    })
+    outcome.map_err(|_| not_enough_memory(kdf))
+}
+
+/// What the user is told when `kdf`'s memory cannot be had.
+///
+/// One function, because it has two callers that mean one thing — the
+/// pre-flight above, and the allocation it stands in front of — and because
+/// [`known_answers`] tells a shortage of memory from a wrong answer by it.
+fn not_enough_memory(kdf: &KdfParams) -> String {
+    let memory_mib = kdf.memory_mib();
+    format!(
+        "Not enough memory to unlock. AgamemLock needs about {memory_mib} MiB free to \
+         derive the vault key. Close some applications and try again."
+    )
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: makes [`ensure_memory_available`] answer as a machine that
+    /// is out of memory does. No test can bring that about for real — Linux
+    /// overcommits, and a Windows runner has the memory. Private to this file,
+    /// and per thread, so it cannot reach a test running beside it.
+    static REFUSE_MEMORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Derives two independent subkeys from the master key via HMAC-SHA256
@@ -990,18 +1016,51 @@ const KAT_ALT_EXPECTED_KEY: [u8; OUTPUT_LEN] = [
 /// The second derivation is at [`KdfParams::MIN_M_COST`], t = 1, which is the
 /// cheapest profile a container may declare — a small fraction of the first.
 ///
-/// Returns `true` only if each derived key equals its vector.
+/// Returns `true` only if each derived key equals its vector. `false` does not
+/// by itself say the build is wrong: a caller about to say so asks
+/// [`known_answers`] first.
 #[must_use]
 pub fn selftest() -> bool {
-    let default_ok = match derive_key(KAT_PASSWORD, &KAT_SALT, &KdfParams::DEFAULT) {
-        Ok(key) => *key == KAT_EXPECTED_KEY,
-        Err(_) => false,
-    };
-    let alternate_ok = match derive_key(KAT_PASSWORD, &KAT_SALT, &KAT_ALT_PARAMS) {
-        Ok(key) => *key == KAT_ALT_EXPECTED_KEY,
-        Err(_) => false,
-    };
-    default_ok && alternate_ok
+    known_answers() == KnownAnswers::Matched
+}
+
+/// What running the two Argon2id vectors found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnownAnswers {
+    /// Each derived key is its vector's, byte for byte.
+    Matched,
+    /// A key came out different, or a derivation this build must be able to run
+    /// failed. The build's cryptography is not the one vaults were written with.
+    Mismatched,
+    /// `BUG-29`: a derivation could not get its memory, so nothing was compared
+    /// and nothing is known about the build. Carries the sentence for the user.
+    ///
+    /// Apart from [`Self::Mismatched`] because the two ask opposite things of
+    /// the reader. "This copy failed its self-test, reinstall it" is right for a
+    /// broken build and harmful on a sound one: uninstalling a Store application
+    /// deletes its data folder, and that is where the vault is.
+    NotEnoughMemory(String),
+}
+
+/// Runs both Argon2id vectors and says which of three things happened.
+///
+/// [`selftest`] is this with the last two told apart no further; everything its
+/// documentation says about what runs and what does not is about this function.
+#[must_use]
+pub fn known_answers() -> KnownAnswers {
+    for (params, expected) in [
+        (KdfParams::DEFAULT, KAT_EXPECTED_KEY),
+        (KAT_ALT_PARAMS, KAT_ALT_EXPECTED_KEY),
+    ] {
+        match derive_key(KAT_PASSWORD, &KAT_SALT, &params) {
+            Ok(key) if *key == expected => {}
+            Err(e) if e == not_enough_memory(&params) => {
+                return KnownAnswers::NotEnoughMemory(e);
+            }
+            Ok(_) | Err(_) => return KnownAnswers::Mismatched,
+        }
+    }
+    KnownAnswers::Matched
 }
 
 // ── HMAC-SHA256 and HKDF-SHA256 Known-Answer Tests ──────────────────────────
@@ -1190,56 +1249,30 @@ mod tests {
     /// The failure a user would see names the requirement and what to do — and
     /// the requirement is **the file's**, not a figure compiled in here.
     ///
-    /// The message cannot be produced on demand — the probe only fails when the
-    /// machine really cannot allocate — so the string is asserted where it is
-    /// built. What matters is that it is a sentence rather than an allocator
-    /// error, because the alternative this replaced was the process vanishing
-    /// with nothing printed at all.
+    /// What matters is that it is a sentence rather than an allocator error,
+    /// because the alternative this replaced was the process vanishing with
+    /// nothing printed at all. That the pre-flight answers with this sentence is
+    /// `a_shortage_of_memory_is_not_a_failed_vector`.
     #[test]
     fn the_out_of_memory_message_names_the_figure_the_file_declares() {
-        // The one expression the code uses, applied to three different profiles.
-        let message_for = |kdf: &KdfParams| {
-            let memory_mib = kdf.memory_mib();
-            format!(
-                "Not enough memory to unlock. AgamemLock needs about {memory_mib} MiB free to \
-                 derive the vault key. Close some applications and try again."
-            )
-        };
-
-        let default = message_for(&KdfParams::DEFAULT);
+        let default = not_enough_memory(&KdfParams::DEFAULT);
         assert!(default.contains("256 MiB"), "{default}");
         assert!(default.contains("Close some applications"), "{default}");
         assert!(!default.contains("alloc"), "{default}");
 
         // A file written at another cost says *its* figure. A hardcoded 256
         // would fail both of these.
-        let ceiling = message_for(&KdfParams {
+        let ceiling = not_enough_memory(&KdfParams {
             m_cost: KdfParams::MAX_M_COST,
             ..KdfParams::DEFAULT
         });
         assert!(ceiling.contains("1024 MiB"), "{ceiling}");
         assert!(!ceiling.contains("256 MiB"), "{ceiling}");
-        let floor = message_for(&KdfParams {
+        let floor = not_enough_memory(&KdfParams {
             m_cost: KdfParams::MIN_M_COST,
             ..KdfParams::DEFAULT
         });
         assert!(floor.contains("64 MiB"), "{floor}");
-
-        // …and it is the one the code actually produces: built from the same
-        // expression, so a reworded message fails here.
-        let produced = {
-            let memory_mib = KdfParams::DEFAULT.memory_mib();
-            let mut probe: Vec<u8> = Vec::new();
-            let outcome = probe.try_reserve_exact(usize::MAX);
-            drop(probe);
-            outcome.map_err(|_| {
-                format!(
-                    "Not enough memory to unlock. AgamemLock needs about {memory_mib} MiB free \
-                     to derive the vault key. Close some applications and try again."
-                )
-            })
-        };
-        assert!(produced.is_err(), "usize::MAX must not be reservable");
     }
 
     /// The lines of a top-level item, from the one that opens it to the `}`
@@ -1408,7 +1441,7 @@ mod tests {
             .checked_sub(1)
             .expect("the parameters need at least one block");
 
-        let mut arena = Argon2Arena::zeroed(short);
+        let mut arena = Argon2Arena::zeroed(short).expect("a small working set");
         for block in arena.blocks_mut() {
             block.as_mut().fill(0xA5A5_A5A5_A5A5_A5A5);
         }
@@ -1598,7 +1631,7 @@ mod tests {
                 best_derive = best_derive.min(t0.elapsed());
                 drop(key);
 
-                let mut arena = Argon2Arena::zeroed(block_count);
+                let mut arena = Argon2Arena::zeroed(block_count).expect("the working set");
                 for block in arena.blocks_mut() {
                     block.as_mut().fill(0xA5A5_A5A5_A5A5_A5A5);
                 }
@@ -1787,20 +1820,59 @@ mod tests {
         );
     }
 
+    /// `BUG-29`: a machine short of memory is not a broken build. With the
+    /// memory refused the vectors report the shortage, with the sentence an
+    /// unlock would have shown; with it back they match, on the same thread.
+    #[test]
+    fn a_shortage_of_memory_is_not_a_failed_vector() {
+        struct Refusing;
+        impl Drop for Refusing {
+            fn drop(&mut self) {
+                REFUSE_MEMORY.with(|r| r.set(false));
+            }
+        }
+        REFUSE_MEMORY.with(|r| r.set(true));
+        {
+            let _refusing = Refusing;
+            let KnownAnswers::NotEnoughMemory(message) = known_answers() else {
+                panic!("a shortage of memory was reported as {:?}", known_answers());
+            };
+            assert_eq!(message, not_enough_memory(&KdfParams::DEFAULT));
+            assert!(message.contains("256 MiB"), "{message}");
+            assert!(!selftest(), "nothing was compared, so nothing passed");
+            assert!(derive_key(b"x", &KAT_SALT, &KdfParams::DEFAULT).is_err_and(|e| e == message));
+        }
+        assert_eq!(known_answers(), KnownAnswers::Matched);
+    }
+
+    /// `BUG-29`: the working set is refused, not aborted on, when the allocator
+    /// has nothing to give — the probe before it cannot promise it will.
+    #[test]
+    fn a_working_set_that_cannot_be_allocated_is_an_answer_not_an_abort() {
+        assert!(Argon2Arena::zeroed(usize::MAX / 1024).is_none());
+        let blocks = CHEAP_IN_RANGE.m_cost as usize;
+        assert_eq!(
+            Argon2Arena::zeroed(blocks).map(|a| a.blocks.len()),
+            Some(blocks)
+        );
+    }
+
     /// Both vectors are in the startup gate, not only the default one.
     ///
-    /// Read off the source. `selftest()` is what `main` and
-    /// `agamemlock-decrypt`'s `main` run before any vault path exists, and a
-    /// gate that checked only the default profile would pass a build that
-    /// ignores a container's parameters.
+    /// Read off the source. `selftest()`, which is `known_answers()`, is what
+    /// `main` and `agamemlock-decrypt`'s `main` run before any vault path
+    /// exists, and a gate that checked only the default profile would pass a
+    /// build that ignores a container's parameters.
     #[test]
     fn the_startup_gate_runs_both_vectors() {
         let source = include_str!("kdf.rs");
-        let body = source
-            .split_once("pub fn selftest() -> bool {")
-            .expect("selftest must exist")
-            .1;
-        let body = body.split_once("\n}").expect("selftest must end").0;
+        assert!(
+            item_body(source, "pub fn selftest() -> bool {")
+                .iter()
+                .any(|line| line.trim() == "known_answers() == KnownAnswers::Matched"),
+            "the startup self-test no longer runs the vectors"
+        );
+        let body = item_body(source, "pub fn known_answers() -> KnownAnswers {").join("\n");
         for needle in [
             "KdfParams::DEFAULT",
             "KAT_EXPECTED_KEY",

@@ -1000,14 +1000,17 @@ pub fn reset_machine(vault_uuid: &[u8; 16]) -> Result<(), String> {
 /// file that carried no trailer — [`ChargedAttempt::give_back`] — leaves the
 /// same file `reset` would, by the same route.
 ///
+/// `BUG-30`: the open is retried once on a sharing violation, as the charge's
+/// own is. This runs right after a read of the whole file and a derivation, so a
+/// scanner still holding the file is the likeliest thing in its way, and
+/// without the retry a correct password left its own charge standing.
+///
 /// # Errors
 /// Returns an error if the file cannot be opened, measured, truncated or
 /// flushed.
 fn truncate_to(path: &Path, base: usize) -> Result<(), String> {
     let base = u64::try_from(base).map_err(|_| "vault body length out of range".to_string())?;
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .open(path)
+    let file = retry_once_on_share_violation(|| std::fs::OpenOptions::new().write(true).open(path))
         .map_err(|e| format!("cannot open vault file: {e}"))?;
     if file
         .metadata()
@@ -1620,6 +1623,56 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
 
         assert_eq!(increment(&path, &plain_key()).unwrap().count, u32::MAX);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `BUG-30`: a correct password gets its charge back even when another
+    /// program — an antivirus scan, the search indexer — is holding the vault
+    /// file open for a moment, on both routes a charge is given back by.
+    ///
+    /// Windows only: nowhere else does an open handle refuse another open.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_charge_is_given_back_past_a_scanner_holding_the_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        type GiveBack = fn(&Path, &[u8]) -> Result<(), String>;
+        /// `FILE_SHARE_READ`: others may read the file, nobody may write it.
+        const SHARE_READ: u32 = 1;
+
+        let dir = tmp_dir("give_back_shared");
+        let path = write_vault(&dir, false);
+        let base = u64::try_from(base_of(&path)).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let routes: [(&str, GiveBack); 2] = [
+            ("reset", |path, _| reset(path)),
+            ("give_back", |path, before| {
+                ChargedAttempt::new(state(1, 1), before).give_back(path)
+            }),
+        ];
+        for (route, give_back) in routes {
+            increment(&path, &plain_key()).unwrap();
+            let held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(SHARE_READ)
+                .open(&path)
+                .unwrap();
+            assert!(
+                std::fs::OpenOptions::new().write(true).open(&path).is_err(),
+                "the file is not held, so this proves nothing"
+            );
+            let release = std::thread::spawn(move || {
+                std::thread::sleep(RETRY_DELAY / 3);
+                drop(held);
+            });
+            give_back(&path, &before).unwrap_or_else(|e| panic!("{route}: {e}"));
+            release.join().unwrap();
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().len(),
+                base,
+                "{route}: the charge is still in the file"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

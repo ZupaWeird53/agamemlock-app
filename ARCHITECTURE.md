@@ -152,9 +152,10 @@ geometry tests runnable in CI.
 ### Startup, in order (`src/main.rs`, then `src/app.rs`)
 
 1. **File-association argument.** `argv[1]` is taken as a path only when its
-   extension is exactly `agasec`, the only extension the packaging manifest
-   declares (§14). It is read first only because the error box in step 2 is
-   worded differently when a file was double-clicked.
+   extension is `agasec`, the only extension the packaging manifest declares
+   (§14), in upper or lower case, as Windows matches it (`BUG-39`). It is read
+   first only because the error box in step 2 is worded differently when a file
+   was double-clicked.
 2. **Single-instance mutex** (`security::single_instance::acquire`). Three
    answers, not two: first instance (hold the guard), already running (show an
    error box and exit 1), or *unavailable* — Windows refused to create the mutex,
@@ -175,7 +176,7 @@ geometry tests runnable in CI.
    cryptography…", and the reserved notice slot says why.
 7. **`verify_crypto_or_exit()`** — the cryptographic self-test (§6.8), on the
    first `App::logic` pass after that frame. Exits non-zero on failure, naming
-   every primitive that failed.
+   every primitive that failed, or saying that the machine is short of memory.
 8. **`App::finish_startup`** — interrupted-save recovery, then the attempt
    counter and its outstanding delay read out of the vault file's trailer. These
    are the only two startup steps that open a vault file, and they are the
@@ -197,7 +198,16 @@ proves it on disk.
 **A window that cannot be created is said in a message box** (`BUG-21`,
 `window_failed`): `main` returns the renderer's error, but the GUI has no console,
 so a machine whose graphics driver refuses Direct3D 12 used to show nothing at
-all. The box carries the reason; the process then exits non-zero.
+all. The box carries the reason; the process then exits non-zero. A window that
+eframe gives up on later (`BUG-26`, §12) ends in the same box.
+
+**So is a panic before the window has opened** (`BUG-43`), with the panic's words
+and its place in the source as the reason. It used to look like a double-click
+that did nothing. `main` puts this in front of the crash guard's hook, which runs
+first, and the box is shown by a thread that owns no other window, so it cannot
+wait for one the panic left half-made. It ends with the first painted frame:
+nothing in the process is secret before that, and a panic after it ends the
+process at once (§6.4).
 
 9. **The lock screen.** From step 8 on, this is an ordinary lock screen, and it
    is the first thing a user sees. It is not excluded from capture — no open
@@ -209,6 +219,12 @@ Locking or closing wipes the decrypted vault and every editor buffer from
 memory, releases the vault file handle, and **clears the clipboard immediately**
 — the Windows clipboard outlives the process that wrote to it and the 30-second
 timer does not.
+
+**Unsaved edits at the end.** The `✕` and `Ctrl+Q` ask (§12), and a lock saves
+them (§6.3). Two ends have nobody to ask and save them the way a lock does,
+through `App::save_edits_unattended`: the end of the Windows session (`BUG-27`,
+§6.3), and a window eframe gives up on because no graphics device can be made
+for it (`BUG-26`, §12), which reaches `App::on_exit`.
 
 The release profile is `panic = "abort"`, so destructors do not run on a panic.
 What runs instead is one panic hook (`security::crash_guard`, `PRIV-01`): it
@@ -381,6 +397,11 @@ All in the vault directory. Names come from constants, not literals.
   owner's CI artefact; there is no unpackaged installer, `REL-01`) —
   `%APPDATA%\AgamemLock`.
 
+An environment without the variable its installation needs (`LOCALAPPDATA` in a
+package, `APPDATA` outside one) leaves no vault folder: the unlock screen stays
+and an unlock says why. A package never uses the unpackaged folder instead, where
+it would find no vault and offer to create one (`BUG-41`).
+
 **These are two different folders holding two different vaults.** Settings →
 Vault Info has a **Vault folder** button that copies the folder's path (through
 the one copy channel, §6.5) and says so on the status bar; the path itself is
@@ -546,6 +567,16 @@ Windows reinstall, a different Windows account, or a cleared or replaced TPM
 chip; the dialogs say so in the danger colour before anything is enabled.
 **Disable it before moving the vault to another machine.**
 
+**A TPM that cannot be used is not a key that is gone** (`BUG-32`). A TPM
+switched off by a firmware update, in its time-out after wrong PINs elsewhere,
+still testing itself or behind a stopped Windows service is reported as "TPM 2.0
+is not available on this machine" (`TpmError::NotAvailable`), as a machine with
+none is. `tpm::the_tpm_is_unusable` lists the status codes that say so; every
+other one is about the key and is reported as such. All of them used to read
+"hardware-bound to a different machine" or "this vault cannot be recovered",
+which tells the owner to give up a vault that opens again as soon as the TPM
+does.
+
 **It is a location restriction, not a second factor** (`T-03` option A). The key
 has no UI policy and no PIN, so it unseals for anything running as that Windows
 user, and the enable dialog says so
@@ -564,11 +595,16 @@ bound before that rule keeps a bare-UUID key and still unlocks (the unseal tries
 the prefixed name, then the bare one); deletion has no fallback, so turning TPM
 Protection off and on again replaces it.
 
-**The orphan sweep** reads its keep-set off every vault-format file in the
-directory, and `KeepSet::Incomplete` vetoes the sweep entirely. Headers are not
-HMAC-verified before entering the keep-set, so a planted file can keep an orphan
-alive or block the sweep (`T-06`) — the safe direction: an undeleted orphan is
-one invisible entry, a wrongly deleted key is a user's data.
+**The orphan sweep** reads its keep-set off every vault-format file in the vault
+directory **of every AgamemLock installation under this Windows account**
+(`BUG-33`, `platform::other_vault_dirs`). The key store belongs to the account,
+so the Store package, a plain executable and a package signed for testing share
+it, and a keep-set read off one directory took the others' keys for orphans and
+deleted them. `KeepSet::Incomplete` — a file or a directory that cannot be
+accounted for — vetoes the sweep entirely. Headers are not HMAC-verified before
+entering the keep-set, so a planted file can keep an orphan alive or block the
+sweep (`T-06`) — the safe direction: an undeleted orphan is one invisible entry,
+a wrongly deleted key is a user's data.
 
 **Disabling cannot orphan a vault.** `jobs::disable_tpm` writes the unbound
 vault, adopts the new session key, and only then deletes the TPM key.
@@ -689,11 +725,15 @@ unlock that opens, and a TPM failure — the TPM is asked only after the header
 HMAC has verified under the password — clear the whole count; **everything
 else** gives back this attempt's charge and leaves the count standing before it
 untouched, count and timestamp: a damaged body, a structural refusal, an
-internal failure such as the memory pre-flight, and a declined promotion of an
-interrupted save (§7.1). Clearing on an internal failure used to let a provoked
+internal failure such as the memory pre-flight or a worker thread Windows will
+not start (`BUG-31`), and a declined promotion of an interrupted save (§7.1).
+Clearing on an internal failure used to let a provoked
 "not enough memory" reset the schedule after every ten cheap guesses. Pinned by
 `vault::error::tests::only_a_proven_password_clears_the_earlier_count` and
 `stress::unlock_writes::an_internal_failure_does_not_clear_a_count_already_standing`.
+Clearing and giving back open the file again right after all of it was read,
+which is when a virus scanner is likeliest to be holding it, so that open is
+retried once on a sharing violation, as the charge's own is (`BUG-30`).
 
 **The trailer fails open.** `decode_state` verifies the tag in constant time with
 `verify_slice`; `state_from_bytes` returns the zero state for a missing, short or
@@ -762,17 +802,66 @@ lock is attempted, and a save that fails is reported**: it goes through
 second one), a write that cannot complete (a full disk,
 a file an antivirus holds) does not stop the lock, and
 `App::save_edits_before_locking` hands the lock screen the reason. What is lost
-is lost loudly.
+is lost loudly. **A title the vault refuses does not take the text with it**
+(`BUG-35`): an empty title, or one another note has, stops [Save] with the user
+there to correct it, and used to stop this save too, with nobody there. Now the
+note keeps the title it had, the text and the tag are written under it, and the
+lock screen says that the new title was not saved.
 
-**A Windows session lock locks the vault too** (`M-16`). `security::session_lock`
-subclasses this thread's window procedure, registers with
-`WTSRegisterSessionNotification`, and sets one flag on `WTS_SESSION_LOCK`; the
-frame loop reads it and locks. The window must be on this thread as well as in
-this process, or the notification is never dispatched to the hook. It is a
-trigger only: the countdown is neither reset nor consulted, or locking the
-screen would extend a session. **Only `WTS_SESSION_LOCK` is wired** — logoff and
-console or remote disconnects are not (§16) — and a registration Windows refuses
-leaves the application as it was.
+**A Windows session lock locks the vault too** (`M-16`), **and the end of the
+session saves and seals it** (`BUG-27`). `security::session_lock` subclasses the
+window procedure of the application's own window — the one eframe made it with,
+kept by `security::app_window` (`BUG-34`), not whichever window of this thread
+Windows lists first — registers it with `WTSRegisterSessionNotification`, and
+raises a flag on `WTS_SESSION_LOCK` and on `WM_ENDSESSION` with the session
+really ending. A frame reads the flag, and the hook has `winit` run that frame
+before it passes the message on: an idle window would otherwise paint nothing
+for up to a minute, with the vault open behind the Windows lock screen, and once
+`WM_ENDSESSION` has been answered Windows may end the process.
+
+* **A session lock** is a trigger only: the countdown is neither reset nor
+  consulted, or locking the screen would extend a session.
+* **The end of the session** is a shutdown, a restart, a sign-out, or Windows
+  closing the application for an update. No window is asked to close then, so the
+  `✕`'s question was never put and the edits went with the process.
+  `App::close_if_session_ending` saves them without asking, as a lock does, seals
+  the vault and closes the window. It first waits for a job in flight, 3 seconds
+  at the most (`SESSION_END_JOB_WAIT`), because Windows gives an application
+  about five. A save that fails leaves the vault open with the edits in the
+  editor and says why: when only this application was being closed, the user is
+  still there. AgamemLock never holds up a shutdown: `WM_QUERYENDSESSION` is left
+  to Windows' own answer.
+* **An update of the package while it is open** depends on the Windows. Windows 11
+  sends a packaged application it has to close the same messages and waits 30
+  seconds, so the edits are saved. Windows Server 2022 and 2025 end the process
+  without a word: the vault is whole (§7.3), an edit not saved yet is gone. Both
+  were observed with forced updates on 2026-12-22. An update nobody forces waits
+  until the application has been closed.
+
+**Console and remote disconnects are not wired** (§16). A registration Windows
+refuses leaves the application as it was and is tried again on the next frame;
+`WM_ENDSESSION` needs none.
+
+**A file window does not hold any of it up** (`SEC-03`). The four windows in
+which a file is chosen — backup, restore, Send, Get — are Windows' own and run
+until they are answered. They used to be opened on the UI thread, so while one
+was open nothing painted, and the countdown, `Win+L`, the clipboard clear and the
+end of the session all waited for it. Each now has a thread of its own
+(`ui::file_window`): a command asks for the file, the end of the frame opens the
+window over the application's, and a later frame takes the answer. Meanwhile the
+application behind it takes no keyboard and no mouse. A lock drops the request,
+and the backup password in it, and the lock screen says that no file was saved
+or opened; Windows' window stays until somebody closes it, and what is chosen in
+it by then goes nowhere.
+
+**Nor does the menu of the window, or moving it** (`SEC-05`). While the menu that a
+right click on the title bar opens is up, or [Move] is chosen in it, Windows hands
+out the messages from a loop of its own, and `winit` wakes for a time in its own
+loop alone. So nothing due by the clock came: the countdown and the clipboard clear
+waited until somebody closed the menu. The session hook now sets a Windows timer
+when such a loop begins (`WM_ENTERMENULOOP`, `WM_ENTERSIZEMOVE`), has a frame run
+once a second for as long as it lasts, and stops the timer with it. The menu itself
+stays open over the lock screen, and is Windows' own.
 
 **Sleep and hibernation.** Nothing hooks the power messages; two existing
 paths cover a machine that sleeps with the vault open. Waking to the Windows
@@ -871,6 +960,22 @@ What this cannot do is overwrite them: egui gives no mutable access to the state
 it holds, so the cleared ones are freed, not zeroed — the same footing as the
 galley cache and a reallocated `String` in the table below.
 
+**An input method never gets a secret** (`SEC-04`). Japanese, Chinese and Korean
+are typed with one: a program that gets each key before the application does,
+shows what was typed in a window of its own, in clear text, remembers words to
+suggest them again, and may ask a server for suggestions. Windows switches it off
+in its own password boxes. egui asks for one in every box that has the keyboard;
+for a password it only adds that the box holds one, which `winit` ignores on
+Windows. So a master password typed with Japanese input still on went into the
+input method, which on Windows 11 showed it in clear text on the lock screen, and
+the box, which takes ASCII only, stayed empty.
+`ui::refuse_input_method` takes the request back: in `ui::dialogs::password_field`,
+masked or with the eye held down, in the Restore recovery-code box, and in a note
+that is not open for editing, where typing goes nowhere. Pinned by
+`ui::dialogs::tests::a_box_for_a_secret_asks_for_no_input_method` and
+`ui::note_editor::tests::only_a_note_open_for_editing_asks_for_an_input_method`.
+Every other box, the text of a note included, is typed with it (§9).
+
 **The Argon2id working set is wiped as well** (`P-06`) — 256 MiB of 1 KiB blocks
 at the profile every file this build writes, which the crate's `zeroize` feature
 does not reach. `crypto::kdf::Argon2Arena` **owns that allocation** and
@@ -930,7 +1035,8 @@ place. `security::crash_guard` is the defence, in three layers:
    registers what it locks, so every `DerivedKey` and `RecoveryCode` is in the
    table for exactly its lifetime) and the Argon2id working set
    (`Argon2Arena`); (c) chains the hook that was there before. Every call
-   eframe makes into the `App` — `logic`, `ui`, `clear_color`, `Drop` — holds
+   eframe makes into the `App` — `raw_input_hook`, `logic`, `ui`, `clear_color`,
+   `on_exit`, `Drop` — holds
    the owner's **turn**, so a panic on the worker thread waits (at most 2 s) for
    the UI thread to finish its frame before it touches the `App`; a panic on the
    UI thread wipes on its own thread at once. The table is a fixed array of 64
@@ -1003,11 +1109,27 @@ zeroed key and save under it.
 * **The clipboard.** A note copied less than 30 seconds before a crash stays
   on the clipboard, which outlives the process (§6.5); only a lock or a clean
   close clears it.
-* **Untested on Windows.** Whether a fail-fast (which is how a Rust panic ends
-  on Windows) honours the no-heap flag and the excluded blocks has not been
-  observed here (§15). A hand-run WER check observes it, with the development-only crash drill (`security::crash_drill`,
-  feature `crash-drill`), which `release::the_crash_drill_is_absent_from_every_release_artefact`
-  keeps out of every release artefact.
+
+**Seen on Windows** (2026-12-22, Windows Server 2022 and 2025). The
+development-only crash drill (`security::crash_drill`, feature `crash-drill`),
+which `release::the_crash_drill_is_absent_from_every_release_artefact` keeps out of
+every release artefact, ended the program on purpose with a note open: by a panic,
+a panic on the worker thread, an abort and an access violation, each as released
+and, in a scratch build, with the three layers switched off.
+
+* **The report Windows makes by itself** held stacks and no heap: nothing of the
+  note, the password or the session key, with the layers or without.
+* **The memory a reporting service may ask for afterwards**
+  ([MS-CER2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cer2/5f3ccbc1-84ec-4235-ba0b-9a8ac6fcc00e)).
+  A stand-in for the service asked. Without the layers Windows sent it 50 to 66 MB,
+  with the text of the note in there 60 to 104 times and the session key once. As
+  released it sent no heap and nothing of either. The same held for a report another
+  program requests about the running application.
+* **It is the no-heap flag that decides it**: Windows made no heap dump at all, so
+  the excluded blocks were never put to the test.
+* **A full dump set up with `LocalDumps` heeds neither**, as said above. Taken from
+  the program as released, it held the note, and after the access violation the
+  session key; after a panic, where the hook had wiped it, not the key.
 
 Sources (Microsoft Learn, read 2026-12-06 through the `MicrosoftDocs` sources
 on GitHub; page dates in brackets): [WerSetFlags](https://learn.microsoft.com/en-us/windows/win32/api/werapi/nf-werapi-wersetflags)
@@ -1073,8 +1195,8 @@ formats and nothing to exclude from.
 `SetClipboardData` on Linux. The suite proves that a real editor copy reaches the
 function that sets the formats, that the three names are spelled as Windows
 registers them, that they are set inside the session that wrote the text, and
-every arm of the `ARCH-03` decision. That Windows honours the formats is a manual
-check on Windows 11 (§15).
+every arm of the `ARCH-03` decision. That Windows 11 keeps such a copy out of its
+history was seen once, by hand (§15).
 
 ### 6.6 Screen-capture exclusion
 
@@ -1114,19 +1236,48 @@ frame is presented, so a vault that opens during a pass is excluded before its
 first frame is shown. The rule is **no open vault, no protection**: wanted means
 a vault is open *and* its setting is on. While wanted, every top-level window
 this process owns gets `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`,
-retried once a frame until it takes. When it stops being wanted — turned off,
+retried once a frame until **the application's own window** has accepted it
+(`BUG-34`, `security::app_window`). The process also owns windows that show
+nothing, `winit`'s and the input method's, and any one of those accepting used
+to count, with no warning if the vault's window had refused. When it stops being
+wanted — turned off,
 or the vault locked — the exclusion is held for `CAPTURE_RELEASE_FRAMES` (2)
 more **painted** frames (`Context::cumulative_frame_nr`, repaints requested
 meanwhile) and then released with `WDA_NONE`: the frame already on its way to
 the screen still shows the vault, and nothing flickers. The lock and create
 screens are therefore unprotected.
 
+**A change of the affinity is followed by a move of one pixel and back**
+(`BUG-51`, 2026-12-22, `screenshot::put_the_picture_back`). The window manager of
+Windows 10, which Windows Server 2022 shares, loses the place of a Direct3D picture
+in its window when the affinity changes, in either direction. It then draws it from
+the corner of the window and not of the client area: at 100 % scaling 31 pixels too
+high and 8 too far left. The menu bar of the vault that had just been opened was
+hidden behind the title bar, no control was where it could be clicked, and it stayed
+so until the window was minimised or moved. Protection is on for a new vault, so that
+was the first thing its owner saw. Of the cures tried in the running program only a
+move helped: painting, input, `RedrawWindow`, `SWP_FRAMECHANGED`,
+`DwmExtendFrameIntoClientArea` and another non-client rendering policy changed
+nothing. The picture is back in its place within a frame or two, with every processor
+busy as well. Windows 11 needs none of it and shows no difference. A minimised window
+is left alone, because restoring it is a move. That the window is moved, once for a
+change and never without one, is a test on Windows
+(`security::screenshot::tests::a_change_of_the_exclusion_moves_the_window_a_pixel_and_back`);
+where the picture is can only be seen from outside (§15).
+
 **It is best-effort, and a failure is not silent** (`M-04`) — **while it is
 on**. After **120 consecutive frames** in which it is wanted and not in effect —
-about two seconds — `screenshot::ExclusionWatch` produces one security notice
-and raises a persistent indicator that stays on the status bar for as long as
-the exclusion is missing (§12). With protection off the watch is fed "in effect",
-so neither ever appears: they mean "on, and Windows refused it", never "off".
+two seconds at the most — `screenshot::ExclusionWatch` produces one security
+notice and raises a persistent indicator that stays on the status bar for as long
+as the exclusion is missing (§12). With protection off the watch is fed "in
+effect", so neither ever appears: they mean "on, and Windows refused it", never
+"off".
+
+The count is of frames, and **an idle window paints none**, so
+`sync_capture_protection` asks for them itself until what is painted says what is
+so (`BUG-36`, 2026-12-22). It used to count only the frames something else had
+asked for: a user who opened the vault and read, without moving the mouse, was
+never told. Once the indicator is up nothing more is asked for.
 
 The threshold is not politeness: it is the whole of the anti-flicker rule. The
 affinity call is made before the native window exists, and on the frames between
@@ -1211,6 +1362,15 @@ message box (`selftest_failed`: this copy failed its self-test, the vault file
 was not touched, reinstall from the Microsoft Store) and then exits all the
 same (`AUD-01`, `main::tests::a_failed_self_test_is_shown_before_the_exit`).
 
+**Too little memory is not a broken build** (`BUG-29`). Argon2id cannot be
+checked without the 256 MiB one derivation takes, and a start with none to spare
+used to end in that same "reinstall" box — while uninstalling a Store
+application deletes its data folder, with the vault in it. When Argon2id is the
+only name that failed, `main::judge` asks it once more through
+`crypto::kdf::known_answers`, which tells a shortage from a wrong answer. A
+shortage is said as one, by both binaries, and they still exit; a wrong answer
+is refused as before.
+
 The risk is not an attacker: it is a dependency update silently changing what a
 primitive outputs. Every round-trip test would still pass while every vault on
 disk became permanently unreadable. The vectors live in `src/crypto/kdf.rs`,
@@ -1271,7 +1431,10 @@ start. The lock screen's **Restore from backup** and **Create New Vault**, and
 the Replace dialog's destructive button, are disabled while a job is out
 (`BUG-14`): an unlock lands in `finish_unlock` whatever the screen has done
 since, so a vault replaced behind a running unlock used to be opened anyway and
-written back by its first save.
+written back by its first save. A worker thread Windows will not start is a
+failed operation and not the end of the program (`BUG-31`): `jobs::spawn` hands
+back that operation's own failure, which goes the way every other failure of it
+goes. The four file windows have threads too (`SEC-03`, §6.3).
 
 ### 7.1 Unlock
 
@@ -1291,13 +1454,22 @@ written back by its first save.
 8. Refund the charge; adopt the session key; wipe the password.
 
 **Interrupted-save recovery runs before this.** `vault::recovery` decides
-between the live file and a surviving temp file: on startup the temp file is put
-in place when the vault file is missing or unreadable; when the vault file is
+between the live file and a surviving temp file. At startup, **and whenever the
+lock screen finds no vault it can read** (`BUG-28`), the temp file is put in place
+when the vault file is missing or unreadable; when the vault file is
 intact, the first unlock decides between the two by the password and the
 payload's own timestamp, and keeps the other aside as
-`vault-safety-<ts>.agamemlock` (a live vault that cannot be read at startup is
+`vault-safety-<ts>.agamemlock` (a live vault that cannot be read is
 the one kept as `vault-unreadable-<ts>.bak`). The decision table is in
 `vault::recovery`, and no other code is allowed to invent a second rule for it.
+
+Startup alone is not enough, because a save can be interrupted without the
+application ending: a program holding the file refuses the rename, and then the
+recovery the save itself asks for (§7.3). Once that vault was locked, the lock
+screen called it damaged and pointed to a backup, or took it for deleted and
+offered to create a new one, with the complete vault lying beside it. The lock
+screen now asks before it reads the vault for an unlock, once a second while it
+finds none, and before it offers to create one (`App::recover_interrupted_save`).
 
 ### 7.2 Create vault
 
@@ -1329,7 +1501,9 @@ seconds — through `storage::vault_file_exists`, which looks at the directory
 entry and fails closed: a file that exists but cannot be read (held open, denied,
 over the size cap) is a vault, and a folder that cannot be asked is an error. It
 used to ask whether the file could be *read*, so an unreadable vault, or one
-copied back into the folder during the derivation, was overwritten.
+copied back into the folder during the derivation, was overwritten. With no live
+file, a complete interrupted save counts too (`BUG-28`): it is the vault, and a
+create would stage its own temp file over it.
 
 When a vault already exists, the lock screen's **Replace existing vault** asks
 for `CONFIRM` and then scrubs and deletes `vault.agamemlock` and any
@@ -1442,7 +1616,9 @@ Settings → **Backup vault** (or `Ctrl+Shift+B`). Two screens (UI pass 3, D7).
    attachments. What it still discloses — AgamemLock in use, a backup, its date
    — is `B-06` (pinned by
    `backup::restore::tests::the_default_backup_filename_carries_no_vault_name`).
-   A cancelled picker leaves screen 1 as it was.
+   The date is the local one, like every date shown (`BUG-40`).
+   A cancelled picker leaves screen 1 as it was. The picker does not hold up a
+   lock (`SEC-03`, §6.3).
 4. Generate a 128-bit recovery code from `OsRng` and stage the payload, the
    password and the destination (`App::backup_staged`). **Screen 2** shows the
    code once, in 18 px monospace, with the line explaining its check symbol, a
@@ -1519,7 +1695,8 @@ session without saving, and its safety copy holds only what was on disk.
    If writing the restored vault fails, the dialog reopens with the reason and
    the decrypted backup is handed back with it, so the same step can be
    submitted again without opening the backup a second time (`BUG-02`).
-5. Whatever it replaced is kept as a timestamped `vault-safety-…` file — a live
+5. Whatever it replaced is kept as a timestamped `vault-safety-…` file, a
+   complete interrupted save beside the vault included (`BUG-28`) — a live
    vault that cannot be looked at or copied stops the restore (`BUG-23`) — and the
    last step shows where it is and offers to delete it securely —
    **`Escape` there means Keep.** Keep it until you have opened the restored
@@ -1543,6 +1720,8 @@ session without saving, and its safety copy holds only what was on disk.
   out the Incoming window. A vault-format file picked there — the vault, a
   backup, a safety copy — is refused with a status line that names Restore,
   before any password is asked for and without charging anything (`IMP-01`).
+  A double-clicked `.agasec` file (§3) is read by the same reader once the vault
+  is open, and one that can no longer be read is reported (`BUG-39`).
 
 ### 7.7 Password change
 
@@ -1785,16 +1964,32 @@ common dialogs do. The window title is "AgamemLock" and carries no vault name
 (`N2`). The interface is exposed to UI Automation for screen readers (`N4`), so
 another program running as the same user can read the open note's text — the
 same attacker who can read the process's memory. Screen-capture protection is
-on by default for a new vault (`N3`), which asks Windows to leave the window out
-of what Windows Recall, where the user has turned Recall on, would store; that
-Recall honours the exclusion is not verified (§15). With protection turned off
+on by default for a new vault (`N3`), which keeps the window out of what Windows
+Recall, where the user has turned Recall on, stores: with that flag "the window
+content won't show up in Recall or any other screenshot application"
+([Manage Recall](https://learn.microsoft.com/en-us/windows/client-management/manage-recall),
+read 2026-12-22). It has not been seen here (§15). With protection turned off
 in Settings — or on a vault created before `N3` that never had it on — Recall
 can store images of the window.
+
+**An input method reads the words it types, and remembers them.** Japanese,
+Chinese and Korean text reaches a note through the input method chosen in Windows,
+a program of its own that keeps the words it has converted, offers them again in
+every program, and may look them up online, by its own settings. AgamemLock keeps it
+away from passwords and the recovery code (`SEC-04`, §6.4), and cannot do the same
+for a note typed with it. Windows has a call that declares typing private
+(`SetInputScope` with `IS_PRIVATE`). With Microsoft's Japanese input method, on
+Windows Server 2022, Windows Server 2025 and Windows 11, it succeeded, Windows 11
+showed its sign for it, and a made-up word typed under it was offered again
+afterwards all the same (2026-12-22). The application does not make that call: it
+would promise what it does not do.
 
 **Native file-picker dialogs are not screen-capture protected.** Exclusion is
 applied to the windows this process owns; the OS-owned pickers are created
 afterwards. They show file paths and filenames, never vault contents — every
-dialog in this application is an egui window inside the single viewport.
+other dialog in this application is an egui window inside the single viewport.
+One that is open when the vault locks stays on screen until somebody closes it,
+and has nothing to save by then (`SEC-03`, §6.3).
 
 **The vault's display name is in the clear** in the header (`M-11`), as is the
 `AGAMLOCK` magic and the fixed filename. There is no hidden vault.
@@ -1970,7 +2165,7 @@ value in `the_exit_code_map_is_a_stable_contract`.
 | Code | Meaning |
 |---|---|
 | 0 | Success — the vault was decrypted and written to stdout |
-| 1 | This binary must not be used, or its output did not land: the cryptographic self-test failed, or stdout could not be written |
+| 1 | This binary must not be used, or its output did not land: the cryptographic self-test failed or had not the memory to run (the message says which, `BUG-29`), or stdout could not be written |
 | 2 | Usage error (bad or missing arguments, or a recovery code that fails its check character) |
 | 3 | The vault file could not be read |
 | 4 | Authentication failed — the secrets did not open this vault. For a backup, which of the password and the recovery code was wrong is deliberately not reported |
@@ -2337,11 +2532,26 @@ presented — the Locking or Lock screen is.
 popup, no growing scroll bar. The mouse wheel's own smooth scroll is a motion
 the user is making, not a transition between states, and is unchanged.
 
+**A caret comes to rest** (`BUG-48`). egui asks for a frame at every half second in
+which a caret has to appear or go, and gets three or four, because it is woken one
+predicted frame early and draws until the time has come. A note left in edit mode
+therefore kept the whole window being drawn, eight frames a second, for as long as it
+was open; on a machine without a graphics card, where Windows draws in software, that
+was between two and three processor cores. Windows' own caret stops blinking five
+seconds after the last input (`SPI_GETCARETTIMEOUT`, to save power), and this one now
+does the same: `App::rest_the_caret` turns egui's blinking off
+`theme::CARET_BLINKS_FOR` seconds after the last key, click, paste, composed text or
+return to the window, and the next of these turns it on again. A caret at rest is
+drawn, not hidden (`a_caret_nobody_types_at_comes_to_rest`).
+
 **Repaints.** An idle main window asks for no frame of its own; the auto-lock
 countdown asks for one when its label next changes (each minute, each second
 in the last); the clipboard auto-clear for one at its deadline (1 s retries
 only after a failed clear); a status message for one at its expiry; the `✕`
-hint for one when it goes out. **A switch is presented once**: opening, switching
+hint for one when it goes out; a caret for those of its blinking, for five seconds
+after the last input. The one condition that asks for frames in a row is
+a capture exclusion that is missing, until the warning is on screen, about two
+seconds (`BUG-36`, §6.6). **A switch is presented once**: opening, switching
 or closing a window asks for no frame after its own, and a note switch asks for
 no more frames than the same click on the row already selected. Those follow
 every input event in egui (`InputState::wants_repaint_after`: any event asks
@@ -2374,14 +2584,21 @@ Settings costs more because Settings now carries the help row and Vault Info.
 on a 3–4 s period. The only repaint requests are: the auto-lock countdown (once
 a minute, once a second in the last minute), a status message's expiry (one
 frame), the clipboard clear (one frame at 30 s; 1 s retries only after a failed
-clear), the `✕` and `[Edit]` hints (one frame at 600 ms), the countdown labels
+clear), the `✕` and `[Edit]` hints (one frame at 600 ms), a caret for five seconds
+after the last input (`BUG-48`), input that waits for its turn (the next frame,
+`BUG-47`), the question about unsaved edits (one frame, `BUG-55`), the countdown labels
 of the two wait dialogs (at label granularity), a running job's 1 s backstop
-poll and its worker's one `request_repaint` on completion, the startup
-self-test's one frame, and on the lock screen only a 1 s vault-file poll. The
-hooks are: the session-lock window procedure (`security::session_lock`), which
-chains every message and only records `WTS_SESSION_LOCK`;
+poll and its worker's one `request_repaint` on completion, an answered file
+window's one frame, the startup self-test's one frame, a missing capture
+exclusion's frames until the warning is up (`BUG-36`), a replaced graphics
+device's (`BUG-26`, below), and on the lock screen only a 1 s vault-file poll. The
+hooks are: the session window procedure (`security::session_lock`), which chains
+every message, and on a session lock or the end of the session records it and has
+one frame run at once (§6.3);
 `SetWindowDisplayAffinity` and the DWM transitions attribute, each set once
-(retried once a frame only until the exclusion takes). None runs on a timer. The
+(retried once a frame only until the exclusion takes). One runs on a timer, once a
+second: the first, and only while the window's menu is open or the window is being
+moved (`SEC-05`, §6.3). The
 `request_discard` calls (a window's sizing pass, a step's focus, a password
 reveal, a deferred lock, `settle_pass`) re-run a pass inside the same frame and
 present nothing extra.
@@ -2409,7 +2626,7 @@ made from the window handle (`Dx12SwapchainKind::DxgiFromHwnd`) paced by its
 frame-latency waitable object; `PresentMode::Fifo` with
 `desired_maximum_frame_latency: Some(2)` (three buffers); FXC, built into
 Windows. Direct3D 12 always has an adapter on Windows 10/11: with no capable
-GPU driver, DXGI offers WARP. No crate, feature or `vendor/` byte changed —
+GPU driver, DXGI offers WARP. The pin changed no crate, feature or `vendor/` byte:
 `dx12` was already compiled in through eframe's defaults.
 `the_renderer_is_pinned_to_direct3d_12_on_the_display_adapter` holds the
 configuration and `the_eframe_default_would_pick_vulkan_on_the_discrete_gpu`
@@ -2423,6 +2640,75 @@ window transitions are built around. `LOW_LATENCY` (two buffers) leaves the CPU
 and GPU unable to overlap while DWM holds the other buffer. `Mailbox` and
 `Immediate` present frames DWM never shows, or tear. The order of priorities
 was capture exclusion, then stability, then latency.
+
+**The device is made for a window, not for a scene** (`BUG-49`). `wgpu` makes a table
+of a million bindings with every Direct3D 12 device and takes memory in blocks of
+128 MB for the GPU and 64 MB for uploads. This window has two textures and three
+buffers, and egui needs five places in the table. On an integrated graphics chip, and
+without a graphics card, all of it is system memory: the process held 290 MB with a
+note on the screen, next to the 256 MB an unlock has to find (§5), and holds 50 MB
+now. `main.rs`, `small_device`, asks for a table of 1,024 and for
+`MemoryHints::MemoryUsage`, whose blocks start at 8 and 4 MB. A place comes back when
+its texture goes, which `ui::device_loss` tries with more textures than there are
+places; `the_device_is_made_for_a_window_not_for_a_scene` holds the rest.
+
+**Without a graphics card a frame cost a third of a second of processor time**
+(`BUG-50`). Windows then draws in software (WARP): in a virtual machine, over some
+remote desktops, on a computer whose graphics chip is too old for Direct3D 12 or whose
+driver is missing. In `wgpu` a shader finds its sampler through a small table, once for
+every pixel, and that table was in write-combined memory, which no processor caches.
+The vendored `wgpu-hal` is patched (§13) to keep it in cached memory where the adapter
+shares the processor's caches, which is what Direct3D does with upload memory on such
+an adapter by itself. A frame went from about 300 ms of processor time to 20–40 ms,
+and the most that could be drawn from ten frames a second to fifty or sixty.
+
+**A lost graphics device is replaced in the same window** (`BUG-26`). A display
+driver that is updated, reset after a hang or taken away ends every Direct3D
+device made with it, and Windows Update replaces drivers by itself. `egui-wgpu`
+answered with a panic in the next frame, which under `panic = "abort"` was the
+end of the process and of everything typed and not saved. The vendored copy is
+patched (`.cargo/config.toml`, "LOCAL PATCHES"; §13):
+
+* a lost device, or any error `wgpu` reports, is written into
+  `RenderState::failure`, and no call that would panic on it is made;
+* the painter lets go of everything made with that device. Direct3D 12 has one
+  device per adapter in a process and makes no other while a removed one is
+  still referenced, which is why `App::logic` gives up eframe's handle to it too;
+* the next frame makes an instance, a surface and a device anew, and uploads every
+  texture from the copy the painter keeps: egui sends each one once, and later
+  only what changed in it. A window without a client area, as a minimised one, has
+  nothing to draw on; its surface is set up when it has a size again;
+* while there is no device to be had it tries every 500 ms, 60 times. Then eframe
+  closes the window, `App::on_exit` saves the edits, and `main` shows the reason
+  (`window_failed`).
+
+The interrupted frame is not shown, and the one after it is whole. Until a first
+frame has been shown an error is final, as it was (`BUG-21`, §3).
+`ui::device_loss::a_lost_graphics_device_is_replaced_in_the_same_window` opens a
+window with this renderer, removes the device under it, and compares the pixels
+before and after; and once more while the window has no client area.
+
+**A window has its size at every scale** (`BUG-53`, `BUG-57`). A laptop put on its
+dock, a monitor plugged in or taken away, a window dragged to another screen, or a
+setting changes the scale Windows draws at, and the window is told with
+`WM_DPICHANGED`. `winit` works the new size out from the one the window has at that
+moment, and Windows 11 made that wrong in two ways. As the size of this window is
+fixed, nobody could put it right by hand:
+
+* A window that was minimised meanwhile hears of the scale on its way back, before it
+  has a client area again. It came back as a title bar alone (`BUG-53`).
+* A window that is dragged hears of it before it is moved. `winit` took the place
+  Windows had chosen for one on the wrong screen and pushed the window back. Windows
+  then gave it the old scale again and divided its size by the change, and so on. From
+  100 to 150 % the window ended up at two thirds of its size, and it grew with every
+  way back, to 3093 pixels across in the end (`BUG-57`).
+
+Windows 10 restores or moves the window first, and there only the rounding added up, a
+pixel or two at a time. The vendored `winit` is patched (§13): it remembers the size it
+was asked for, in points, and works every other one out from that; it tells Windows
+this size when it asks, which it does before the change (`WM_GETDPISCALEDSIZE`); and it
+leaves the window where Windows then puts it, under the cursor and on the screen that
+has the scale. `ui::device_loss` sends a real window the same messages.
 
 **The evidence run.** By hand on Windows (there is no workflow for it since
 2026-12-14): the trace is built in the `frame-evidence` profile (release
@@ -2459,6 +2745,13 @@ the renderer pin above.
   the tag menu (the seven, each `#Name` in its colour, plus "No tag" when one is
   set), so adding, changing and removing a tag are each two clicks. The pick is
   staged and committed by Save (§7.3).
+* **The timestamp is in this machine's own timezone**, `dd/mm/yy HH:MM`, like
+  Created in Settings. If Windows does not give the rules of its timezone the
+  corner stays empty and Created is a dash (`BUG-44`, `ui::dialogs::display_time`):
+  `chrono` panics there, which ended the application at the first note opened. The
+  call is documented as one that can fail. It was seen to under Wine; Windows
+  Server 2022 and 2025 and Windows 11 answered even without their list of
+  timezones.
 * **The note list's left accent bar is the tag's colour**, on a tagged row
   whether or not it is selected. An untagged row's bar is unchanged — the navy
   bar on the selected row, nothing otherwise — and the selection is still the
@@ -2510,7 +2803,7 @@ Every binding is dispatched on the **physical key position**, so they work on an
 keyboard layout: on a Cyrillic or Greek layout, `Ctrl+N` is still the key where N
 sits on a Latin one. Both operations that replace the whole vault take Shift, so
 neither is one unshifted keystroke away, and `Ctrl+Q` with unsaved edits asks
-once and quits on a second press within five seconds.
+first ("Closing the window", below).
 
 Behind an in-scope window or a small confirmation every binding is off **except
 `Ctrl+L`**, which locks from anywhere in the main window — the small
@@ -2519,15 +2812,96 @@ decrypted text) among them (`main_window::handle_shortcuts`). An `Escape` that
 closes a window is spent on it (`BUG-20`, `ui::window::show`), so it does not
 also close an active search, exactly as the window's `✕` does not.
 
+**A click counts where the pointer is, moved or not** (`BUG-46`). When a file
+window, a notification or the screen of `Win+L` covers the window, Windows says
+that the pointer has left it. Once the window was back, `winit` reported the
+pointer only after it had moved by a pixel; until then egui knew of none, and
+every click — a tap on a touchpad moves nothing — was dropped without a sign.
+The vendored `winit` is patched (§13).
+
+**What was typed is in its field before anything acts on it** (`BUG-47`,
+`ui::input_order`). A frame hands the interface everything that has happened
+since the last one, and the shortcuts are dispatched before the editor is drawn.
+So a letter and the `Ctrl+S` after it, come in one frame, saved the note without
+the letter, closed the editor over it and said "Saved"; `Ctrl+L`, a click on
+[Save], `Ctrl+Q` and another note picked in the list missed it in the same way.
+It takes a frame that lasts longer than the typing does, as on a busy machine or
+one without a graphics driver, and it was found on such a Windows, where the last
+character of a note was missing. A frame now holds
+typing, or something that acts on what was typed (a shortcut, a click, `Escape`,
+`Tab`), and never one after the other: at the first change the input is cut, and
+the rest waits for the next frame, which is asked for at once. The order is kept
+and nothing is dropped; a lock wipes what waits. The same cut gives what is typed
+right after `Ctrl+N` or `Tab` to the field that got the focus from it.
+
+**A click acts where it was made, however long it took** (`BUG-54`,
+`ui::input_order`). egui answers for a whole frame from where the pointer is at its
+end, and takes a click for one only if the button was down for less than 0.8 seconds
+of frame time. A machine that stands still for a second loses the click that way:
+seen on Windows 11 ARM64, where picking a note did nothing. And a click on a note
+with the way on to `Settings`, come in one frame, opened the settings; two clicks in
+one frame were one; text drawn over with the mouse was not selected. A frame now
+holds one click and ends before the pointer moves on, and a click counts for as long
+as the button is held, as in every window of Windows. A finger that stays down keeps
+egui's limit, because that is what opens the menu of the text on a touch screen.
+
+**[Copy] in that menu copies what was selected** (`BUG-56`). The press that opens the
+menu takes the selection away, so what [Copy] will put on the clipboard is noted when
+the press goes down: the selection, or the whole note if there is none. That was done
+for the right button alone, and after a long touch [Copy] copied nothing. The note is
+wiped when the menu closes, or when no menu came of the press.
+
+### Input methods
+
+Japanese, Chinese and Korean are typed with one. The word being composed is in the
+note from its first letter, highlighted, and a window of the input method offers
+ways to write it.
+
+**That window stands under the word** (`BUG-52`, `ui::input_method_at_the_word`).
+egui tells the system the rectangle of the whole text box, and Windows' input
+methods keep off the rectangle they are given. The box of a note fills the window,
+so the suggestions stood in one place for the whole note: over the title and the
+menu, or over its first lines, whatever line was being typed. The editor now gives
+the rectangle of the word itself. Pinned by
+`ui::note_editor::tests::an_input_method_is_told_where_the_word_being_typed_is`.
+
+**An open word is not lost.** While one is open every key goes to the input method,
+as in any Windows program, so `Ctrl+L` does nothing until Enter or `Escape` has
+closed it. A click on [Save], `Win+L` and the auto-lock do not wait for that: the
+note is saved with the word as it stands.
+
+The boxes for a password and for the recovery code take no input method (`SEC-04`,
+§6.4). The touch keyboard of Windows types in them all the same.
+
 ### Closing the window
 
 The title-bar **`✕` asks the same question `Ctrl+Q` asks** (`R-02`), through
-`main_window::may_quit_now`, and both read the one arming instant, so a `✕` after
+`main_window::may_quit_now`, and there is one question for both, so a `✕` after
 a `Ctrl+Q` — or the reverse — is the second press. With nothing unsaved either
 closes at once. A close the window manager has begun is taken back with
 `ViewportCommand::CancelClose`, read in `App::logic` so that a `✕` on a taskbar
 thumbnail of a hidden window is caught too. Any close request from outside
 meets the same refusal over unsaved edits.
+
+**The press that confirms holds until the window is gone** (`BUG-38`,
+`App::quit_confirmed`). `Ctrl+Q` closes nothing itself: it asks egui to, and that
+arrives a frame later as the request a `✕` makes, at this same guard. The question
+had been answered by then, so the guard took it for a first press and refused it, and
+`Ctrl+Q` never closed a window over unsaved edits, however often it was pressed.
+
+**A press answers only a question that could be read** (`BUG-55`,
+`App::quit_question`). Any second press within five seconds used to do. A double click
+on `✕`, `Alt+F4` held down for half a second, a second click while the window was
+still busy with the first, and [Close window] twice on the taskbar button of a
+minimised window all threw the edits away, and nobody had seen the question. Now it
+has to have been on the screen for a second since the last press, and the keys that
+asked it have to have been let go: Windows presses a held key again and again, and a
+user can slow that down to once in two seconds. A press before that asks again. After
+five seconds the message is gone, and the next press asks anew; so does one after the
+edits were saved and others were made, or after the window was minimised. A window
+that is minimised or behind another one comes to the front with the question. And what
+was typed right before the close is in the note only when a frame has drawn it, so the
+close waits for the one after.
 
 **`✕` is not in the shortcut table above, and must not be added to it**: the
 table is pinned against `main_window::shortcuts`, and `✕` is a viewport event,
@@ -2582,12 +2956,14 @@ unchanged where they are shown elsewhere (the lock screen, the dialogs).
 | Auto-lock | 1 / 5 / 15 / 30 / 60 min, 4 / 8 h (`AUTOLOCK_OPTIONS`); default 15 min; countdown turns red in the final minute; one frame each time its label changes (`main_window::countdown_label_changes_in`) |
 | Clipboard auto-clear | 30 s (`CLIPBOARD_CLEAR_AFTER`); one frame at the deadline; retried ~1/s only if a clear fails |
 | `✕` hint (I1) | `App::EDIT_HINT` (600 ms), as the `[Edit]` hint; one frame when it goes out |
-| `Ctrl+Q` double-press window | 5 s, and the `✕` shares the same arming |
+| Question about unsaved edits | a second `Ctrl+Q` or `✕` is the answer from 1 s (`QUIT_QUESTION_READ`) to 5 s (`QUIT_CONFIRM_WINDOW`) after it came onto the screen |
 | Status message | 2 s (`DEFAULT_STATUS_SECS`) |
 | Security notice | 5 s (`SECURITY_NOTICE_SECS`) — and every save failure, §7.3 |
-| Capture-exclusion retry | while wanted (§6.6): once a frame until it takes; 120 consecutive failures (≈2 s) before anything is said |
+| Capture-exclusion retry | while wanted (§6.6): once a frame until it takes; 120 consecutive failures (≈2 s, the frames for them asked for) before anything is said |
 | Capture-exclusion release | 2 painted frames after it stops being wanted (`CAPTURE_RELEASE_FRAMES`) |
 | Auto-lock deferral ceiling | 30 s past the deadline (`MAX_LOCK_DEFERRAL`), and only for a job that does not write — §6.3 |
+| Job in flight at the end of a Windows session | waited for 3 s at the most (`SESSION_END_JOB_WAIT`) — §6.3 |
+| Replacing a lost graphics device | at once, then every 500 ms, 60 attempts (`egui-wgpu`, `TRY_AGAIN_AFTER`, `ATTEMPTS`) |
 | Persistent indicator | **no timer** — see above |
 
 ### The lock screen: one centred block, two gaps
@@ -2629,6 +3005,13 @@ anything is charged or derived — an empty field is not an authentication
 attempt. A button that is disabled until its form is ready is a visible state,
 not a silent one, and stays as it is where the screen says what is missing.
 
+**A message longer than its place ends in "…"**, and is shown whole while the
+pointer is over it: in an error slot (`ui::message`, `window::error_slot`) as on
+the status bar. Every message of the application fits its slot in every language,
+and tests hold that; an operating-system error can be any length. A slot used to
+cut one off with no sign that there was more (`BUG-37`), and what went missing
+from a failed TPM change was the sentence saying whether the vault is bound now.
+
 ### The pixel grid
 
 Every control with a 1 px border has its four edges on whole pixels, and every
@@ -2662,7 +3045,11 @@ Note text is 14.5 px in both modes (`note_editor::NOTE_FONT`, D11). IBM Plex
 Sans (Regular, Medium) and IBM Plex Mono (Regular), committed under
 `assets/fonts/` and compiled in by `app::build_font_definitions`, plus one
 Microsoft system font read out of `%WINDIR%\Fonts` at runtime by
-`app::system_fallback_font`.
+`app::system_fallback_font`: the first candidate that is there **and is a font**
+(`BUG-25`). egui panics on a font its parser refuses, so a file damaged by a disk
+error or replaced by a "font changer" used to end the application before its
+window was drawn, at every start. `app::is_a_font` asks that same parser first,
+and a file it refuses is passed over like one that is missing.
 
 **Japanese** is drawn by **AgamemLock Sans JP** (Regular and Medium,
 `assets/fonts/AgamemLockSansJP-*.ttf`, about 74 KB each): a subset of IBM Plex
@@ -2684,6 +3071,23 @@ carries every Latin and Cyrillic character es, uk, de and it paint
 font's `cmap` table directly: egui's `has_glyph` answers "no" for a face that
 is its family's only member and also its replacement-character face.
 
+**A note in Japanese takes more than the subset** (`BUG-45`). It has 119 of the
+176 kana and 285 kanji, so everyday Japanese was broken up by empty boxes until
+it could not be read — in an application the Store offers in Japanese. In the
+Japanese interface every family therefore ends with a Japanese font of Windows'
+own, read at runtime like the symbol font and passed over like it when it is not
+a font (`app::fonts_of_an_interface`): Yu Gothic Medium or Regular, Meiryo or MS
+Gothic, the first there is. Yu Gothic and MS Gothic are on every Windows 10 and
+11 whatever its language. The subset stays in front of it, so the interface looks
+the same on every machine and is complete on one with no Japanese font at all.
+egui counts a font's line gap when it places a fallback face, and Yu Gothic's is
+half an em; `app::japanese_face` takes that out again, so the two faces stand on
+one line. The cost is about 14 MB of memory, in the Japanese interface only.
+
+What a note may hold is not limited by any of this: text no face here can draw —
+Chinese, Korean, Hebrew, Arabic, Thai, or Japanese in an interface other than the
+Japanese — is stored, copied and exported whole, and shown as boxes.
+
 **The fonts follow the interface language** (2026-12-17, the fix for specks
 drawn over the text after leaving Japanese). That order holds **for the
 Japanese interface**; every other interface installs the regular Japanese face
@@ -2704,10 +3108,7 @@ from exactly the uploads an integration applies, at 100, 125, 150 and 200 %
 scale through EN → JA → EN → UK → JA → EN, and the two were identical texel for
 texel — the same check is in that test — so the fault is in the texture on the
 GPU, which nothing here can observe. Whether the specks are gone is a manual
-check on Windows. A side of it: Japanese typed into a note was only ever
-drawn where the subset happens to carry its characters, and outside the
-Japanese interface it is now drawn only in proportional text — the note
-editor (monospace) shows the replacement box for it there.
+check on Windows.
 
 ### Languages
 
@@ -2886,6 +3287,32 @@ in a diff.**
 pass it.** `.cargo/config.toml` documents the deliberately explicit procedure for
 adding or bumping a dependency.
 
+**Four vendored crates are patched, and nothing else in `vendor/` differs from
+crates.io** (every file was compared with the published packages on 2026-12-21).
+`rfd` keeps picked files out of Windows' recent items (`N1`). `egui-wgpu` has two
+patches: the swap chain is configured again only when its size has changed, so
+that activating the window does not flash, and a lost graphics device is replaced
+instead of ending the process (`BUG-26`, §12). `winit` has two as well: a pointer
+that has come back to where it was is reported (`BUG-46`), and a window keeps the size
+it was asked to have when the scale changes (`BUG-53`, `BUG-57`, all §12). `wgpu-hal`
+has one expression, which keeps a table of samplers in cached memory (`BUG-50`, §12).
+`.cargo/config.toml`, "LOCAL PATCHES", says what each one does, how it is marked
+in the source, and how to carry it over to a new version. Re-vendoring undoes a
+patch without a word, so a test fails when one is lost:
+`release::n1_file_dialogs_never_add_to_windows_recent_items`,
+`release::the_painter_keeps_its_two_local_patches`,
+`release::a_pointer_that_comes_back_is_reported_again`,
+`release::a_window_keeps_its_size_when_the_scale_changes` and
+`release::a_software_renderer_finds_its_samplers_in_cached_memory`. The swap-chain
+patch had been in the tree with neither a description nor a test (`CI-05`).
+
+**A crate that is already here can be named here.** `skrifa`, the font parser
+inside egui, is a direct dependency since `BUG-25` (§12, "Fonts"), and the window
+test uses `winit` and the Direct3D 12 half of the `windows` crate that
+`wgpu-hal` brings. All three were in `vendor/` and add no package. `skrifa` has to
+be the version `epaint` uses, which
+`release::the_font_check_uses_the_parser_egui_uses` holds.
+
 **Enabling a feature is not adding a dependency, and the two leave different
 traces.** A feature on a crate already in `vendor/` (`winapi`'s and `windows`'s
 cfg gates, `argon2`'s `zeroize`) moves at most a line of `Cargo.lock` and never
@@ -3004,6 +3431,22 @@ so a machine without the resource compiler can still build and test. The
 warning used to be written to stderr, where Cargo does not read it, so a failed
 resource compile was silent.
 
+**The executables need nothing but Windows** (`BUG-42`). `.cargo/config.toml`
+links the C runtime into them (`+crt-static`, both architectures). Built without
+that they load `VCRUNTIME140.dll`, which is not part of Windows, and the package
+neither carried it nor named Microsoft's framework package for it: on a computer
+where no other program had installed it, neither the application nor the decryptor
+started. A computer that builds or certifies AgamemLock always has the DLL, so
+starting the program there proves nothing, and `packaging/check-runtime.ps1` reads
+the executable's imports instead. `build-msix.ps1` runs it before it packages one,
+`release.yml` before it keeps one and `ci.yml` on every commit;
+`release::the_shipped_executables_need_nothing_that_windows_lacks` holds the flags
+and those three calls. Everything else the application imports is part of Windows
+in every version the package allows: compared on 2026-12-22 with the versions
+stated in Microsoft's Win32 metadata, the newest functions it cannot start without
+(`WerRegisterExcludedMemoryBlock` and its counterpart) came with Windows 10
+build 15063, and the package asks for 19041.
+
 ### CI (`.github/workflows/ci.yml`)
 
 **A pull request's own earlier runs are cancelled; a push to `main` is not.**
@@ -3025,22 +3468,25 @@ and proc-macro, with the token `actions/checkout` leaves in `.git/config`.
 **The build-directory caches are keyed on the vendored sources** (`CI-02`), not
 on `Cargo.lock` alone: `hashFiles('vendor/*/.cargo-checksum.json')` is in every
 key and every restore prefix. Cargo fingerprints a registry crate by its
-version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — the
-`rfd` patch (`N1`) is one — used to restore a `target/` holding the unpatched
-build, and a release or dev build could ship it.
+version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — all
+the patches of §13 do — used to restore a `target/` holding the
+unpatched build, and a release or dev build could ship it. A `target/` on a
+developer's machine has the same trap: `cargo clean -p <crate>` after editing a
+vendored file.
 
 Three jobs. `ci` on **windows-latest** (x86-64), 45-minute timeout:
 
 1. `cargo fmt --check`
 2. `cargo clippy --all-targets --frozen -- -D warnings`
 3. `cargo build --release --frozen`
-4. `cargo build --frozen --bins` — builds the decryptor on every commit, because
+4. `packaging/check-runtime.ps1` on both executables step 3 built (`BUG-42`, above)
+5. `cargo build --frozen --bins` — builds the decryptor on every commit, because
    its whole value is that it still compiles when the UI stack does not
-5. `cargo test --frozen --bin agamemlock`
-6. `cargo test --frozen --bin agamemlock-decrypt --` with
+6. `cargo test --frozen --bin agamemlock`
+7. `cargo test --frozen --bin agamemlock-decrypt --` with
    `--skip crypto:: --skip notes:: --skip platform:: --skip security:: --skip vault::`
 
-The split in 5/6 is deliberate: the decryptor re-declares the shared modules by
+The split in 6/7 is deliberate: the decryptor re-declares the shared modules by
 `#[path]`, so its harness contains their unit tests too and the great majority of
 what it would run is repeats. Building that harness is still worth it — it is
 what proves the shared modules and the `decrypt_security` shim compile into the
@@ -3048,7 +3494,7 @@ GUI-free binary — so only the duplicates are skipped.
 
 `test-linux` on **ubuntu-latest**, 45-minute timeout: `cargo clippy --all-targets
 --frozen -- -D warnings`, then `cargo test --frozen --bin agamemlock`, then the
-decryptor with the same five `--skip` prefixes as step 6 above and for the same
+decryptor with the same five `--skip` prefixes as step 7 above and for the same
 reason. The job exists so a Linux-only or unprivileged-only failure lands on the
 pull request that causes it: its runner is GitHub-hosted and unprivileged, the
 identity §15 requires a permission-bit test to be run under.
@@ -3241,6 +3687,8 @@ no `tests/` directory. The kinds:
 | Property | `proptest`, e.g. `vault::storage::tests::fuzz` | structured mutation of headers and payloads |
 | Stress / adversarial | `src/stress/*`, `*_stress.rs` | hostile inputs, hostile filesystems, counter mutation, the unlock matrix |
 | Allocator probe | `stress::alloc_probe` | a test-only global allocator recording the largest single allocation, so a decode bound is measured rather than argued |
+| Old files | `stress::old_files`, `backup::restore`, `backup::secure_exchange` | a vault, a full backup and an `.agasec` file that the source of the tag `v4.0.0` wrote open and hold what was put into them. The files (`src/stress/testdata/`) are never regenerated: every other test reads what the code beside it wrote a moment earlier, so a change to both halves of a format passes all of them and opens no existing vault |
+| Real window | `ui::device_loss` | opens a window with the renderer the application ships with, removes its graphics device and compares the pixels before and after (`BUG-26`); before that it changes the scale while the window is empty (`BUG-53`) or has a wrong size (`BUG-57`), and clicks without a move (`BUG-46`). One test, because a process can have one event loop. It runs on `windows-latest`; elsewhere it is `#[ignore]`d and run by hand under a virtual display |
 | Scanner / pin tests | `src/docs.rs`, `src/release.rs`, `main_window`'s shortcut tests, `the_exit_code_map_is_a_stable_contract` | tie a document or a table to the constant it restates |
 
 The stress suites are two-tiered: a **gate** tier at fixed seeds and bounded
@@ -3259,15 +3707,15 @@ reading too much. The convention is `str::lines()`, or normalising `\r\n` first
 
 Linux container, debug profile, pinned 1.95.0 toolchain, run from the repository
 root (one test reads `.cargo/audit.toml` and one reads
-`src/ui/identity_dialog.rs` by relative path), 2026-12-08:
+`src/ui/identity_dialog.rs` by relative path), 2026-12-22:
 
 | Command | Result |
 |---|---|
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets --frozen -- -D warnings` | pass |
 | `cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnings` | pass |
-| `cargo test --frozen --bin agamemlock` | 1519 passed, 0 failed, 25 ignored |
-| `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 15 passed, 0 failed |
+| `cargo test --frozen --bin agamemlock` | 1632 passed, 0 failed, 26 ignored |
+| `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 16 passed, 0 failed |
 
 `windows-latest` runs the `cfg(target_os = "windows")` tests on top, so its
 counts are higher; a Windows figure is read off the `ci` job of a named CI run,
@@ -3292,9 +3740,10 @@ tests are also `cfg(target_os = "windows")` and do not exist in a Linux binary:
 ignored tests are the TPM-hardware tests, the two clipboard tests that need a
 real clipboard, the heavy stress tiers, two benchmarks —
 `measure_save_latency` and `crypto::kdf::tests::measure_derivation_memset_cost`
-— which measure and assert no duration, and two UI reports that print and
+— which measure and assert no duration, two UI reports that print and
 assert nothing: `ui::window::tests::window_measurements` and
-`ui::frame::tests::switch_frame_timings`. No count is restated (`P-02`).
+`ui::frame::tests::switch_frame_timings`, and off Windows `ui::device_loss`,
+which needs a display. No count is restated (`P-02`).
 
 **A claim this document makes about the code is checked where it can be.**
 `release::m_18_no_production_code_draws_randomness_that_can_panic` holds §9's
@@ -3304,14 +3753,16 @@ is the gate `App::logic` and `App::ui` drive.
 
 ### What cannot be verified off Windows, or at all here
 
-Stated so that nothing in this document implies it was observed:
+Stated so that nothing in this document implies it was observed. What was
+observed, once and by hand, is in "Observed on real Windows" below.
 
 * **Every TPM path.** Every `security::tpm` test that needs a key store is
-  `#[ignore]`d and none has run in CI; no seal, unseal or delete has run
-  against hardware in an automated run. What runs without hardware is the
-  mechanism around it: the failed rename, the recovery branch, the binding read
-  back off the header (`T-08`), and on `windows-latest` the refusal of a vault
-  bound to a key the runner does not have (`P-09`).
+  `#[ignore]`d and none has run in CI. They, and the binding in the running
+  program, were run once by hand against an emulated TPM 2.0 (below); no seal,
+  unseal or delete has run against a chip of real hardware. What runs without
+  either is the mechanism around it: the failed rename, the recovery branch, the
+  binding read back off the header (`T-08`), and on `windows-latest` the refusal
+  of a vault bound to a key the runner does not have (`P-09`).
 * **Screen-capture exclusion** (`M-04`, `REL-04`). The reporting is pinned — the
   120-frame threshold, the one-shot sentence, the indicator that does not blink,
   the vault opening anyway — and so is the `REL-04` wiring: applied in the pass
@@ -3328,17 +3779,30 @@ Stated so that nothing in this document implies it was observed:
   (`backup::restore::tests::a_restored_backup_keeps_the_capture_setting_it_carries`);
   and a version-6 payload still reads off
   (`vault::format::tests::a_version_6_payload_reads_with_capture_protection_off`).
-  That Windows honours `WDA_EXCLUDEFROMCAPTURE` and `WDA_NONE`, a display that
-  refuses them, and whether Windows Recall honours the exclusion, are manual
-  checks.
+  A display that refuses the exclusion is a manual check, and so is a look into
+  Windows Recall, which honours it by Microsoft's documentation (§9).
 * **The clipboard exclusion formats** (`M-03`). That a copy reaches the function
   which sets them, their spelling and their place in the clipboard session are
-  pinned; that Windows honours them, and the fallback when another process holds
-  the clipboard, need Windows 11 with Clipboard History on.
-* **The Windows session lock** (`M-16`). Nothing between `Win+L` and the flag
-  executes here; everything after the flag is pinned through a test-only door.
-  Whether the window-procedure subclass co-exists with `winit`'s message handling
-  (input, IME, window behaviour) is a manual check.
+  pinned. That Windows 11 keeps such a copy out of its history was seen once
+  (below); the sync to other devices, and the fallback when another process holds
+  the clipboard, are manual checks.
+* **The Windows session lock and the end of a session** (`M-16`, `BUG-27`).
+  Off Windows, nothing before the flag executes; everything after it is pinned
+  through a test-only door. On `windows-latest` the two messages are sent to a
+  hooked window, and the frame has to come before the answer
+  (`security::session_lock::tests::a_hooked_window_runs_a_frame_before_it_answers_that_the_session_ends`).
+  A sign-out and a shutdown have been observed once (below).
+* **A lost graphics device on real hardware** (`BUG-26`). `windows-latest` has no
+  GPU: the test there removes a WARP device. A driver update, a driver reset
+  (`Win+Ctrl+Shift+B`) and a docked GPU being pulled out are manual checks.
+* **Two real monitors** (`BUG-57`). The second one was a virtual monitor so far (below).
+* **A real touch screen** (`BUG-54`, `BUG-56`). The finger below was injected
+  (`InjectTouchInput`), and the suite hands egui the events that `egui-winit` makes of
+  one.
+* **What a TPM says when it cannot be used** (`BUG-32`). The status codes come
+  from `winerror.h` and Microsoft's documentation and are compared by name on
+  `windows-latest`. One that is switched off was seen once (below); one that is
+  locked out or resetting has not been observed.
 * **A removed file association** (`P-05`). The three declarations are pinned
   against each other; what a double-click on a `.agamemlock` or `.zeldasec` file
   now does needs Windows with the package installed.
@@ -3346,19 +3810,19 @@ Stated so that nothing in this document implies it was observed:
   halves of the panic wipe, the single-instance mutex, DPAPI and the registry
   record — Windows-only; the host clippy run cannot see inside them, the
   Windows-target one type-checks them, and only `windows-latest` executes them.
-* **Packaged-mode behaviour** — the four differences in §14.
+* **Packaged-mode behaviour** — the four differences in §14. No workflow installs
+  the package and uses it.
 * **The crash-report protection** (`PRIV-01`). Pinned off Windows: the table
   wipe, the owner's turn across threads, the timeouts, the `App`'s crash wipe,
   every locked buffer being registered, and the wiring
   (`release::the_crash_report_protection_is_wired_and_terminates_as_before`).
-  That Windows accepts the flags is a Windows-target test; that a real WER dump
-  lacks a decrypted note's text is a manual procedure (`security::crash_drill`),
-  and has not been run.
+  That Windows accepts the flags is a Windows-target test. That a real report lacks
+  a decrypted note's text was seen once, with `security::crash_drill` (§6.4), and no
+  workflow repeats it.
 * **ARM64.** `release.yml` cross-builds `aarch64-pc-windows-msvc` and runs no
-  tests on it, and no workflow runs them on an ARM64 host since 2026-12-14.
-  **No test has run on an ARM64 host**; a run by hand on ARM64 Windows would be
-  the first, and a server-class runner is not the low-end ARM64 tablet the Store
-  reaches.
+  tests on it, and no workflow runs them on an ARM64 host since 2026-12-14. They
+  were run there by hand (below), on a server-class machine: not the low-end ARM64
+  tablet the Store reaches.
 * **Reproducibility of the signed artefact** — `M-14`.
 * **FAT32**, the filesystem the directory `fsync` in §7.3 exists for. Pinned:
   that the call is made, that it stands after the rename, and that it returns
@@ -3366,6 +3830,108 @@ Stated so that nothing in this document implies it was observed:
   (`vault::storage::tests::the_directory_sync_succeeds_on_this_platform`). A
   rename surviving power loss on a volume with no metadata journal has not been
   observed.
+
+### Observed on real Windows
+
+Once, on 2026-12-22, and by no workflow since: release builds of this code on
+GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 ARM64 (25H2),
+driven with the mouse and the keyboard as a user drives them, and on Windows 10
+(22H2) and Windows 11 (26H2) installed for this from Microsoft's disc images, each
+with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics card.
+
+* **It starts without the Visual C++ runtime**, where the builds of 4.0.0 end
+  before their first line (`BUG-42`); the two new Windows never had it. It opens a
+  vault that 4.0.0 wrote.
+* **TPM protection** (§5.4), on the emulated chip of both. The seven
+  `security::tpm` tests that need a key store passed. Turned on in Settings, it put
+  one key into the chip, and the vault opened after a lock, in a new process, after a
+  restart and in the decryptor. With the chip switched off the vault stayed shut and
+  the lock screen said that no TPM 2.0 is available (`BUG-32`); it opened again as
+  soon as the chip was back. With another chip in its place, as after a new
+  mainboard, the lock screen said that the key is not there. Turned off again, it
+  left no key behind, and the vault opened without the chip.
+* **Left alone it uses no processor time**: 0.0 % of one core on the lock screen, with
+  a vault, with a note and with a note in edit mode (after `BUG-48`; before it, the
+  last was 246 to 290 %). Over 5,600 moves of the pointer its memory, handles, GDI and
+  USER objects stayed where they were.
+* **The cost of a frame without a graphics card** (`BUG-50`), a note in edit mode, in
+  processor time: 262 to 373 ms before, 18 to 38 ms after, on AMD and ARM processors.
+  On Intel ones it was 4 to 26 ms either way; presumably that hypervisor caches the
+  memory whatever the program asks for. **Private memory** (`BUG-49`): 288 to 294 MB
+  before, 49 to 57 MB after.
+* **Capture exclusion** (§6.6): the window of an open vault reported
+  `WDA_EXCLUDEFROMCAPTURE` and was missing from a picture of the screen; that of a
+  locked one reported `WDA_NONE`. **Its picture stays in its place** (`BUG-51`). On
+  Server 2022 a vault was opened and locked again and again, most of the time with
+  every processor busy, and looked at through Remote Desktop, whose client shows an
+  excluded window too: 31 pixels too high in 53 pictures of 53 without the fix, and in
+  none of 106 with it. A build that switched the exclusion by a clock, over a thousand
+  times and faster than anybody can, had its picture in place after 60 ms every time;
+  without the fix never. Windows 10 showed the same: the menu bar of an open vault lay
+  under the title without the fix, and in its place with it.
+* **The locks** (§6.3): locking the desktop locked the vault within 0.3 seconds,
+  with a file window open too. The auto-lock and the 30-second clipboard clear kept
+  their time behind a file window (`SEC-03`), behind the menu of the window, which
+  stayed open over the lock screen, and while the window was held by its title bar
+  (`SEC-05`).
+* **The end of the session** (§6.3, `BUG-27`): an edit was in the vault before
+  `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
+  Windows then signed an account out for real, in a session of its own, while a note
+  was being edited: the edit was in the vault, on Server 2025 also from a minimised
+  window, and with a build without `BUG-27` it was gone. Windows 10 and Windows 11,
+  shut down while a note was being edited, had the edit in the vault after their next
+  start.
+  Windows 11 also sent the messages for a forced update of the package; the servers
+  did not.
+* **The scale of the display**, on GitHub's three: at 100, 125, 150 and 175 % the
+  window had its size and its text was drawn sharp. Changed up and down under an open
+  note, while the window was minimised (`BUG-53`; without the fix it came back empty
+  on Windows 11 and on Server 2025) and while the desktop was locked, the window took
+  the new size and the note kept its text.
+* **Two monitors with different scales** (`BUG-57`), on the two servers, the second
+  one virtual: beside each other at 100 and 150 %, 150 and 100, 125 and 175, and 100
+  and 200, and one above the other at 125 and 150. The window was dragged slowly,
+  thrown, and shaken over the edge, 55 times on each server, and sent with `Win+Shift`
+  and an arrow; the scale was changed under it; its monitor was unplugged and plugged in
+  again, also while the window was minimised. It had its exact size every time, stayed
+  under the cursor, and the note kept its text. On Server 2025 most of that went wrong
+  without the fix.
+* **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
+  letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
+  a build without `BUG-47` saved none. The program was stopped for 0.7 to 2.5 seconds
+  in the middle of a click on a note, and right before one, with the pointer on
+  [Settings] by the time it went on: it opened the note every time (`BUG-54`, found
+  when a machine stood still for over a second).
+* **Closing over unsaved text** (§12, `BUG-55`): with a double click on `✕`, with
+  `Alt+F4` and with `Ctrl+Q` held down for three seconds, with letters typed in the same
+  moment, and with the message the taskbar sends, twice, to the minimised window. The
+  window stayed, asked, and had every letter; one more press, a second or more after the
+  question, closed it. A build without the fix, tried under Wine, was gone each time.
+* **A finger** (`BUG-56`), injected: held on the text for a second it opened the menu,
+  and [Copy] there copied the note, both in and out of edit mode.
+* **Fonts** (§12): a note in Japanese is readable in the Japanese interface with
+  the face each of the three Windows brings (`BUG-45`).
+* **Typing in Japanese** (§12), with Microsoft's input method: words composed,
+  converted, chosen from the list and saved, with the suggestions right under the
+  word (`BUG-52`). A desktop locked while a word was open left the note saved with
+  the word in it, once, and the note took the input method again afterwards. With it
+  still on, the master password opened the vault at the first Enter; in a build
+  without `SEC-04` Enter only closed the word and the vault stayed shut.
+* **Typing without keys**, on Server 2022 and Windows 11: an emoji picked in the panel
+  of `Win+.`, with Enter or with the mouse, was in the note, and a vault opened with a
+  password typed on the touch keyboard alone.
+* **The clipboard history of Windows 11** (`M-03`, §6.5), turned on: what another
+  program copied before and after was in it, and the note copied with `Ctrl+C` in
+  between was not, though it was on the clipboard.
+* **Crash reports** (`PRIV-01`), on the two servers: §6.4 has what they held.
+* **The package**: it installs, starts, keeps the vault in `LocalState`, answers a
+  second start with a message, opens an `.agasec` file from a double-click, and
+  takes its folder with it when it is removed.
+* **A display adapter switched off and on again** under an open editor, on Server
+  2025: the window went on and the edit was saved (`BUG-26`).
+* **The suite**: 1646 passed, 0 failed, 29 ignored on Windows 11 ARM64, and the same on
+  `windows-latest`; the decryptor's own, with no `--skip`: 491 passed, 0 failed, 10
+  ignored on Windows 11 ARM64.
 
 ---
 
@@ -3398,7 +3964,7 @@ at all.
 | `M-02` | High, **closed** | Subkeys live for one encode or decode and are wiped; not page-locked (§6.4) |
 | `T-05` | Low, **closed** | The unsealed TPM supplement is wiped after the HKDF mix on all four paths; not page-locked (§6.4) |
 | `P-06` | High, **closed** (option B, kept 2026-12-06) | `crypto::kdf::Argon2Arena` owns and wipes the 256 MiB block array; kept on a bound — one write pass against three Argon2id passes (§6.4, §17) |
-| `PRIV-01` | High, **closed** (option (б), 2026-12-06) | A crash report should not carry secrets: the panic hook wipes the `App` and every registered key buffer before the abort, those buffers are excluded from WER reports, and WER is asked for no heap; stack temporaries and dumps WER does not control remain, and the Windows check is manual (§6.4, §15) |
+| `PRIV-01` | High, **closed** (option (б), 2026-12-06) | A crash report should not carry secrets: the panic hook wipes the `App` and every registered key buffer before the abort, those buffers are excluded from WER reports, and WER is asked for no heap. Seen on two Windows servers: a report carries nothing of the note, where without this it did. Stack temporaries and dumps WER does not control remain (§6.4) |
 | `M-18` | Low, **closed** (2026-12-14) | No production code draws randomness through a call that panics on an entropy failure; everything goes through `crypto::random`, which returns the error (§9) |
 
 ### Backup
@@ -3440,7 +4006,7 @@ at all.
 | `M-14` | Medium, **closed** (option B) | The owner compares a local build of the tag against the CI artefact and records the result; reproducibility is not claimed (§13) |
 | `M-10` | Low, **closed** | The auto-lock deferral is bounded at 30 s only for a job that does not write (§6.3) |
 | `M-11` | Low, **accepted** (2026-12-14) | The vault's display name is stored in the clear in the header, so the lock screen can show it. It is no longer in the window title (`N2`) |
-| `M-16` | Low, **closed** | `Win+L` locks the vault; logoff and disconnects are not wired (§6.3) |
+| `M-16` | Low, **closed** | `Win+L` locks the vault, and the end of the session saves and seals it (`BUG-27`); console and remote disconnects are not wired (§6.3) |
 | `M-19` | Low, **closed** | A logo that will not decode leaves a working lock screen without one (§12) |
 | `M-20` | Low, **closed** | 192 random bits make a collision statistically impossible; reuse remains catastrophic (§5.2) |
 | `P-02` | Low, **closed** | No comment carries a test count; the `--skip` prefixes and the CI output determine it (§15) |
@@ -3448,7 +4014,7 @@ at all.
 | `P-05` | Low, **closed** | `.agasec` is the only file association the manifest declares (§14) |
 | `N1` | Medium, **closed** (2026-12-14) | A file picked or saved in a native dialog is not added to Windows' recent items (`FOS_DONTADDTORECENT`, a patch to the vendored `rfd`); the dialog's own last-folder memory remains (§9) |
 | `N2` | Low, **closed** (2026-12-14) | The window title is "AgamemLock" alone; it carried the vault's name to the taskbar, Alt+Tab and screen shares |
-| `N3` | Medium, **closed** (2026-12-15) | Screen-capture protection is **on by default for every new vault** (the owner's decision of 2026-12-15; `REL-04` had made it optional and off by default), so a new vault asks Windows to leave its window out of capture — Windows Recall included, where it honours the exclusion — from its first frame; it can be turned off in Settings. Existing vaults and restored backups keep their stored value, and a version-6 payload still reads as off. Whether Recall honours `WDA_EXCLUDEFROMCAPTURE` is not verified (§6.6, §15) |
+| `N3` | Medium, **closed** (2026-12-15) | Screen-capture protection is **on by default for every new vault** (the owner's decision of 2026-12-15; `REL-04` had made it optional and off by default), so a new vault asks Windows to leave its window out of capture — Windows Recall included — from its first frame; it can be turned off in Settings. Existing vaults and restored backups keep their stored value, and a version-6 payload still reads as off. That Recall honours `WDA_EXCLUDEFROMCAPTURE` is Microsoft's word, not an observation (§9, §15) |
 | `N4` | Low, **accepted** (2026-12-14) | The interface, note text included, is exposed to UI Automation for screen readers (egui's AccessKit); any program running as the same user can read it — the same attacker who can already read the process's memory (§9) |
 | `N5` | Low, **accepted** (2026-12-14) | A release binary carries the source paths of the machine that built it; Store packages are built by CI, so those are the runner's paths |
 
@@ -3498,8 +4064,9 @@ This list governs every listing, store page, release note and document.
   is readable by any process running as that user. Say "cleared from the
   clipboard after 30 seconds, and marked so that Windows Clipboard History and
   Cloud Clipboard do not keep a copy of it", with the word *best-effort*.
-* **"Autosave" or "your work is never lost."** AgamemLock saves on explicit Save
-  only, and a write that cannot land is announced rather than kept (§6.3, §7.3).
+* **"Autosave" or "your work is never lost."** AgamemLock saves on explicit Save,
+  and when it locks or ends with nobody to ask (§3, §6.3), and a write that
+  cannot land is announced rather than kept (§7.3).
   "Nothing is discarded without telling you" is defensible; "never lost" is
   not.
 * **"Atomic backups."** Say "a file AgamemLock replaces is replaced atomically,

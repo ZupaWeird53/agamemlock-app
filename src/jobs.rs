@@ -298,6 +298,37 @@ impl Job {
             Self::DisableCapture { .. } => Kind::DisableCapture,
         }
     }
+
+    /// What a job that never reached a worker comes back as: its own failure
+    /// (`BUG-31`).
+    ///
+    /// An outcome rather than silence, so that it goes through the handler every
+    /// other failure of this operation goes through — the screen that asked says
+    /// so, an attempt charged for a password nothing has tested is given back by
+    /// the rule for [`UnlockFailure::Internal`], and a restore gets its decrypted
+    /// backup back to try again with (`BUG-02`).
+    fn not_run(self) -> Outcome {
+        let why = crate::i18n::t().job_lost.to_owned();
+        match self {
+            Self::Unlock { .. } => Outcome::Unlock(Err(UnlockFailure::Internal(why))),
+            Self::CreateVault { .. } => Outcome::CreateVault(Err(why)),
+            Self::OpenBackup { .. } => Outcome::OpenBackup(Err(UnlockFailure::Internal(why))),
+            Self::RestoreVault { payload, .. } => Outcome::RestoreVault(Err(RestoreFailed {
+                message: why,
+                payload,
+            })),
+            Self::Backup { .. } => Outcome::Backup(Err(why)),
+            Self::ChangePassword { .. } => {
+                Outcome::ChangePassword(Err(UnlockFailure::Internal(why)))
+            }
+            Self::EnableTpm { .. } => Outcome::EnableTpm(Err(UnlockFailure::Internal(why))),
+            Self::DisableTpm { .. } => Outcome::DisableTpm(Err(UnlockFailure::Internal(why))),
+            Self::EnableCapture { .. } => Outcome::EnableCapture(Err(UnlockFailure::Internal(why))),
+            Self::DisableCapture { .. } => {
+                Outcome::DisableCapture(Err(UnlockFailure::Internal(why)))
+            }
+        }
+    }
 }
 
 // ── What comes back ──────────────────────────────────────────────────────────
@@ -828,10 +859,35 @@ pub enum Collected {
 /// `ctx` is woken when the result is ready, so an idle window repaints the
 /// moment the job finishes rather than whenever something else happens to ask
 /// for a frame.
+///
+/// `BUG-31`: when Windows will not start another thread — a machine out of
+/// memory — the handle carries the job's failure instead, for the next frame to
+/// collect like any other. `std::thread::spawn` panics there, and in a release
+/// build that ends the program, with whatever the open vault had not saved.
 #[must_use]
 pub fn spawn(ctx: &egui::Context, job: Job, charged: Option<ChargedAttempt>) -> Pending {
+    spawn_on(ctx, job, charged, |work| {
+        std::thread::Builder::new().spawn(work).map(drop)
+    })
+}
+
+/// What [`spawn_on`] asks for a thread to run.
+type Work = Box<dyn FnOnce() + Send>;
+
+/// [`spawn`], with the starting of the thread left to `start`.
+fn spawn_on(
+    ctx: &egui::Context,
+    job: Job,
+    charged: Option<ChargedAttempt>,
+    start: impl FnOnce(Work) -> std::io::Result<()>,
+) -> Pending {
     let kind = job.kind();
     let (tx, rx): (Sender<Outcome>, Receiver<Outcome>) = std::sync::mpsc::channel();
+    // The job follows the thread rather than travelling inside it: a thread that
+    // does not start takes what it was given with it, and a restore's payload is
+    // the only decrypted copy of the backup (`BUG-02`).
+    let (hand_over, handed) = std::sync::mpsc::channel::<Job>();
+    let not_run = tx.clone();
     let ctx = ctx.clone();
     // Tests only: the vault directory a test points at is thread-local, so the
     // worker has to be told. In production it comes from `%APPDATA%`, which is
@@ -849,7 +905,8 @@ pub fn spawn(ctx: &egui::Context, job: Job, charged: Option<ChargedAttempt>) -> 
     #[cfg(test)]
     let restore_attempts_override = crate::platform::machine_store::restore_attempts_override();
 
-    std::thread::spawn(move || {
+    let started = start(Box::new(move || {
+        let Ok(job) = handed.recv() else { return };
         #[cfg(test)]
         crate::platform::adopt_vault_dir_override(vault_dir_override);
         #[cfg(test)]
@@ -862,7 +919,15 @@ pub fn spawn(ctx: &egui::Context, job: Job, charged: Option<ChargedAttempt>) -> 
         // it carries. See this module's documentation.
         let _ = tx.send(outcome);
         ctx.request_repaint();
-    });
+    }));
+    match started {
+        // The worker is waiting for exactly this and does nothing before it.
+        Ok(()) => drop(hand_over.send(job)),
+        Err(e) => {
+            eprintln!("[debug] no thread for a background job: {e}");
+            let _ = not_run.send(job.not_run());
+        }
+    }
 
     Pending { kind, charged, rx }
 }
@@ -923,6 +988,185 @@ mod tests {
             existing,
             "the vault that was there is not byte for byte what it was"
         );
+    }
+
+    /// A `start` for [`spawn_on`] that refuses, as Windows does when it is out of
+    /// memory for another thread.
+    fn no_thread(work: Work) -> std::io::Result<()> {
+        drop(work);
+        Err(std::io::ErrorKind::OutOfMemory.into())
+    }
+
+    /// `BUG-31`: every operation whose thread cannot be started ends in its own
+    /// failure, with the sentence that says so — and in nothing else: no panic,
+    /// no slot left busy, no vault written.
+    #[test]
+    fn a_job_that_gets_no_thread_fails_as_that_job() {
+        fn password() -> Zeroizing<String> {
+            Zeroizing::new("Correct-Horse-9!".to_owned())
+        }
+        let dir = crate::platform::redirect_vault_dir("bug31_every_kind");
+        let ctx = crate::app::test_context();
+        let vault_bytes = Vec::new;
+        let payload = || Box::new(VaultPayload::new(0));
+        let jobs = [
+            Job::Unlock {
+                password: password(),
+                vault_bytes: vault_bytes(),
+                interrupted_save: None,
+            },
+            Job::CreateVault {
+                password: password(),
+                vault_name: "test-1".to_owned(),
+                vault_uuid: [7u8; 16],
+                created_at: 0,
+            },
+            Job::OpenBackup {
+                password: password(),
+                recovery_code: None,
+                backup_bytes: vault_bytes(),
+            },
+            Job::RestoreVault {
+                payload: payload(),
+                vault_uuid: [7u8; 16],
+                vault_name: None,
+                new_password: password(),
+            },
+            Job::Backup {
+                payload: payload(),
+                vault_uuid: [7u8; 16],
+                vault_name: None,
+                password: password(),
+                recovery_code: RecoveryCode::generate().unwrap(),
+                dest: dir.join("backup.agamemlock"),
+            },
+            Job::ChangePassword {
+                current: password(),
+                new: password(),
+                vault_bytes: vault_bytes(),
+            },
+            Job::EnableTpm {
+                password: password(),
+                vault_bytes: vault_bytes(),
+            },
+            Job::DisableTpm {
+                password: password(),
+                vault_bytes: vault_bytes(),
+            },
+            Job::EnableCapture {
+                password: password(),
+                vault_bytes: vault_bytes(),
+            },
+            Job::DisableCapture {
+                password: password(),
+                vault_bytes: vault_bytes(),
+            },
+        ];
+        for job in jobs {
+            let kind = job.kind();
+            let pending = spawn_on(&ctx, job, None, no_thread);
+            assert_eq!(pending.kind, kind);
+            let Collected::Done(outcome) = pending.collect() else {
+                panic!("{kind:?}: nothing to collect");
+            };
+            let why = match *outcome {
+                Outcome::Unlock(Err(e)) if kind == Kind::Unlock => e.prompt_message(),
+                Outcome::CreateVault(Err(e)) if kind == Kind::CreateVault => e,
+                Outcome::OpenBackup(Err(e)) if kind == Kind::OpenBackup => e.prompt_message(),
+                Outcome::RestoreVault(Err(e)) if kind == Kind::RestoreVault => e.message,
+                Outcome::Backup(Err(e)) if kind == Kind::Backup => e,
+                Outcome::ChangePassword(Err(e)) if kind == Kind::ChangePassword => {
+                    e.prompt_message()
+                }
+                Outcome::EnableTpm(Err(e)) if kind == Kind::EnableTpm => e.prompt_message(),
+                Outcome::DisableTpm(Err(e)) if kind == Kind::DisableTpm => e.prompt_message(),
+                Outcome::EnableCapture(Err(e)) if kind == Kind::EnableCapture => e.prompt_message(),
+                Outcome::DisableCapture(Err(e)) if kind == Kind::DisableCapture => {
+                    e.prompt_message()
+                }
+                _ => panic!("{kind:?}: the outcome is another operation's, or a success"),
+            };
+            assert_eq!(why, crate::i18n::t().job_lost, "{kind:?}");
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
+    /// `BUG-31`, on the screen it matters most on: an unlock whose thread cannot
+    /// be started is not a wrong password. The user is told, the button comes
+    /// back, and the attempt charged beforehand is given back — the file ends as
+    /// it was, an earlier failure's count still in it.
+    #[test]
+    fn an_unlock_that_gets_no_thread_is_not_a_guess() {
+        use crate::security::attempts::{charge, Charge, TrailerKey};
+
+        let dir = crate::platform::redirect_vault_dir("bug31_unlock");
+        let path = dir.join(storage::VAULT_FILE);
+        let uuid = [1u8; 16];
+        let key = TrailerKey {
+            vault_uuid: &uuid,
+            tpm_supplement: None,
+        };
+        let vault = storage::encode_vault_with_password(
+            b"Correct-Horse-9!",
+            &VaultPayload::new(0),
+            &EncodeOptions::plain(uuid, Some("mine")),
+        )
+        .unwrap();
+        std::fs::write(&path, &vault).unwrap();
+        // One wrong password on record already.
+        assert!(matches!(charge(&path, &key), Charge::Persisted(_)));
+        let before = std::fs::read(&path).unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        assert_eq!(app.failed_attempts, 1);
+
+        let Charge::Persisted(state) = charge(&path, &key) else {
+            panic!("the attempt could not be charged");
+        };
+        let job = Job::Unlock {
+            password: Zeroizing::new("Correct-Horse-9!".to_owned()),
+            vault_bytes: vault,
+            interrupted_save: None,
+        };
+        let charged = ChargedAttempt::new(state, &before);
+        app.pending = Some(spawn_on(&ctx, job, Some(charged), no_thread));
+        app.poll_pending_job(&ctx);
+
+        assert!(app.pending.is_none(), "the button never comes back");
+        assert_eq!(app.lock_error, crate::i18n::t().job_lost);
+        assert_eq!(app.failed_attempts, 1);
+        assert!(
+            std::fs::read(&path).unwrap() == before,
+            "an attempt that tested no password was counted"
+        );
+    }
+
+    /// `BUG-28`: a vault whose only copy is the complete temp file of an
+    /// interrupted save is a vault too. A create writes its own temp file at that
+    /// path, so it refuses — while a fragment, which nothing can open, does not
+    /// stand in the way of a new vault.
+    #[test]
+    fn creating_a_vault_never_writes_over_an_interrupted_save() {
+        let dir = crate::platform::redirect_vault_dir("bug28_create_job");
+        let tmp = dir.join(storage::VAULT_TMP);
+        let saved = storage::encode_vault_with_password(
+            b"Correct-Horse-9!",
+            &crate::notes::model::VaultPayload::new(0),
+            &storage::EncodeOptions::plain([1u8; 16], Some("mine")),
+        )
+        .unwrap();
+        std::fs::write(&tmp, &saved).unwrap();
+
+        let refused = create_vault("Correct-Horse-9!", "test-1", [7u8; 16], 0);
+        assert_eq!(
+            refused.err().as_deref(),
+            Some(crate::i18n::t().create_exists)
+        );
+        assert_eq!(std::fs::read(&tmp).unwrap(), saved);
+        assert!(!dir.join(storage::VAULT_FILE).exists());
+
+        std::fs::write(&tmp, &saved[..saved.len() - 1]).unwrap();
+        assert!(create_vault("Correct-Horse-9!", "test-1", [7u8; 16], 0).is_ok());
     }
 
     // ── `M-10`: which operations write ───────────────────────────────────────

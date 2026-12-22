@@ -129,6 +129,13 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "now", "clock"] }
 arboard = "3"
 image = { version = "0.24", default-features = false, features = ["png"] }
+# The font parser inside egui, named here so `app::is_a_font` asks a Windows
+# font file the question egui will ask it (`BUG-25`). Already in `vendor/`
+# through `epaint`, with the features `epaint` enables: no package is added and
+# `Cargo.lock` gains one line, in this package's own dependency list. Its
+# version has to stay the one `epaint` uses
+# (`release::the_font_check_uses_the_parser_egui_uses`).
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 rfd = "0.14"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
@@ -245,6 +252,16 @@ winres = "0.1"
 
 [dev-dependencies]
 proptest = "1"
+# `ui::device_loss` opens a window (`BUG-26`). eframe hands out winit's event
+# loop builder and not the trait that lets the loop run off the main thread,
+# which no test runs on. The version is the one eframe uses.
+winit = { version = "0.30", default-features = false }
+
+# …and takes the graphics device away with `ID3D12Device5::RemoveDevice`. The
+# version is the one `wgpu-hal` hands its device out in, which is not the one this
+# package uses above. All of it is in `vendor/` already.
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+direct3d = { package = "windows", version = "0.62", features = ["Win32_Graphics_Direct3D12"] }
 
 [profile.dev]
 opt-level = 0

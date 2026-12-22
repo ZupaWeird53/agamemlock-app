@@ -8,9 +8,21 @@ use crate::{
     RendererOptions,
     capture::{CaptureReceiver, CaptureSender, CaptureState, capture_channel},
 };
-use core::num::NonZeroU32;
+use ahash::HashMap;
+use core::{num::NonZeroU32, time::Duration};
 use egui::{Context, Event, UserData, ViewportId, ViewportIdMap, ViewportIdSet};
 use std::sync::Arc;
+use web_time::Instant;
+
+/// AgamemLock patch (BUG-26): how many times a failed graphics device is
+/// replaced, with no frame shown in between, before [`Painter::set_window`]
+/// returns the error. With [`TRY_AGAIN_AFTER`] this is half a minute: while a
+/// display driver is being updated there can be seconds in which no device can
+/// be made.
+const ATTEMPTS: u32 = 60;
+
+/// AgamemLock patch (BUG-26): the time from one such attempt to the next.
+const TRY_AGAIN_AFTER: Duration = Duration::from_millis(500);
 
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
@@ -58,6 +70,30 @@ pub struct Painter {
     surfaces: ViewportIdMap<SurfaceState>,
     capture_tx: CaptureSender,
     capture_rx: CaptureReceiver,
+
+    /// AgamemLock patch (BUG-26): every texture egui uses, whole and as it looks
+    /// now. egui sends a texture once and after that only what changed in it, so
+    /// a new device has to get its textures from here.
+    textures: HashMap<epaint::TextureId, epaint::ImageDelta>,
+
+    /// AgamemLock patch (BUG-26): `None` while drawing works.
+    outage: Option<Outage>,
+
+    /// AgamemLock patch (BUG-26): whether any frame has reached the screen.
+    has_presented: bool,
+}
+
+/// AgamemLock patch (BUG-26): the time from a failure of the graphics device to
+/// the next frame that reaches the screen, see [`Painter::start_over`].
+struct Outage {
+    /// The last failure.
+    why: String,
+
+    /// How many times the device has been replaced since the first one.
+    attempts: u32,
+
+    /// When it may be replaced again.
+    next_attempt: Instant,
 }
 
 impl Painter {
@@ -98,6 +134,10 @@ impl Painter {
 
             capture_tx,
             capture_rx,
+
+            textures: Default::default(),
+            outage: None,
+            has_presented: false,
         }
     }
 
@@ -180,6 +220,48 @@ impl Painter {
         Ok(())
     }
 
+    /// AgamemLock patch (BUG-26): why the graphics device can no longer be used,
+    /// if it cannot. See [`RenderState::failure`].
+    fn failure(&self) -> Option<String> {
+        self.render_state.as_ref()?.failure.get().cloned()
+    }
+
+    /// AgamemLock patch (BUG-26): lets go of the graphics device and of all that
+    /// was made with it, and asks for a frame.
+    ///
+    /// [`Self::set_window`] comes first in every frame, finds no surface and
+    /// makes all of it again in the same window. Nothing may be left of the old
+    /// device by then: Direct3D 12 has one device per adapter in a process and
+    /// refuses to make another while a removed one is still referenced
+    /// (`D3D12CreateDevice`, Remarks). [`RenderState`] is `Clone`, so this also
+    /// goes for every copy that was handed out.
+    fn start_over(&mut self, why: String) {
+        log::error!("Replacing the graphics device: {why}");
+
+        let attempts = self.outage.as_ref().map_or(0, |outage| outage.attempts);
+        // The first replacement is made at once: most devices are lost once.
+        let delay = if attempts == 0 {
+            Duration::ZERO
+        } else {
+            TRY_AGAIN_AFTER
+        };
+        self.outage = Some(Outage {
+            why,
+            attempts,
+            next_attempt: Instant::now() + delay,
+        });
+
+        let viewports: Vec<_> = self.surfaces.drain().map(|(id, _surface)| id).collect();
+        self.depth_texture_view.clear();
+        self.msaa_texture_view.clear();
+        self.screen_capture_state = None;
+        self.render_state = None;
+
+        for id in viewports {
+            self.context.request_repaint_after_for(delay, id);
+        }
+    }
+
     /// Updates (or clears) the [`winit::window::Window`] associated with the [`Painter`]
     ///
     /// This creates a [`wgpu::Surface`] for the given Window (as well as initializing render
@@ -211,14 +293,75 @@ impl Painter {
         if let Some(window) = window {
             let size = window.inner_size();
             if !self.surfaces.contains_key(&viewport_id) {
-                let surface = self.instance.create_surface(window)?;
-                self.add_surface(surface, viewport_id, size).await?;
+                self.attach(window, viewport_id, size).await?;
             }
         } else {
             log::warn!("No window - clearing all surfaces");
             self.surfaces.clear();
         }
         Ok(())
+    }
+
+    /// AgamemLock patch (BUG-26): makes the surface for `window`, and the device
+    /// if there is none.
+    ///
+    /// Before the first frame an error is final, as it is upstream. Later it is
+    /// not: a painter that has drawn before lost its device to something that
+    /// passes, so this returns `Ok` without a surface, nothing is drawn, and a
+    /// later frame tries again. The error is returned, and eframe closes the
+    /// window, after [`ATTEMPTS`].
+    async fn attach(
+        &mut self,
+        window: Arc<winit::window::Window>,
+        viewport_id: ViewportId,
+        size: winit::dpi::PhysicalSize<u32>,
+    ) -> Result<(), crate::WgpuError> {
+        if let Some(outage) = &mut self.outage {
+            // Frames also come from input, more often than it is worth trying.
+            let wait = outage
+                .next_attempt
+                .saturating_duration_since(Instant::now());
+            if !wait.is_zero() {
+                self.context.request_repaint_after_for(wait, viewport_id);
+                return Ok(());
+            }
+            let limit = if self.has_presented { ATTEMPTS } else { 1 };
+            if outage.attempts >= limit {
+                return Err(crate::WgpuError::DeviceFailed(outage.why.clone()));
+            }
+            outage.attempts += 1;
+        }
+
+        let error = match self.try_attach(window, viewport_id, size).await {
+            Ok(()) => match self.failure() {
+                None => return Ok(()),
+                Some(why) => crate::WgpuError::DeviceFailed(why),
+            },
+            Err(error) => error,
+        };
+        if !self.has_presented {
+            return Err(error);
+        }
+        self.start_over(error.to_string());
+        self.context
+            .request_repaint_after_for(TRY_AGAIN_AFTER, viewport_id);
+        Ok(())
+    }
+
+    /// AgamemLock patch (BUG-26): see [`Self::attach`].
+    async fn try_attach(
+        &mut self,
+        window: Arc<winit::window::Window>,
+        viewport_id: ViewportId,
+        size: winit::dpi::PhysicalSize<u32>,
+    ) -> Result<(), crate::WgpuError> {
+        if self.outage.is_some() && self.render_state.is_none() {
+            // An instance goes on listing the adapters there were when it was
+            // made, and a new driver is a new adapter (`IDXGIFactory1::IsCurrent`).
+            self.instance = self.config.wgpu_setup.new_instance().await;
+        }
+        let surface = self.instance.create_surface(window)?;
+        self.add_surface(surface, viewport_id, size).await
     }
 
     /// Updates (or clears) the [`winit::window::Window`] associated with the [`Painter`] without taking ownership of the window.
@@ -260,6 +403,20 @@ impl Painter {
             let render_state =
                 RenderState::create(&self.config, &self.instance, Some(&surface), self.options)
                     .await?;
+            // AgamemLock patch (BUG-26): a new device has none of the textures
+            // egui sent to the one before it. At the first one there are none.
+            {
+                let mut renderer = render_state.renderer.write();
+                #[expect(clippy::iter_over_hash_type)] // Order doesn't matter here
+                for (id, texture) in &self.textures {
+                    renderer.update_texture(
+                        &render_state.device,
+                        &render_state.queue,
+                        *id,
+                        texture,
+                    );
+                }
+            }
             self.render_state = Some(render_state);
         }
         self.install_surface(surface, viewport_id, size.width, size.height, false);
@@ -530,6 +687,35 @@ impl Painter {
         capture_data: Vec<UserData>,
         window: &Arc<winit::window::Window>,
     ) -> f32 {
+        let vsync_sec = self.paint(
+            viewport_id,
+            pixels_per_point,
+            clear_color,
+            clipped_primitives,
+            textures_delta,
+            capture_data,
+            window,
+        );
+        // AgamemLock patch (BUG-26): the frame above stops where its device
+        // failed; the next one gets another.
+        if let Some(why) = self.failure() {
+            self.start_over(why);
+        }
+        vsync_sec
+    }
+
+    /// AgamemLock patch (BUG-26): the body of [`Self::paint_and_update_textures`].
+    #[expect(clippy::too_many_arguments)]
+    fn paint(
+        &mut self,
+        viewport_id: ViewportId,
+        pixels_per_point: f32,
+        clear_color: [f32; 4],
+        clipped_primitives: &[epaint::ClippedPrimitive],
+        textures_delta: &mut epaint::textures::TexturesDelta,
+        capture_data: Vec<UserData>,
+        window: &Arc<winit::window::Window>,
+    ) -> f32 {
         profiling::function_scope!();
 
         /// Guard to ensure that commands are always submitted to the renderer queue
@@ -567,6 +753,11 @@ impl Painter {
             && let Err(err) = self.recreate_surface(viewport_id, window)
         {
             log::error!("Failed to recreate surface for {viewport_id:?}: {err}");
+            // AgamemLock patch (BUG-26): without this the window kept its last
+            // image until some input asked for a frame.
+            if let Some(render_state) = &self.render_state {
+                render_state.failure.set(err.to_string()).ok();
+            }
             return vsync_sec;
         }
 
@@ -621,21 +812,37 @@ impl Painter {
                         id,
                         &image_delta,
                     );
+                    keep_texture(&mut self.textures, id, image_delta);
                 }
             }
 
-            renderer.update_buffers(
+            // AgamemLock patch (BUG-26): `try_`, see there.
+            let user_cmd_bufs = renderer.try_update_buffers(
                 &render_state.device,
                 &render_state.queue,
                 &mut encoder,
                 clipped_primitives,
                 &screen_descriptor,
-            )
+            );
+            let Some(user_cmd_bufs) = user_cmd_bufs else {
+                let why = "no buffer could be made for the frame".to_owned();
+                render_state.failure.set(why).ok();
+                return vsync_sec;
+            };
+            user_cmd_bufs
         };
 
         if surface_state.needs_reconfigure {
             Self::configure_surface(surface_state, render_state, &self.config.surface);
             surface_state.needs_reconfigure = false;
+        }
+
+        // AgamemLock patch (BUG-26): a surface whose device failed before the
+        // surface could be configured has no image to give, and wgpu panics when
+        // it is asked for one. The same goes for a window that had no size when
+        // its device was replaced: its surface is configured when it gets one.
+        if render_state.failure.get().is_some() || surface_state.configured.is_none() {
+            return vsync_sec;
         }
 
         let output_frame = {
@@ -790,6 +997,7 @@ impl Painter {
             #[expect(clippy::iter_over_hash_type)] // Order doesn't matter here
             for id in textures_delta.free.drain() {
                 renderer.free_texture(&id);
+                self.textures.remove(&id); // AgamemLock patch (BUG-26)
             }
         }
 
@@ -813,6 +1021,12 @@ impl Painter {
             let start = web_time::Instant::now();
             render_state.queue.present(output_frame);
             vsync_sec += start.elapsed().as_secs_f32();
+        }
+
+        // AgamemLock patch (BUG-26)
+        if render_state.failure.get().is_none() {
+            self.outage = None;
+            self.has_presented = true;
         }
 
         vsync_sec
@@ -843,5 +1057,32 @@ impl Painter {
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     pub fn destroy(&mut self) {
         // TODO(emilk): something here?
+    }
+}
+
+/// AgamemLock patch (BUG-26): brings the kept copy of texture `id` up to date
+/// with `delta`, see [`Painter::textures`].
+fn keep_texture(
+    textures: &mut HashMap<epaint::TextureId, epaint::ImageDelta>,
+    id: epaint::TextureId,
+    delta: epaint::ImageDelta,
+) {
+    let Some([left, top]) = delta.pos else {
+        textures.insert(id, delta);
+        return;
+    };
+    let Some(kept) = textures.get_mut(&id) else {
+        return;
+    };
+    kept.options = delta.options;
+    let epaint::ImageData::Color(whole) = &mut kept.image;
+    let epaint::ImageData::Color(patch) = &delta.image;
+    let whole = Arc::make_mut(whole);
+    let [width, _] = whole.size;
+    for (y, row) in patch.pixels.chunks_exact(patch.width().max(1)).enumerate() {
+        let start = (top + y) * width + left;
+        if let Some(target) = whole.pixels.get_mut(start..start + row.len()) {
+            target.copy_from_slice(row);
+        }
     }
 }

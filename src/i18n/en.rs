@@ -794,11 +794,15 @@ catalogue! {
     /// their pages. The notices themselves stay in their original English.
     help_licences: Text = "Licences";
     lock_job_incomplete: Text = "The vault was locked. The operation it waited for did not complete.";
+    /// `SEC-03`. Windows' own window for choosing a file is still on screen.
+    lock_file_window_open: Text = "The vault was locked while a file window was open. No file was saved or opened.";
 
     // ── Application (composed) ──
 
     /// `{reason}` is the status line the failed save left, a whole sentence.
     lock_unsaved_not_saved: Text = "Your unsaved changes could not be saved before the vault locked. {reason}";
+    /// `BUG-35`. `{reason}` is why the title was refused, a whole sentence.
+    lock_title_not_saved: Text = "Your text was saved, but the new title was not. {reason}";
     lock_job_incomplete_why: Text = "The vault was locked. The operation it waited for did not complete: {reason}";
 
     // ── Features Wiki and About (keys by section and position) ──
@@ -1010,7 +1014,7 @@ catalogue! {
     core_tpm_key_not_found: Text =
         "TPM key not found. If the TPM was cleared, this vault cannot be recovered.";
     core_hardware_bound: Text = "This vault is hardware-bound to a different machine.";
-    core_appdata_not_set: Text = "APPDATA environment variable not set";
+    core_appdata_not_set: Text = "APPDATA / LOCALAPPDATA environment variable not set";
     core_cannot_read_vault: Text = "cannot read vault: {error}";
     core_vault_destroyed: Text = "Not written: a panic wipe has destroyed this vault directory.";
     core_destination_is_vault: Text =

@@ -569,6 +569,18 @@ pub struct App {
     /// submit control while it is out, so a second cannot be started, and
     /// nothing else in the application needs to reason about concurrent jobs.
     pub pending: Option<crate::jobs::Pending>,
+    /// The file window an operation is waiting on, if any: where a backup or an
+    /// exchange file goes, or which one to open (`SEC-03`).
+    ///
+    /// Windows draws it, on a thread of its own, so everything else here goes on
+    /// while it is open. See [`crate::ui::file_window`].
+    pub(crate) file_window: Option<crate::ui::file_window::FileWindow>,
+    /// `BUG-47`: input that came too close behind other input to share its frame.
+    /// See [`crate::ui::input_order`].
+    pub(crate) waiting_input: crate::ui::input_order::WaitingInput,
+    /// `BUG-48`: when a field was last typed in or clicked, on egui's clock.
+    /// See [`App::rest_the_caret`].
+    caret_used_at: f64,
     /// Whether the deferred lock should save unsaved edits before it tears the
     /// session down — set by [`App::request_lock`], read once when it completes.
     pub(crate) lock_saves_edits: bool,
@@ -723,10 +735,10 @@ pub struct App {
     ///
     /// Vault content: reset on lock.
     pub edit_section: Option<crate::notes::model::Section>,
-    /// What the editor's right-click Copy will put on the clipboard.
+    /// What Copy in the menu of the editor's text will put on the clipboard.
     ///
-    /// Snapped at the moment the secondary pointer button goes down on the note
-    /// editor, because that press is what destroys the answer: egui's
+    /// Snapped at the moment the secondary pointer button, or a finger, goes down on
+    /// the note editor, because that press is what destroys the answer: egui's
     /// `TextCursorState::pointer_interaction` collapses the selection to a caret
     /// on `pointer.any_pressed()`, which is *any* button, so by the time the
     /// `context_menu` closure runs — a frame later, on the release — the
@@ -734,8 +746,8 @@ pub struct App {
     /// instead of the line they had picked out.
     ///
     /// SECURITY: this is decrypted note content, so it is `Zeroizing` and is
-    /// wiped when the menu closes, when the selection moves to another note, and
-    /// on lock — the same three moments [`App::edit_buffer`] is wiped at.
+    /// wiped when the menu closes or none came of the press, when the selection moves
+    /// to another note, and on lock.
     pub context_menu_selection: zeroize::Zeroizing<String>,
 
     // ── Search ────────────────────────────────────────────────────────────────
@@ -1107,9 +1119,18 @@ pub struct App {
     pub vault_presence_checked_at: Option<Instant>,
 
     // ── Quit guard ────────────────────────────────────────────────────────────
-    /// When Some, a Ctrl+Q was pressed with unsaved edits and is awaiting
-    /// confirmation until this instant.
-    pub quit_confirm_until: Option<Instant>,
+    /// The question a first `✕` or Ctrl+Q has asked over unsaved edits.
+    pub(crate) quit_question: Option<crate::ui::main_window::QuitQuestion>,
+    /// Set by the press that answers it: the user has been told about the unsaved
+    /// edits and is leaving without them.
+    ///
+    /// The window does not close in the frame of that press. Ctrl+Q asks egui to
+    /// close it, and that arrives a frame later as the request a `✕` makes, at
+    /// the same guard. With only the arming to go by, which the press had just
+    /// spent, the guard took it for a first press and refused it, so Ctrl+Q never
+    /// closed a window over unsaved edits however often it was pressed
+    /// (`BUG-38`). [`App::on_exit`](eframe::App::on_exit) reads it too.
+    pub quit_confirmed: bool,
 
     // ── The write that did not land ───────────────────────────────────────────
     /// True from the moment a save failed until one succeeds: the in-memory
@@ -1192,10 +1213,16 @@ pub struct App {
 /// Name the system fallback face is registered under, when one is found.
 pub(crate) const SYSTEM_FALLBACK_FONT: &str = "SystemFallback";
 
+/// Name Windows' own Japanese face is registered under, when one is found.
+const SYSTEM_JAPANESE_FONT: &str = "SystemJapanese";
+
 /// Names the bundled Japanese faces are registered under (see
 /// [`build_font_definitions`]).
 pub(crate) const JAPANESE_FONT: &str = "AgamemLockSansJP";
 pub(crate) const JAPANESE_FONT_MEDIUM: &str = "AgamemLockSansJP-Medium";
+
+/// The regular one of them.
+const JAPANESE_FACE: &[u8] = include_bytes!("../assets/fonts/AgamemLockSansJP-Regular.ttf");
 
 /// Windows system fonts that carry the symbol ranges IBM Plex does not, best
 /// first.
@@ -1209,25 +1236,62 @@ pub(crate) const JAPANESE_FONT_MEDIUM: &str = "AgamemLockSansJP-Medium";
 /// Empty off Windows: `WINDIR` is not set, and there is nothing at these paths
 /// to read.
 fn system_fallback_font_paths() -> Vec<std::path::PathBuf> {
+    windows_fonts(&["seguisym.ttf", "seguiemj.ttf", "segoeui.ttf", "arial.ttf"])
+}
+
+/// Windows' own Japanese fonts, the closest in weight to the bundled face first.
+///
+/// Yu Gothic and MS Gothic are on every Windows 10 and 11, whatever its language
+/// ("Windows 10 font list" and "Windows 11 font list" on learn.microsoft.com).
+/// Meiryo comes with the Japanese language, and stands in should a later Windows
+/// make the other two optional as well.
+fn japanese_font_paths() -> Vec<std::path::PathBuf> {
+    windows_fonts(&["YuGothM.ttc", "YuGothR.ttc", "meiryo.ttc", "msgothic.ttc"])
+}
+
+/// Where the Windows fonts of these `names` are. None off Windows.
+fn windows_fonts(names: &[&str]) -> Vec<std::path::PathBuf> {
     let Some(windir) = std::env::var_os("WINDIR").map(std::path::PathBuf::from) else {
         return Vec::new();
     };
     let fonts = windir.join("Fonts");
-    ["seguisym.ttf", "seguiemj.ttf", "segoeui.ttf", "arial.ttf"]
-        .iter()
-        .map(|name| fonts.join(name))
-        .collect()
+    names.iter().map(|name| fonts.join(name)).collect()
 }
 
-/// Reads the first system fallback font that exists, or `None`.
+/// Reads the first system fallback font that can be used, or `None`.
 ///
 /// Read at runtime rather than compiled in: these are Microsoft's fonts, they
 /// are not ours to redistribute inside the binary, and a machine that is missing
 /// them still has to start.
 pub(crate) fn system_fallback_font() -> Option<Vec<u8>> {
-    system_fallback_font_paths()
+    first_usable_font(system_fallback_font_paths())
+}
+
+/// The bytes of the first of `paths` that can be read **and is a font**.
+///
+/// `BUG-25`: "exists" used to be enough, and it is not. egui panics on a
+/// registered font its parser refuses, `panic = "abort"` turns that into a
+/// process that is gone before its window is drawn, and the file is Windows'
+/// own: one damaged by a disk error or replaced by a "font changer" would have
+/// stopped AgamemLock from starting at all, for as long as it stayed damaged.
+/// So a file is asked the question egui will ask, with the parser egui will ask
+/// it with, and one that is not a font is passed over like one that is missing.
+fn first_usable_font(paths: Vec<std::path::PathBuf>) -> Option<Vec<u8>> {
+    paths
         .into_iter()
-        .find_map(|path| std::fs::read(path).ok())
+        .filter_map(|path| std::fs::read(path).ok())
+        .find(|bytes| is_a_font(bytes))
+}
+
+/// Whether egui can load `bytes` as a font.
+///
+/// `epaint`'s `FontFace::new` fails on exactly one thing, `skrifa`'s
+/// `FontRef::from_index` for face 0, and that failure is the panic. Everything
+/// after it — a missing table, a broken glyph — reads as an absent glyph.
+/// `tests::every_font_the_check_accepts_is_one_egui_loads` holds the two to one
+/// answer.
+fn is_a_font(bytes: &[u8]) -> bool {
+    skrifa::FontRef::from_index(bytes, 0).is_ok()
 }
 
 /// Registers the bundled IBM Plex faces on `ctx`, plus a system fallback face.
@@ -1241,8 +1305,66 @@ pub(crate) fn system_fallback_font() -> Option<Vec<u8>> {
 /// needs them rebuilt.
 pub(crate) fn install_fonts(ctx: &egui::Context) {
     let japanese = crate::i18n::current() == crate::i18n::Lang::Ja;
-    ctx.set_fonts(build_font_definitions(system_fallback_font(), japanese));
+    ctx.set_fonts(fonts_of_an_interface(japanese));
     ctx.data_mut(|d| d.insert_temp(fonts_installed_for(), japanese));
+}
+
+/// Every face an interface draws with: the bundled ones, and Windows' own for
+/// what those cannot draw.
+///
+/// `BUG-45`: the Japanese interface takes a Japanese face from Windows as well.
+/// The bundled one is a subset with the characters of the interface and no
+/// others. A third of the kana are missing from it, so a *note* in Japanese was
+/// broken up by empty boxes until it could not be read. It stays in front: the
+/// interface looks the same with or without Windows' face.
+fn fonts_of_an_interface(japanese: bool) -> egui::FontDefinitions {
+    let mut fonts = build_font_definitions(system_fallback_font(), japanese);
+    if japanese {
+        if let Some(face) = first_usable_font(japanese_font_paths()) {
+            append_to_every_family(&mut fonts, SYSTEM_JAPANESE_FONT, japanese_face(face));
+        }
+    }
+    fonts
+}
+
+/// `face`, lowered or raised so that its characters stand on the same line as
+/// those of the bundled Japanese face beside them.
+///
+/// egui centres the row of a fallback face on the row of the family's first
+/// (`epaint`'s `text_layout`), and counts the face's line gap as a part of its
+/// row. Yu Gothic's is half an em, so left alone its characters would float
+/// above their neighbours by almost a quarter of their size.
+fn japanese_face(face: Vec<u8>) -> egui::FontData {
+    // How far the baseline is below the middle of the face's row, in ems.
+    let baseline = |font: &[u8]| {
+        use skrifa::MetadataProvider as _;
+        let font = skrifa::FontRef::from_index(font, 0).ok()?;
+        let m = font.metrics(
+            skrifa::instance::Size::new(1.0),
+            skrifa::instance::LocationRef::default(),
+        );
+        Some((m.ascent + m.descent - m.leading) / 2.0)
+    };
+    let y_offset_factor = match (baseline(JAPANESE_FACE), baseline(&face)) {
+        (Some(bundled), Some(system)) => bundled - system,
+        _ => 0.0,
+    };
+    egui::FontData::from_owned(face).tweak(egui::FontTweak {
+        y_offset_factor,
+        ..Default::default()
+    })
+}
+
+/// Registers `face` as `name` and puts it last in every family, where it is
+/// reached only for a codepoint no face before it carries: no text they can draw
+/// changes shape because it is there.
+fn append_to_every_family(fonts: &mut egui::FontDefinitions, name: &str, face: egui::FontData) {
+    fonts
+        .font_data
+        .insert(name.to_owned(), std::sync::Arc::new(face));
+    for family in fonts.families.values_mut() {
+        family.push(name.to_owned());
+    }
 }
 
 /// Where [`install_fonts`] records whether the installed fonts are the
@@ -1391,9 +1513,7 @@ pub(crate) fn build_font_definitions(
     // (`build_font_definitions`).
     fonts.font_data.insert(
         JAPANESE_FONT.to_owned(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/fonts/AgamemLockSansJP-Regular.ttf"
-        ))),
+        std::sync::Arc::new(egui::FontData::from_static(JAPANESE_FACE)),
     );
     fonts.font_data.insert(
         JAPANESE_FONT_MEDIUM.to_owned(),
@@ -1416,19 +1536,12 @@ pub(crate) fn build_font_definitions(
         );
     }
 
-    // The system fallback goes last in every family: it is only ever reached for
-    // a codepoint none of the faces before it carry, so nothing that Plex can
-    // draw changes shape because this font is installed.
     if let Some(bytes) = fallback {
-        fonts.font_data.insert(
-            SYSTEM_FALLBACK_FONT.to_owned(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        append_to_every_family(
+            &mut fonts,
+            SYSTEM_FALLBACK_FONT,
+            egui::FontData::from_owned(bytes),
         );
-        for family in fonts.families.values_mut() {
-            if !family.iter().any(|name| name == SYSTEM_FALLBACK_FONT) {
-                family.push(SYSTEM_FALLBACK_FONT.to_owned());
-            }
-        }
     }
 
     fonts
@@ -1437,6 +1550,9 @@ pub(crate) fn build_font_definitions(
 impl App {
     #[allow(clippy::too_many_lines)]
     pub fn new(cc: &eframe::CreationContext<'_>, pending_file: Option<std::path::PathBuf>) -> Self {
+        // `BUG-34`: the native window exists by now, and everything that has to
+        // ask Windows about this window asks for it by this handle.
+        crate::security::app_window::remember(cc);
         let app = Self::verifying(&cc.egui_ctx, pending_file);
         // Development builds only: see `ui::frame_trace`. Installed after the
         // context is configured, so the pass limit it reports is the real one.
@@ -1566,6 +1682,9 @@ impl App {
             lock_notice: String::new(),
             held_unlock: None,
             pending: None,
+            file_window: None,
+            waiting_input: crate::ui::input_order::WaitingInput::default(),
+            caret_used_at: 0.0,
             vault: None,
             session_key: None,
             vault_uuid: None,
@@ -1666,7 +1785,8 @@ impl App {
             autolock: AutoLockTimer::new(),
             clipboard_clear: None,
             vault_presence_checked_at: None,
-            quit_confirm_until: None,
+            quit_question: None,
+            quit_confirmed: false,
             unsaved_on_disk: false,
             lock_saves_edits: false,
             forget_text_edit_state: false,
@@ -1725,10 +1845,10 @@ impl App {
     ///
     /// | Path | When | Before the self-test? |
     /// |---|---|---|
-    /// | `vault::recovery::recover_interrupted_save` | startup | **was yes** — moved here |
+    /// | [`App::recover_interrupted_save`] | startup | **was yes** — moved here |
     /// | `storage::read_vault_bytes_at` for the counter trailer | startup | **was yes** — moved here |
     /// | `platform::init` | startup | no — it creates the *directory*, opens no file |
-    /// | `lock_screen::poll_for_a_missing_vault` | every frame on the unlock screen | no — gated on [`Startup::Ready`], and it only asks whether the path exists |
+    /// | `lock_screen::poll_for_a_missing_vault` | every frame on the unlock screen | no — gated on [`Startup::Ready`]; it asks whether the path exists, and runs the recovery above when it does not |
     /// | `lock_screen::attempt_unlock` → `jobs::Job::Unlock` | a password was typed | no |
     /// | `main_window::render_restore_dialogs` → `Job::OpenBackup` | Restore was pressed | no |
     /// | `lock_screen`'s create-vault flow → `Job::CreateVault` | a password was typed | no |
@@ -1764,10 +1884,7 @@ impl App {
     /// Nothing here derives a key, reads a password, or decrypts anything.
     pub(crate) fn finish_startup(&mut self) {
         // Put the vault back before anything else looks at it.
-        self.lock_notice = crate::vault::recovery::recover_interrupted_save()
-            .as_ref()
-            .map(|r| crate::i18n::core_message(&crate::vault::recovery::recovery_notice(r)))
-            .unwrap_or_default();
+        self.recover_interrupted_save();
 
         // Seed the in-memory failure counter *and* the outstanding delay from
         // the counter trailer inside the vault file, so neither the schedule nor
@@ -1813,6 +1930,26 @@ impl App {
         };
 
         self.startup = Startup::Ready;
+    }
+
+    /// Puts an interrupted save in place where that needs no password to decide
+    /// — no live vault, or one whose header cannot be read — and says so on the
+    /// lock screen. `true` when it did; see `vault::recovery`.
+    ///
+    /// Run at startup, and by the lock screen whenever it finds no vault it can
+    /// read (`BUG-28`). A save can stop between its two steps without the
+    /// application ending: the rename is refused by a program holding the file,
+    /// and so is the recovery the save itself then tries. Once locked, the only
+    /// other recovery was the next startup's, and until then the lock screen
+    /// called the vault damaged and sent the user to a backup, or offered to
+    /// create a new one, with the complete vault lying beside it.
+    pub(crate) fn recover_interrupted_save(&mut self) -> bool {
+        let Some(recovered) = crate::vault::recovery::recover_interrupted_save() else {
+            return false;
+        };
+        self.lock_notice =
+            crate::i18n::core_message(&crate::vault::recovery::recovery_notice(&recovered));
+        true
     }
 
     /// Records that a frame carrying the verifying notice has been laid out, so
@@ -1865,6 +2002,7 @@ impl App {
         if self.startup != Startup::Painted {
             return;
         }
+        crate::the_window_has_opened();
         // Exits the process on failure, after naming every primitive that
         // failed on stderr. No vault has been opened at this point — see
         // `App::finish_startup`.
@@ -2169,17 +2307,51 @@ impl App {
     /// the predicate that was supposed to notice had already been made to agree
     /// with it.
     fn save_edits_before_locking(&mut self) -> Option<String> {
-        if !self.has_unsaved_changes() {
-            return None;
+        match self.save_edits_unattended() {
+            Ok(said) => said,
+            Err(why) => Some(crate::i18n::fill(
+                crate::i18n::t().lock_unsaved_not_saved,
+                &[("reason", &why)],
+            )),
         }
-        if crate::ui::main_window::apply_and_persist(self) {
-            return None;
+    }
+
+    /// Writes what the editor holds with nobody there to answer a question.
+    ///
+    /// * `Ok(None)` — everything is on disk, or there was nothing to write.
+    /// * `Ok(Some(sentence))` — the text is on disk and the new title is not.
+    /// * `Err(reason)` — nothing was written; the editor still holds it all.
+    ///
+    /// **A title the vault refuses does not take the text with it** (`BUG-35`).
+    /// [Save] stops on an empty title, or on one another note already has, and
+    /// that is right with the user looking at it: they correct it and save
+    /// again. A save made by a countdown, by `Win+L` or by the end of the
+    /// session has nobody to correct it, and it used to stop all the same — so
+    /// an hour of text was thrown away because the title box happened to be
+    /// empty at that moment. Here the note keeps the title it had, the text and
+    /// the tag are written under it, and the sentence says what became of the
+    /// title.
+    fn save_edits_unattended(&mut self) -> Result<Option<String>, String> {
+        use zeroize::Zeroize;
+
+        if !self.has_unsaved_changes() || crate::ui::main_window::apply_and_persist(self) {
+            return Ok(None);
         }
-        let why = std::mem::take(&mut self.status_message);
-        Some(crate::i18n::fill(
-            crate::i18n::t().lock_unsaved_not_saved,
-            &[("reason", &why)],
-        ))
+        // Set by the attempt above, and only for a refused title: a rename that
+        // went through clears it.
+        let refused = std::mem::take(&mut self.edit_title_error);
+        if self.edit_mode && !refused.is_empty() {
+            let title = self.selected_note_title().to_owned();
+            self.edit_title_buffer.zeroize();
+            self.edit_title_buffer = title;
+            if !self.has_unsaved_changes() || crate::ui::main_window::apply_and_persist(self) {
+                return Ok(Some(crate::i18n::fill(
+                    crate::i18n::t().lock_title_not_saved,
+                    &[("reason", &refused)],
+                )));
+            }
+        }
+        Err(std::mem::take(&mut self.status_message))
     }
 
     /// What the job a deferred lock waited on reported as a failure: the message
@@ -2301,6 +2473,16 @@ impl App {
         // allows the OS to permit writes/deletes on the vault file again.
         let _ = self.vault_file_lock.take();
         self.pending_file = None;
+        // `SEC-03`: a file window still open belongs to the session that ends
+        // here. The operation it was for goes with it — `zeroize_secrets` drops
+        // the request — and whatever is chosen in it by then reaches nobody.
+        // Said, because the window itself is still on screen: somebody who
+        // comes back and presses [Save] in it would believe they had a backup.
+        if self.file_window.is_some() {
+            crate::i18n::t()
+                .lock_file_window_open
+                .clone_into(&mut self.lock_error);
+        }
         // SECURITY: a copy from the note editor could still be inside its
         // 30-second auto-clear window when the vault locks (manually or via
         // auto-lock). The countdown alone would leave decrypted note content
@@ -2402,7 +2584,8 @@ impl App {
         self.status_message.clear();
         self.status_message_at = None;
         self.status_message_secs = DEFAULT_STATUS_SECS;
-        self.quit_confirm_until = None;
+        self.quit_question = None;
+        self.quit_confirmed = false;
         // `R-01`: the flag says "this session holds work the disk does not".
         // Everything that could have been that work has just been zeroized, so
         // the statement stops being true here — and it must, or the lock screen
@@ -2464,6 +2647,11 @@ impl App {
         // wiped by their own types on the same drop.
         self.backup_staged = None;
         self.backup_code_saved = false;
+        // A file window asked for on a backup's behalf holds its password, and
+        // one for an exchange file the name of the contact it is for.
+        self.file_window = None;
+        // Letters on their way to any of the fields above.
+        self.waiting_input.forget();
         if let Some(ref mut p) = self.restore_payload {
             p.zeroize();
         }
@@ -3105,7 +3293,18 @@ impl App {
         }
         // `M-04`, only while it is wanted: with protection off there is nothing
         // missing to warn about, and the indicator goes out.
-        self.note_capture_exclusion(!wanted || self.capture_affinity == CaptureAffinity::Excluded);
+        let missing = wanted && self.capture_affinity != CaptureAffinity::Excluded;
+        let shown = self.capture_watch.not_in_effect();
+        self.note_capture_exclusion(!missing);
+        // `BUG-36`: the watch counts frames, and an idle window paints none. It
+        // used to count only the frames something else had asked for, so a user
+        // who opened the vault and read, without moving the mouse, was not told
+        // at all. Asked for until what is painted says what is so: while the
+        // count runs, on the call that ends it (which may come after the status
+        // bar was drawn), and once more when the condition goes away.
+        if missing != shown {
+            ctx.request_repaint();
+        }
     }
 
     /// Decides what to say about one frame's screen-capture exclusion.
@@ -3299,6 +3498,60 @@ impl App {
         true
     }
 
+    /// Saves and seals the vault and closes the window, because Windows is
+    /// ending the session (`BUG-27`).
+    ///
+    /// Returns `true` when Windows had said so, in which case the caller must
+    /// stop, as after [`App::lock_if_session_locked`].
+    ///
+    /// A shutdown, a restart and a sign-out never ask a window to close, so the
+    /// question the `✕` asks over unsaved edits was never put and the edits went
+    /// with the process, without a word. There is nobody to ask here either:
+    /// Windows gives an application about five seconds and then ends it. So this
+    /// does what the auto-lock does in the same position — writes the edits,
+    /// through the same one save path, and seals the vault.
+    ///
+    /// **It runs while Windows waits for the answer.** The hook on the window
+    /// procedure runs this frame before it answers `WM_ENDSESSION`
+    /// (`security::session_lock`), and Windows ends no process that has not
+    /// answered yet. That is also why a job in flight is waited for *here*,
+    /// which nothing else on this thread does: it holds the vault until it
+    /// reports, and the frames it would report in are not coming. The wait is
+    /// bounded ([`SESSION_END_JOB_WAIT`]), and a job that outlasts it is left to
+    /// finish or to be interrupted — what recovery is for (§7.3).
+    ///
+    /// **A save that fails leaves everything where it is.** Windows also sends
+    /// this message to close one application for an update, and there the user is
+    /// still at the machine: the vault stays open, the edits stay in the editor
+    /// and the status line says why they could not be written. In a session that
+    /// really ends the process ends with them, as it did before.
+    pub(crate) fn close_if_session_ending(&mut self, ctx: &egui::Context) -> bool {
+        if !crate::security::session_lock::take_session_end_signal() {
+            return false;
+        }
+        if self.pending.is_some() && self.screen == AppScreen::Main {
+            self.request_lock(true);
+        }
+        let deadline = Instant::now() + SESSION_END_JOB_WAIT;
+        while self.pending.is_some() && Instant::now() < deadline {
+            self.poll_pending_job(ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if self.pending.is_some() {
+            return true;
+        }
+        if self.vault.is_some() {
+            if let Err(why) = self.save_edits_unattended() {
+                self.set_status_for(why, SECURITY_NOTICE_SECS);
+                ctx.request_repaint();
+                return true;
+            }
+            self.lock();
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        true
+    }
+
     /// Copies the selected note's content into `edit_buffer` if it differs.
     ///
     /// Compares first so an unchanged selection performs no allocation — the
@@ -3424,6 +3677,8 @@ impl App {
         // The fonts of the language in use — see `sync_fonts`.
         sync_fonts(&ctx);
         self.poll_pending_job(&ctx);
+        // …and the same for a file window that has been answered (`SEC-03`).
+        crate::ui::file_window::take_answer(self);
 
         // SECURITY (`SEC-01`): the first frame after a lock — whichever path
         // locked, the job just polled included — forgets what every text box
@@ -3477,7 +3732,50 @@ impl App {
             take_over_text_copies(ctx);
         }
     }
+
+    /// Lets a caret that nobody types at stand still (`BUG-48`).
+    ///
+    /// egui blinks the caret for as long as its field has the focus, and each
+    /// blink is a few frames of the whole window. A note left open in the editor
+    /// kept the window drawing until the auto-lock, and on a Windows without a
+    /// graphics driver, where the processor draws, that was most of the computer.
+    /// A field that is used again blinks again.
+    ///
+    /// Both theme styles are written only when the answer changes: writing them
+    /// copies them (see the note in [`App::with_context`]).
+    fn rest_the_caret(&mut self, ctx: &egui::Context, input: &egui::RawInput) {
+        use egui::Event;
+
+        let now = input.time.unwrap_or(0.0);
+        if input.events.iter().any(|event| {
+            matches!(
+                event,
+                Event::Key { pressed: true, .. }
+                    | Event::PointerButton { pressed: true, .. }
+                    | Event::Text(_)
+                    | Event::Paste(_)
+                    | Event::Cut
+                    | Event::Ime(_)
+                    | Event::AccessKitActionRequest(_)
+                    | Event::WindowFocused(true)
+            )
+        }) {
+            self.caret_used_at = now;
+        }
+        let blinks = now - self.caret_used_at < crate::ui::theme::CARET_BLINKS_FOR;
+        if ctx.global_style().visuals.text_cursor.blink != blinks {
+            ctx.all_styles_mut(|style| style.visuals.text_cursor.blink = blinks);
+        }
+    }
 }
+
+/// How long the end of a Windows session waits for a job in flight.
+///
+/// Windows gives an application about five seconds to answer before it offers
+/// the user to end it anyway. Three of them are more than any one job takes on
+/// the machines this runs on — a password change is two derivations and a
+/// write — and leave two for the save that follows.
+const SESSION_END_JOB_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How often a clipboard clear that failed is retried.
 const CLIPBOARD_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
@@ -3488,13 +3786,19 @@ const CLIPBOARD_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 // through a frame. For every `App` that is not the registered one (all of the
 // test suite's) the guard is empty and costs one atomic load.
 impl eframe::App for App {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let _turn = crate::security::crash_guard::turn(self);
+        // `BUG-26`: eframe keeps a handle to the graphics device here for
+        // applications that draw with it, which this one does not. Direct3D 12
+        // makes no new device for an adapter while a lost one is still
+        // referenced, so after a driver reset this handle would leave the window
+        // with the software renderer.
+        frame.wgpu_render_state = None;
         // Development builds with the crash drill only (the manual WER check,
         // `security::crash_drill`): crashes on purpose once a note titled
         // `crash-drill` is open.
         #[cfg(feature = "crash-drill")]
-        crate::security::crash_drill::tick(self.vault.as_ref());
+        crate::security::crash_drill::tick(ctx, self.vault.as_ref());
         // R-02: first, because a close the window manager has already started
         // ends the process at the end of this frame unless it is taken back
         // within it. Here rather than in `ui` for the same reason the auto-lock
@@ -3529,8 +3833,9 @@ impl eframe::App for App {
         // auto-lock countdown is here: `logic` runs on a hidden or occluded
         // window, and a session lock is exactly the moment a window stops being
         // looked at. Before the title, the clipboard and the countdown, because
-        // every one of those reads state this may have just wiped.
-        if self.lock_if_session_locked() {
+        // every one of those reads state this may have just wiped. The end of
+        // the session first: it closes the window as well (`BUG-27`).
+        if self.close_if_session_ending(ctx) || self.lock_if_session_locked() {
             return;
         }
 
@@ -3600,17 +3905,21 @@ impl eframe::App for App {
         // for the trace — see `ui::frame_trace`.
         #[cfg(feature = "frame-trace")]
         crate::ui::frame_trace::frame_cpu(frame.info().cpu_usage);
-        #[cfg(not(feature = "frame-trace"))]
-        let _ = frame;
 
         // The palette is not touched here. It is written into both theme styles
         // once, in `App::with_context`, and egui keeps it: nothing resets
         // `Options::dark_style`/`light_style` between passes, the root `Ui` is
         // built from `Context::global_style()`, and every panel, `Window` and
         // popup inherits from there. See the note on that call for what the
-        // per-frame rebuild this replaced actually cost.
+        // per-frame rebuild this replaced actually cost. (Whether a caret blinks
+        // is the one thing that changes: `App::rest_the_caret`.)
+
+        self.waiting_input.drawn(ui.ctx());
 
         self.show_current_screen(ui);
+
+        // `SEC-03`: the file window a screen has just asked for, if one did.
+        crate::ui::file_window::open_if_asked(ui.ctx(), self, frame);
 
         // `REL-04`: after the screens, before the frame is presented — a vault
         // opened during this pass is protected before it is ever shown.
@@ -3645,6 +3954,39 @@ impl eframe::App for App {
         // auto-clear armed", and an arm that is already there cannot be
         // forgotten by whoever adds the first image copy.
         self.observe_clipboard_writes(ui.ctx());
+    }
+
+    /// The last call into the application, whatever ended the window.
+    ///
+    /// `BUG-26`: a window can end without anybody closing it. When its graphics
+    /// device is lost and no other can be made for half a minute, eframe gives the
+    /// window up, and the edits in it used to go with it. Every other way out has
+    /// settled them by now: a lock and the end of the session have saved them, and
+    /// a second `✕` or Ctrl+Q was the decision to leave without them
+    /// ([`App::quit_confirmed`]).
+    ///
+    /// There is no window left to say how the save went. `main` shows the error
+    /// that ended it.
+    fn on_exit(&mut self) {
+        let _turn = crate::security::crash_guard::turn(self);
+        if self.vault.is_some() && !self.quit_confirmed {
+            let _ = self.save_edits_unattended();
+        }
+    }
+
+    /// `SEC-03`: while a file window is open, the application behind it takes no
+    /// keyboard and no mouse. `BUG-47`: and never a letter and the shortcut after
+    /// it in one frame. `BUG-54`: nor a click and what comes after that, however
+    /// long the click took. Runs before `logic` and before `ui`.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let _turn = crate::security::crash_guard::turn(self);
+        self.waiting_input.put_back(raw_input);
+        if self.file_window.is_some() {
+            crate::ui::file_window::drop_input(raw_input);
+        }
+        self.waiting_input.hold_the_rest(raw_input);
+        crate::ui::input_order::let_clicks_take_their_time(ctx, raw_input);
+        self.rest_the_caret(ctx, raw_input);
     }
 
     /// The colour the render target is cleared to before egui's geometry is
@@ -4129,18 +4471,14 @@ mod tests {
             (crate::i18n::Lang::Uk, true),
             (crate::i18n::Lang::De, false),
         ] {
-            // Compared with the set `install_fonts` builds, system fallback
-            // included: on Windows that face is there, and off it, `None`.
+            // Compared with the set `install_fonts` builds, Windows' own faces
+            // included where there are any.
             let before = ctx.fonts(|f| f.definitions().clone());
             crate::i18n::set(lang);
             let whole = frame(&mut app);
             let after = ctx.fonts(|f| f.definitions().clone());
             assert!(
-                after
-                    == build_font_definitions(
-                        system_fallback_font(),
-                        lang == crate::i18n::Lang::Ja
-                    ),
+                after == fonts_of_an_interface(lang == crate::i18n::Lang::Ja),
                 "{lang:?}: the frame was drawn with another interface's fonts"
             );
             if rebuilt {
@@ -4154,6 +4492,196 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
         let _ = std::fs::remove_dir_all(dir.parent().expect("a parent"));
     }
+    /// Files that sit where a system font should be and are not one: what a disk
+    /// error, an interrupted update or a "font changer" leaves behind.
+    fn damaged_fonts() -> Vec<(&'static str, Vec<u8>)> {
+        let real = include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf");
+        let mut zeroed_head = real.to_vec();
+        zeroed_head[..512].fill(0);
+        vec![
+            ("empty", Vec::new()),
+            ("three bytes", vec![0, 1, 0]),
+            ("cut inside the table directory", real[..40].to_vec()),
+            ("cut in the middle", real[..real.len() / 2].to_vec()),
+            ("all zero", vec![0; 64 * 1024]),
+            ("first sector zeroed", zeroed_head),
+            (
+                "an HTML page",
+                b"<!DOCTYPE html><title>404</title>".to_vec(),
+            ),
+            ("a web font", [b"wOF2".as_slice(), &[0u8; 128]].concat()),
+            (
+                "a collection of no fonts",
+                [b"ttcf".as_slice(), &[0, 1, 0, 0, 0, 0, 0, 0]].concat(),
+            ),
+            (
+                "a collection pointing past its end",
+                [
+                    b"ttcf".as_slice(),
+                    &[0, 1, 0, 0, 0, 0, 0, 1, 0x7f, 0xff, 0xff, 0xff],
+                ]
+                .concat(),
+            ),
+        ]
+    }
+
+    /// Lays out one frame of text with `fallback` as the system font.
+    fn draw_with_fallback(fallback: Vec<u8>) {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(build_font_definitions(Some(fallback), false));
+        let _ = settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.label(
+                "Notes \u{21C5} \u{1F50D} \u{041D}\u{043E}\u{0442}\u{0430}\u{0442}\u{043A}\u{0438}",
+            );
+        }));
+    }
+
+    /// `BUG-25`: a system font file that is there and is not a font is passed
+    /// over for the next candidate, and with none usable the application starts
+    /// without a fallback face. The first damaged file used to be handed to
+    /// egui, which panics on it, before the window was ever drawn.
+    #[test]
+    fn a_damaged_system_font_is_passed_over_for_the_next_one() {
+        let real = include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf");
+        let dir = std::env::temp_dir().join("agamemlock_bug25_fonts");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sound = dir.join("segoeui.ttf");
+        std::fs::write(&sound, real).unwrap();
+
+        for (what, bytes) in damaged_fonts() {
+            if is_a_font(&bytes) {
+                continue; // loads: `every_font_the_check_accepts_is_one_egui_loads`
+            }
+            let damaged = dir.join("seguisym.ttf");
+            std::fs::write(&damaged, &bytes).unwrap();
+            assert_eq!(
+                first_usable_font(vec![damaged.clone(), sound.clone()]).as_deref(),
+                Some(real.as_slice()),
+                "{what}: the sound font after it was not reached"
+            );
+            assert_eq!(
+                first_usable_font(vec![dir.join("missing.ttf"), damaged]),
+                None,
+                "{what}: a file egui would panic on was accepted"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `BUG-25`, the other half: whatever the check lets through, egui loads
+    /// without a panic — so the check and the parser cannot come to disagree
+    /// unseen. The refused ones are shown to be worth refusing the same way.
+    #[test]
+    fn every_font_the_check_accepts_is_one_egui_loads() {
+        let real = include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf");
+        assert!(is_a_font(real), "the bundled face itself is refused");
+        draw_with_fallback(real.to_vec());
+
+        let mut refused = 0;
+        for (what, bytes) in damaged_fonts() {
+            let accepted = is_a_font(&bytes);
+            let drawn = std::panic::catch_unwind(|| draw_with_fallback(bytes)).is_ok();
+            assert_eq!(accepted, drawn, "{what}: the check and egui disagree");
+            refused += usize::from(!accepted);
+        }
+        assert!(refused >= 6, "only {refused} damaged files were refused");
+    }
+
+    /// `BUG-45`: the Japanese interface ends every family with Windows' Japanese
+    /// face when there is one, after the bundled faces and the symbols, so it
+    /// draws only what nothing else can. No other interface has it.
+    #[test]
+    fn only_the_japanese_interface_takes_a_japanese_face_from_windows() {
+        let found = first_usable_font(japanese_font_paths()).is_some();
+        for (japanese, expected) in [(true, found), (false, false)] {
+            let fonts = fonts_of_an_interface(japanese);
+            assert_eq!(fonts.font_data.contains_key(SYSTEM_JAPANESE_FONT), expected);
+            for (family, faces) in &fonts.families {
+                let last = faces.last().is_some_and(|f| f == SYSTEM_JAPANESE_FONT);
+                assert_eq!(last, expected, "{family:?}: {faces:?}");
+            }
+        }
+    }
+
+    /// `BUG-45`: a face with Yu Gothic's row — 0.88 em up, 0.222 em down and a
+    /// line gap of half an em — is lowered on to the line the bundled Japanese
+    /// face stands on, and the bundled face itself is left where it is.
+    #[test]
+    fn a_face_with_a_line_gap_is_lowered_to_the_bundled_one() {
+        let mut yu_gothic = include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf").to_vec();
+        let entry = yu_gothic
+            .windows(4)
+            .position(|tag| tag == b"hhea")
+            .expect("a table directory names `hhea`");
+        let at = u32::from_be_bytes(yu_gothic[entry + 8..entry + 12].try_into().unwrap());
+        let at = usize::try_from(at).unwrap() + 4;
+        for (i, value) in [880_i16, -222, 500].into_iter().enumerate() {
+            yu_gothic[at + 2 * i..at + 2 * i + 2].copy_from_slice(&value.to_be_bytes());
+        }
+        for (face, expected) in [(yu_gothic, 0.231), (JAPANESE_FACE.to_vec(), 0.0)] {
+            let tweak = japanese_face(face).tweak;
+            assert!(
+                (tweak.y_offset_factor - expected).abs() < 1e-4,
+                "{} instead of {expected}",
+                tweak.y_offset_factor
+            );
+        }
+    }
+
+    /// `BUG-45`, with the font Windows really has: a note in Japanese has no
+    /// empty boxes in it, and the characters Windows' face draws stand level with
+    /// the bundled one's.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_japanese_note_is_drawn_whole() {
+        assert!(
+            first_usable_font(japanese_font_paths()).is_some(),
+            "no Japanese font where every Windows 10 and 11 has two"
+        );
+        let kana: String = ('\u{3041}'..='\u{3096}')
+            .chain('\u{30A1}'..='\u{30FA}')
+            .collect();
+        let note = "\u{660E}\u{65E5}\u{306E}\u{4F1A}\u{8B70}\u{306F}\u{9280}\u{884C}\u{3067}\
+                    \u{5348}\u{5F8C}\u{4E09}\u{6642}\u{304B}\u{3089}\u{3002}\u{6697}\u{8A3C}\
+                    \u{756A}\u{53F7}\u{3092}\u{5FD8}\u{308C}\u{306A}\u{3044}\u{3053}\u{3068}\u{3002}";
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts_of_an_interface(true));
+        let _ = settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
+        for family in fonts_of_an_interface(true).families.into_keys() {
+            let font = egui::FontId::new(14.5, family);
+            for text in [kana.as_str(), note] {
+                assert!(
+                    ctx.fonts_mut(|f| f.has_glyphs(&font, text)),
+                    "{font:?} draws boxes in {text}"
+                );
+            }
+        }
+
+        // The ink of one character, drawn by the first face that has it.
+        let ink = |fonts: egui::FontDefinitions| {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(fonts);
+            let _ = settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
+            let font = egui::FontId::proportional(14.5);
+            let galley = ctx
+                .fonts_mut(|f| f.layout_no_wrap("\u{65E5}".to_owned(), font, egui::Color32::BLACK));
+            let glyph = &galley.rows[0].glyphs[0];
+            let top = glyph.pos.y + glyph.uv_rect.offset.y;
+            (top, top + glyph.uv_rect.size.y)
+        };
+        let bundled = ink(fonts_of_an_interface(true));
+        let mut without = fonts_of_an_interface(true);
+        for faces in without.families.values_mut() {
+            faces.retain(|name| name != JAPANESE_FONT && name != JAPANESE_FONT_MEDIUM);
+        }
+        let system = ink(without);
+        assert!(
+            (bundled.0 - system.0).abs() <= 1.0 && (bundled.1 - system.1).abs() <= 1.0,
+            "bundled {bundled:?}, Windows' {system:?}"
+        );
+    }
+
     /// The candidate list is Windows-only and symbol-font-first.
     #[test]
     fn the_fallback_candidates_are_windows_system_fonts() {
@@ -5275,8 +5803,10 @@ mod tests {
     /// the start of `logic`, the screens, and the sync at the end of `ui`,
     /// before the frame is presented. `between` runs inside the pass, where a
     /// job outcome would land.
+    ///
+    /// Returns whether the pass asked for another frame at once.
     #[cfg(not(target_os = "windows"))]
-    fn capture_pass(ctx: &egui::Context, app: &mut App, between: impl FnOnce(&mut App)) {
+    fn capture_pass(ctx: &egui::Context, app: &mut App, between: impl FnOnce(&mut App)) -> bool {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -5286,10 +5816,36 @@ mod tests {
         };
         app.sync_capture_protection(ctx);
         between(app);
-        let _ = settled(ctx.run_ui(input, |ui| {
+        let out = ctx.run_ui(input, |ui| {
             app.show_current_screen(ui);
             app.sync_capture_protection(ui.ctx());
-        }));
+        });
+        let again = out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .is_some_and(|v| v.repaint_delay.is_zero());
+        let _ = settled(out);
+        again
+    }
+
+    /// Makes the platform refuse the exclusion for as long as it lives, as a
+    /// remote desktop session or some drivers do.
+    #[cfg(not(target_os = "windows"))]
+    struct CaptureRefused;
+
+    #[cfg(not(target_os = "windows"))]
+    impl CaptureRefused {
+        fn new() -> Self {
+            crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(true));
+            Self
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    impl Drop for CaptureRefused {
+        fn drop(&mut self) {
+            crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(false));
+        }
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -5388,15 +5944,7 @@ mod tests {
     #[test]
     #[cfg(not(target_os = "windows"))]
     fn a_new_vault_that_windows_refuses_still_opens_and_says_so() {
-        struct Refuse;
-        impl Drop for Refuse {
-            fn drop(&mut self) {
-                crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(false));
-            }
-        }
-        crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(true));
-        let _reset = Refuse;
-
+        let _refused = CaptureRefused::new();
         let ctx = test_context();
         let mut app = App::with_context(&ctx, None);
         let mut vault = crate::notes::model::VaultPayload::new(0);
@@ -5474,14 +6022,7 @@ mod tests {
     #[test]
     #[cfg(not(target_os = "windows"))]
     fn the_capture_warning_appears_only_when_protection_is_on_and_refused() {
-        struct Refuse;
-        impl Drop for Refuse {
-            fn drop(&mut self) {
-                crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(false));
-            }
-        }
-        crate::security::screenshot::REFUSE_FOR_TEST.with(|r| r.set(true));
-        let _reset = Refuse;
+        let _refused = CaptureRefused::new();
         let passes = crate::security::screenshot::FRAMES_BEFORE_WARNING + 2;
 
         // Off and refused: nothing to warn about.
@@ -5510,6 +6051,52 @@ mod tests {
         app.vault.as_mut().unwrap().screen_capture_protection = false;
         capture_pass(&ctx, &mut app, |_| {});
         assert!(!app.indicator_holds(Indicator::CaptureNotExcluded));
+    }
+
+    /// `BUG-36`: a user who opens the vault and touches nothing is told as well.
+    ///
+    /// The frames are run as the integration runs them for an idle window: the
+    /// next one only if the last one asked for it. The window must not go to
+    /// rest on a frame painted without the indicator, and must go to rest once
+    /// it is up — nothing is gained by repainting after that. The same in the
+    /// other direction, when Windows accepts the exclusion after all.
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn an_idle_window_is_told_that_capture_is_not_blocked() {
+        /// Paints until no frame is asked for, and returns whether the last one
+        /// was painted with the indicator up.
+        fn until_idle(ctx: &egui::Context, app: &mut App) -> bool {
+            for _ in 0..crate::security::screenshot::FRAMES_BEFORE_WARNING + 10 {
+                let up = app.indicator_holds(Indicator::CaptureNotExcluded);
+                if !capture_pass(ctx, app, |_| {}) {
+                    return up;
+                }
+            }
+            panic!("the window never went idle");
+        }
+
+        let refused = CaptureRefused::new();
+        let ctx = test_context();
+        let mut app = App::with_context(&ctx, None);
+        assert!(!until_idle(&ctx, &mut app), "the lock screen warned");
+
+        app.vault = Some(vault_with_capture(true));
+        app.screen = AppScreen::Main;
+        assert!(
+            until_idle(&ctx, &mut app),
+            "the window went to rest without saying that it can be captured"
+        );
+        assert_eq!(
+            app.status_message,
+            crate::i18n::core_message(crate::security::screenshot::CAPTURE_WARNING)
+        );
+
+        drop(refused);
+        assert!(
+            !until_idle(&ctx, &mut app),
+            "the window went to rest on a frame with an indicator that is over"
+        );
+        assert_eq!(app.capture_affinity, CaptureAffinity::Excluded);
     }
 
     /// Fail-open: with the exclusion reported missing, the vault is still on

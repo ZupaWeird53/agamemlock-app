@@ -227,6 +227,26 @@ fn both_entry_points_refuse_an_oversized_agasec_through_the_gate() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `BUG-39`: a double-clicked file that is gone by the time the vault is open —
+/// deleted by the mail program it was opened from, or on a drive that was pulled
+/// — is said to be so, without its name, and nothing else changes.
+#[test]
+fn a_double_clicked_file_that_cannot_be_read_is_reported() {
+    let dir = scratch("exchange_io_unreadable");
+    let path = dir.join("Olena-secret.agasec");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    crate::ui::lock_screen::open_pending_file(&mut app, &path);
+    assert!(
+        app.status_message.starts_with("Cannot open file: "),
+        "{:?}",
+        app.status_message
+    );
+    assert!(!app.status_message.contains("Olena"));
+    assert!(app.secure_import_note.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Neither entry point reads a file any other way. Read off the source: a
 /// second, unguarded `fs::read` added to either would still compile.
 #[test]

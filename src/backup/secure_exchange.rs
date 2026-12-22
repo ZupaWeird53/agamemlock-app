@@ -458,6 +458,19 @@ pub fn secure_import(
     known_contacts: &[Contact],
     bytes: &[u8],
 ) -> Result<(Note, Option<String>), String> {
+    let now = chrono::Utc::now().timestamp();
+    secure_import_at(recipient_identity, known_contacts, bytes, now)
+}
+
+/// [`secure_import`] as of `now`, in Unix seconds. Private: the application's own
+/// clock is the only one that may decide the replay window, and only the test that
+/// opens a file from long ago names another.
+fn secure_import_at(
+    recipient_identity: &IdentityKeypair,
+    known_contacts: &[Contact],
+    bytes: &[u8],
+    now: i64,
+) -> Result<(Note, Option<String>), String> {
     if bytes.len() >= 8 && &bytes[0..8] == b"ZELDASEC" {
         return Err(
             "This file uses the old ZELDASEC format which is no longer supported. \
@@ -517,7 +530,6 @@ pub fn secure_import(
     // that maps to `i64::MIN` — and with `panic = "abort"` in the release profile
     // that is a crafted `.agasec` file killing the process, including one opened
     // straight from Explorer. Saturating subtraction plus `unsigned_abs` is total.
-    let now = chrono::Utc::now().timestamp();
     if now.saturating_sub(timestamp).unsigned_abs() > REPLAY_WINDOW_SECS.unsigned_abs() {
         return Err("message timestamp outside the ±7-day replay window".to_string());
     }
@@ -718,6 +730,34 @@ mod tests {
         let (imported, _) = secure_import(&recipient_id, &[], &bytes).unwrap();
         assert_eq!(imported.title, note.title);
         assert_eq!(imported.content, note.content);
+    }
+
+    /// An exchange file the released 4.0.0 wrote is read, within its seven days and
+    /// not after. The file and why it is never regenerated: `stress::old_files`.
+    #[test]
+    fn an_exchange_file_written_by_4_0_0_is_read() {
+        let file = include_bytes!("../stress/testdata/note-4.0.0.bin");
+        let sent_at = 1_797_904_569;
+        let secret = x25519_dalek::StaticSecret::from([9; 32]);
+        let recipient = IdentityKeypair {
+            ed25519_secret: [7; 32],
+            ed25519_public: [0; 32],
+            x25519_secret: secret.to_bytes(),
+            x25519_public: x25519_dalek::PublicKey::from(&secret).to_bytes(),
+        };
+
+        let last_moment = sent_at + REPLAY_WINDOW_SECS;
+        let (note, sender) = secure_import_at(&recipient, &[], file, last_moment).unwrap();
+        assert_eq!(note.title, "Від друга");
+        assert_eq!(note.content, "Meet at 19:00.\nДо зустрічі!");
+        assert_eq!((note.id, note.section), ([0xEE; 16], None));
+        assert_eq!(note.created_at, 1_796_083_205);
+        assert_eq!(sender, None, "nobody is in the contact list");
+        assert_eq!(message_id_of(file).map(|id| id.len()), Some(16));
+
+        assert!(secure_import_at(&recipient, &[], file, last_moment + 1)
+            .unwrap_err()
+            .contains("replay window"));
     }
 
     #[test]

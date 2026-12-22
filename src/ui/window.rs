@@ -1252,6 +1252,40 @@ pub(crate) fn slot<R>(ui: &mut egui::Ui, rows: usize, add: impl FnOnce(&mut egui
     )
 }
 
+/// The error that ends a body: a [`slot`] of `rows` rows, and of as many more
+/// as the body has left (`BUG-37`).
+///
+/// Nothing is drawn under it, so the room is there for the asking: a failed TPM
+/// change is a failure in Windows' words *and* a sentence saying how the vault
+/// stands now, and two rows cut that sentence off with two thirds of the window
+/// empty below it. A message longer than all of it is ended with `…`
+/// ([`crate::ui::message`]).
+pub(crate) fn error_slot(ui: &mut egui::Ui, rows: usize, error: &str) {
+    error_slot_over(ui, rows, error, 0, |_| {});
+}
+
+/// [`error_slot`] with `under` drawn right under the error, in the last
+/// `under_rows` rows of the same slot — the lockout warning.
+pub(crate) fn error_slot_over(
+    ui: &mut egui::Ui,
+    rows: usize,
+    error: &str,
+    under_rows: usize,
+    under: impl FnOnce(&mut egui::Ui),
+) {
+    let row = crate::ui::reserved_rows(ui, BODY_FONT, 1);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    // a body is a few dozen rows tall, and a negative height saturates to zero
+    let left = (ui.available_height() / row).floor() as usize;
+    slot(ui, rows.max(left), |ui| {
+        if !error.is_empty() {
+            let keep = crate::ui::row_budget(row, under_rows);
+            crate::ui::message(ui, error, BODY_FONT, theme::DANGER, keep);
+        }
+        under(ui);
+    });
+}
+
 /// A line of body text in `color`, wrapped to the body's width.
 pub(crate) fn text(ui: &mut egui::Ui, line: impl Into<String>, color: Color32) {
     ui.add(egui::Label::new(RichText::new(line.into()).size(BODY_FONT).color(color)).wrap());
@@ -2586,8 +2620,10 @@ mod tests {
         let sources = [
             ("ui/window.rs", include_str!("window.rs")),
             ("ui/dialogs.rs", include_str!("dialogs.rs")),
+            ("ui/file_window.rs", include_str!("file_window.rs")),
             ("ui/info_screen.rs", include_str!("info_screen.rs")),
             ("ui/identity_dialog.rs", include_str!("identity_dialog.rs")),
+            ("ui/input_order.rs", include_str!("input_order.rs")),
             ("ui/main_window.rs", include_str!("main_window.rs")),
             ("ui/note_list.rs", include_str!("note_list.rs")),
             ("ui/note_editor.rs", include_str!("note_editor.rs")),
@@ -2603,8 +2639,11 @@ mod tests {
         for entry in std::fs::read_dir(&dir).expect("src/ui is readable") {
             let name = entry.expect("an entry").file_name();
             let name = name.to_string_lossy();
-            if name.ends_with(".rs") && !name.ends_with("_stress.rs") && name != "frame_trace.rs" {
-                let rel = format!("ui/{name}");
+            let rel = format!("ui/{name}");
+            if name.ends_with(".rs")
+                && !crate::release::is_test_only(&rel)
+                && name != "frame_trace.rs"
+            {
                 assert!(
                     sources.iter().any(|(f, _)| *f == rel),
                     "{rel} is not scanned for scrolling surfaces"
@@ -2810,6 +2849,8 @@ mod tests {
         clip: Rect,
         rows: usize,
         elided: bool,
+        /// What the rows hold: `text`, or its beginning and `…`.
+        shown: String,
     }
 
     fn runs(out: &egui::FullOutput) -> Vec<Run> {
@@ -2822,6 +2863,7 @@ mod tests {
                     clip: c.clip_rect,
                     rows: t.galley.rows.len(),
                     elided: t.galley.elided,
+                    shown: t.galley.rows.iter().map(|r| r.text()).collect(),
                 }),
                 _ => None,
             })
@@ -3032,6 +3074,231 @@ mod tests {
             );
         }
         crate::i18n::set(crate::i18n::Lang::En);
+    }
+
+    /// Windows' own words for a file another program is holding, in the
+    /// longest of the languages this application speaks. An error line ends with
+    /// a sentence like this when the failure is not ours to word, and its length
+    /// is nothing we choose.
+    const OS_ERROR: &str = "Der Prozess kann nicht auf die Datei zugreifen, da sie von einem \
+                            anderen Prozess verwendet wird. (os error 32)";
+
+    /// The longest of `messages` as the user reads them, in the language in use.
+    fn longest(messages: &[&str]) -> String {
+        messages
+            .iter()
+            .map(crate::i18n::core_message)
+            .max_by_key(|m| m.chars().count())
+            .expect("at least one message")
+    }
+
+    /// Puts in the open window's error line the longest thing it can be asked to
+    /// say, in the language in use, and returns it with the part of it that has
+    /// to be on screen.
+    ///
+    /// That is all of it, except in the two windows with a password, its rules
+    /// and a warning above the error, which have two or three rows to give: there
+    /// it is what failed. The end of the rest — that the boxes, seen to be empty,
+    /// were cleared, and what Windows adds — may be under the pointer.
+    fn set_the_longest_error(a: &mut App) -> (String, String) {
+        use crate::i18n::fill;
+        let t = crate::i18n::t();
+        let write = longest(&[
+            &format!("cannot write temp file: {OS_ERROR}"),
+            &format!("atomic rename failed: {OS_ERROR}"),
+            &format!("cannot create vault directory: {OS_ERROR}"),
+        ]);
+        // Before any password is tried: the file, or the memory to derive with.
+        let open = longest(&[
+            crate::vault::error::ERR_VAULT_DAMAGED,
+            crate::vault::error::ERR_MALFORMED,
+            crate::security::attempts::ERR_UNCHARGEABLE,
+            &fill(
+                crate::i18n::en_catalogue().core_not_enough_memory,
+                &[("mib", &256)],
+            ),
+            &format!("cannot read vault file: {OS_ERROR}"),
+        ]);
+        let two = |first: &str, second: &str| {
+            fill(t.two_sentences, &[("first", &first), ("second", &second)])
+        };
+        let whole = |error: String| (error.clone(), error);
+        match a.active_dialog {
+            // What went wrong, and then how the vault stands now (`T-08`), which
+            // is the half the user acts on.
+            ActiveDialog::EnableTpm | ActiveDialog::DisableTpm => {
+                let seal = longest(&[&format!(
+                    "TPM seal failed: NCryptEncrypt (size query): {OS_ERROR}"
+                )]);
+                let unreadable = fill(t.tpm_state_unreadable, &[("error", &open)]);
+                a.tpm_dialog_error = [
+                    two(&seal, t.tpm_state_off_unchanged),
+                    two(&write, t.tpm_state_on_unchanged),
+                    two(&write, &unreadable),
+                ]
+                .into_iter()
+                .max_by_key(|m| m.chars().count())
+                .expect("three of them");
+                whole(a.tpm_dialog_error.clone())
+            }
+            ActiveDialog::ChangePassword => {
+                let why = longest(&[&write, &open]);
+                let error = two(&why, t.cleared_on_failure);
+                a.change_pwd_error = Some(error.clone());
+                (error, why)
+            }
+            ActiveDialog::EnableCapture | ActiveDialog::DisableCapture => {
+                a.capture_dialog_error.clone_from(&open);
+                whole(open)
+            }
+            ActiveDialog::BackupPassword => {
+                a.backup_pw_error = fill(t.backup_error, &[("error", &write)]);
+                let ours = a.backup_pw_error.find(OS_ERROR).expect("Windows' words");
+                (
+                    a.backup_pw_error.clone(),
+                    a.backup_pw_error[..ours].to_owned(),
+                )
+            }
+            ActiveDialog::RestorePassword => {
+                a.restore_password_error.clone_from(&open);
+                whole(open)
+            }
+            ActiveDialog::RestoreNewPassword => {
+                let safety = longest(&[&format!("cannot create safety backup: {OS_ERROR}")]);
+                a.restore_new_pw_error =
+                    fill(t.restore_error, &[("error", &longest(&[&safety, &write]))]);
+                whole(a.restore_new_pw_error.clone())
+            }
+            ref other => panic!("{other:?} has no error line at the end of its body"),
+        }
+    }
+
+    /// `BUG-37`: every window that ends in an error line shows the longest thing
+    /// it can be asked to say, in every language — see [`set_the_longest_error`]
+    /// for how much of it.
+    ///
+    /// The slots used to be a fixed two or three rows, and what did not fit was
+    /// cut off without a sign: a TPM change that failed said why in Windows'
+    /// words and lost the sentence saying whether the vault is bound now.
+    #[test]
+    fn the_longest_errors_are_shown_in_every_language() {
+        let with_an_error_line = [
+            "Change pw",
+            "Enable TPM 1",
+            "Disable TPM 0",
+            "Block capture 0",
+            "Allow capture 0",
+            "Backup",
+            "Restore pw",
+            "Restore new",
+        ];
+        let mut cut = Vec::new();
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let mut seen = 0;
+            for s in every_window_state() {
+                if !with_an_error_line.contains(&s.label.as_str()) {
+                    continue;
+                }
+                seen += 1;
+                let ctx = crate::app::test_context();
+                let mut app = app(&ctx);
+                (s.setup)(&mut app);
+                let (error, needed) = set_the_longest_error(&mut app);
+                let out = settle(&ctx, &mut app);
+                let run = runs(&out)
+                    .into_iter()
+                    .find(|run| run.text == error)
+                    .unwrap_or_else(|| panic!("{lang:?}: {}: {error:?} is not there", s.label));
+                let fit = fit_of(&ctx, s.title).expect("no fit recorded");
+                // Rows break at spaces, which are not in what the rows hold.
+                let bare = |text: &str| text.replace(char::is_whitespace, "");
+                if !bare(&run.shown).starts_with(&bare(&needed))
+                    || !run.clip.expand(0.5).contains_rect(run.rect)
+                    || !fit.fits()
+                {
+                    cut.push(format!(
+                        "{lang:?}: {}: {} rows, {:?} of {error:?}",
+                        s.label, run.rows, run.shown
+                    ));
+                }
+            }
+            assert_eq!(seen, with_an_error_line.len(), "a window lost its label");
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+        assert!(cut.is_empty(), "cut off:\n{}", cut.join("\n"));
+    }
+
+    /// `BUG-37`, the other half: a message longer than any slot is ended with
+    /// `…`, never cut, and the whole of it is shown while the pointer is over it
+    /// — in a window, under the button of the lock screen, and in the one row the
+    /// create screen has.
+    #[test]
+    fn a_message_no_slot_can_hold_is_marked_and_shown_under_the_pointer() {
+        type Setup = fn(&mut App, String);
+        fn lock_screen(a: &mut App) {
+            a.vault = None;
+            a.screen = AppScreen::Lock;
+            a.startup = crate::app::Startup::Ready;
+            // The presence poll must not run: this host has no vault file.
+            a.vault_presence_checked_at =
+                Some(std::time::Instant::now() + std::time::Duration::from_hours(1));
+        }
+
+        let endless = format!(
+            "Windows says: {}the end.",
+            "a word and another, ".repeat(90)
+        );
+        let places: [(&str, Setup); 3] = [
+            ("a window", |a, error| {
+                a.open_dialog(ActiveDialog::DisableTpm);
+                a.tpm_dialog_error = error;
+            }),
+            ("the lock screen", |a, error| {
+                lock_screen(a);
+                a.lock_error = error;
+            }),
+            ("the create screen", |a, error| {
+                lock_screen(a);
+                a.lock_create_mode = true;
+                a.create_password_error = error;
+            }),
+        ];
+        for (place, setup) in places {
+            let ctx = crate::app::test_context();
+            let mut app = app(&ctx);
+            setup(&mut app, endless.clone());
+            let find = |out: &egui::FullOutput| -> Vec<Run> {
+                runs(out)
+                    .into_iter()
+                    .filter(|run| run.text == endless)
+                    .collect()
+            };
+            let shown = find(&settle(&ctx, &mut app));
+            assert_eq!(shown.len(), 1, "{place}");
+            assert!(shown[0].elided, "{place}: cut with nothing to show for it");
+            assert!(
+                shown[0].clip.expand(0.5).contains_rect(shown[0].rect),
+                "{place}: a row of it is cut in half"
+            );
+
+            // The pointer over it, for as long as egui waits before a tooltip.
+            let over = shown[0].rect.left_center() + Vec2::new(20.0, 0.0);
+            let _ = frame(&ctx, &mut app, vec![egui::Event::PointerMoved(over)]);
+            let whole = (1..5).any(|i| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, WIN)),
+                    time: Some(60.0 * f64::from(i)),
+                    ..Default::default()
+                };
+                let out = crate::app::settled(ctx.run_ui(input, |ui| match app.screen {
+                    AppScreen::Main => crate::ui::main_window::show(ui, &mut app),
+                    _ => crate::ui::lock_screen::show(ui, &mut app),
+                }));
+                find(&out).iter().any(|run| !run.elided)
+            });
+            assert!(whole, "{place}: the whole message is nowhere to be read");
+        }
     }
 
     /// The fit test can see a string that does not fit: painted in the

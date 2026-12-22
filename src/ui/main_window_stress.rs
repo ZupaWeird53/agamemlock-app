@@ -279,9 +279,9 @@ type ReplacingControl = (&'static str, fn(&mut crate::app::App), ActiveDialog);
 /// Backup and Restore are no longer top-bar items at all — they are Security
 /// panel rows and keyboard shortcuts — so neither is in the table. The backup
 /// flow is still checked, after the loop, through the function both of its
-/// routes call; the restore flow opens a native file picker before it touches
-/// any state and `rfd` cannot run headless, so its dialog is opened by
-/// `begin_restore_from`, which goes through the same `App::open_dialog`.
+/// routes call; the restore flow opens its dialog only once a file has been
+/// chosen, in `begin_restore_from`, which goes through the same
+/// `App::open_dialog`.
 ///
 /// Four of the eight used to be Security *menu* items and are now rows of the
 /// Settings, which the trigger opens directly. They are driven here
@@ -527,49 +527,11 @@ fn every_spawn_site_checks_for_a_job_out() {
     );
 }
 
-/// G-03: the check that refuses a backup while a job is out sits **in front of**
-/// `start_backup`'s file picker.
-///
-/// Read off the function's own source, line by line, because the order is the
-/// point and no headless test can reach the picker to observe it: `rfd` needs a
-/// desktop. Behind the picker, the guard would refuse a backup only after the
-/// user had chosen a destination for it.
-#[test]
-fn the_backup_guard_sits_in_front_of_the_file_picker() {
-    let lines = production_lines(include_str!("main_window.rs"));
-    let start = lines
-        .iter()
-        .position(|l| l.starts_with("fn start_backup("))
-        .expect("start_backup is not a top-level fn any more");
-    let body = &lines[start..];
-    let end = body
-        .iter()
-        .position(|l| *l == "}")
-        .expect("start_backup has no closing brace");
-    let line_of = |needle: &str| {
-        body[..end]
-            .iter()
-            .position(|l| l.contains(needle))
-            .unwrap_or_else(|| panic!("start_backup no longer contains {needle:?}"))
-    };
-    assert!(
-        line_of("app.pending.is_some()") < line_of("rfd::FileDialog"),
-        "G-03: the job-out check is behind the file picker, so a refused backup \
-         still costs the user a destination"
-    );
-}
-
 /// G-03: a backup attempted while a real password change is running is refused,
 /// and the change keeps its outcome.
 ///
-/// **Restated for the guard's new position.** This pin used to replicate the
-/// spawn statement that follows `start_backup`'s file picker, because `rfd`
-/// cannot run headless and the guard, had there been one, would have sat behind
-/// it. The guard is now in front of the picker, so the real path can be driven
-/// end to end: `apply_backup_password` with a valid password calls the real
-/// `start_backup`, which refuses and returns before `rfd` is reached. Nothing is
-/// replicated here any more. The picker's position is pinned separately, by
-/// `the_backup_guard_sits_in_front_of_the_file_picker`.
+/// Refused **before** Windows is asked for a file: behind that window, the guard
+/// would refuse a backup only after the user had chosen a destination for it.
 ///
 /// Both ways in are checked: `cmd_backup`, which both routes that reach the flow
 /// run — Settings → [Backup vault] and Ctrl+Shift+B — and which turns the
@@ -615,6 +577,10 @@ fn a_backup_over_a_running_job_is_refused_and_that_job_keeps_its_outcome() {
             &[("error", &crate::i18n::t().err_backup_job_out)]
         ),
         "G-03: the refusal is not in the dialog the user is looking at"
+    );
+    assert!(
+        crate::ui::file_window::asked_for(&app).is_none(),
+        "G-03: a refused backup still costs the user a destination"
     );
     assert_eq!(
         app.busy(),
@@ -805,12 +771,13 @@ fn a_backup_over_any_running_job_is_refused_and_that_job_still_reports() {
 /// password policy — are what refuse, in their own words, with no mention of
 /// another operation.
 ///
-/// It deliberately stops short of a password that passes both: that is the one
-/// path that reaches `rfd::FileDialog`, which cannot run headless. Everything
-/// past the picker is `finish_backup`'s, which `main_window`'s own tests cover
-/// and which this change does not touch.
+/// A password that passes both asks where the backup goes. Closing that window
+/// leaves the dialog as it was; a file chosen in it stages the backup for that
+/// file and shows its recovery code.
 #[test]
 fn a_backup_with_no_job_out_is_refused_by_nothing_but_its_own_checks() {
+    use crate::ui::file_window::{answer_for_test, asked_for};
+
     let dir = crate::platform::redirect_vault_dir("s3_backup_no_job");
     let ctx = crate::app::test_context();
     let mut app = crate::app::App::with_context(&ctx, None);
@@ -835,6 +802,29 @@ fn a_backup_with_no_job_out_is_refused_by_nothing_but_its_own_checks() {
         app.backup_pw_error
     );
     assert!(app.pending.is_none(), "a job was started");
+    assert!(asked_for(&app).is_none(), "a refused password asks nothing");
+
+    app.backup_pw_error.clear();
+    let submit = |app: &mut crate::app::App| {
+        apply_backup_password(app, Ok((BACKUP_PW.to_string(), BACKUP_PW.to_string())));
+        assert!(matches!(asked_for(app), Some(Purpose::Backup { .. })));
+        assert_eq!(app.active_dialog, ActiveDialog::BackupPassword);
+    };
+    submit(&mut app);
+    answer_for_test(&mut app, None);
+    assert_eq!(app.active_dialog, ActiveDialog::BackupPassword);
+    assert_eq!(app.backup_pw_error, "");
+    assert!(app.backup_staged.is_none());
+
+    submit(&mut app);
+    let dest = dir.join("elsewhere.agamemlock");
+    answer_for_test(&mut app, Some(&dest));
+    assert_eq!(app.active_dialog, ActiveDialog::BackupRecoveryCode);
+    assert!(app.backup_recovery_code.is_some() && !app.backup_code_saved);
+    let staged = app.backup_staged.as_ref().expect("nothing was staged");
+    assert_eq!(staged.dest, dest);
+    assert_eq!(staged.password.as_str(), BACKUP_PW);
+    assert!(!dest.exists(), "a backup nobody has seen the code of");
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
@@ -1744,5 +1734,826 @@ fn a_capture_setting_that_cannot_be_saved_is_left_unchanged() {
     assert_eq!(app.active_dialog, ActiveDialog::DisableCapture);
     assert_eq!(app.capture_dialog_error, crate::i18n::t().capture_not_saved);
 
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+// ── `BUG-27`, `BUG-35`: the saves made with nobody there ─────────────────────
+
+/// One pass of `App::logic` as eframe runs it, and what it asked of the window.
+///
+/// `logic` is the half of a frame that also runs on a minimised window, and the
+/// half the hook on the window procedure runs when Windows reports something
+/// about the session.
+fn logic_pass(ctx: &egui::Context, app: &mut crate::app::App) -> Vec<egui::ViewportCommand> {
+    let mut frame = eframe::Frame::_new_kittest();
+    let output = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+        eframe::App::logic(app, ui.ctx(), &mut frame);
+    }));
+    output
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|v| v.commands.clone())
+        .unwrap_or_default()
+}
+
+/// The title and the text of the first note in the vault on disk, read under
+/// `password`.
+fn note_on_disk(dir: &std::path::Path, password: &[u8]) -> (String, String) {
+    let bytes = std::fs::read(dir.join(VAULT_FILE)).unwrap();
+    let Ok(crate::vault::storage::UnlockResult::Real { payload, .. }) =
+        decode_for_stress(password, &bytes)
+    else {
+        panic!("the vault on disk did not open")
+    };
+    (
+        payload.notes[0].title.clone(),
+        payload.notes[0].content.clone(),
+    )
+}
+
+/// Opens the first note in the editor and types `text` over its content.
+fn edit_the_first_note(app: &mut crate::app::App, text: &str) {
+    let id = app.vault.as_ref().unwrap().notes[0].id;
+    select_note_now(app, id);
+    cmd_edit(app);
+    text.clone_into(&mut app.edit_buffer);
+    assert!(app.has_unsaved_changes());
+}
+
+/// `BUG-27`: a shutdown, a restart or a sign-out with an edit in the editor
+/// writes the edit, seals the vault and closes the window — in the one frame
+/// Windows is waiting for.
+#[test]
+fn the_end_of_the_windows_session_saves_the_edit_and_closes() {
+    let (ctx, mut app, dir) = unlocked("session_end_saves");
+    edit_the_first_note(&mut app, "typed and not saved");
+    assert!(
+        logic_pass(&ctx, &mut app).is_empty() && app.vault.is_some(),
+        "the session ended with nobody saying so"
+    );
+
+    crate::security::session_lock::signal_session_end_for_test();
+    let commands = logic_pass(&ctx, &mut app);
+    assert_eq!(note_on_disk(&dir, PASS).1, "typed and not saved");
+    assert!(app.vault.is_none(), "the vault was left open");
+    assert_eq!(app.screen, crate::app::AppScreen::Lock);
+    assert!(
+        commands.contains(&egui::ViewportCommand::Close),
+        "the window was not closed: {commands:?}"
+    );
+
+    // Once: a session that did not end after all goes on being usable.
+    assert!(!logic_pass(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …with nothing open there is nothing to save, and the window still closes:
+/// Windows asks an application it is updating to go away.
+#[test]
+fn the_end_of_the_windows_session_closes_a_locked_window() {
+    let _dir = crate::platform::redirect_vault_dir("session_end_locked");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    crate::security::session_lock::signal_session_end_for_test();
+    assert!(logic_pass(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
+}
+
+/// …with a password change on the worker, the change lands first and the edit is
+/// written after it, under the new password: the job holds the vault until it
+/// reports, and no later frame is coming to hear it.
+#[test]
+fn the_end_of_the_windows_session_waits_for_the_job_and_then_saves() {
+    let (ctx, mut app, dir) = unlocked("session_end_with_a_job");
+    edit_the_first_note(&mut app, "typed during the change");
+    pass_str().clone_into(&mut app.change_pwd_current);
+    OTHER.clone_into(&mut app.change_pwd_new);
+    OTHER.clone_into(&mut app.change_pwd_confirm);
+    apply_password_change(&ctx, &mut app).expect("the change is submitted");
+    assert!(app.pending.is_some(), "the real job is out");
+
+    crate::security::session_lock::signal_session_end_for_test();
+    let commands = logic_pass(&ctx, &mut app);
+    if app.pending.is_some() {
+        // A machine slow enough to outlast the bounded wait: the lock is still
+        // asked for, and completes when the job reports. Nothing was closed over
+        // a write in flight.
+        assert_eq!(app.screen, crate::app::AppScreen::Locking);
+        assert!(!commands.contains(&egui::ViewportCommand::Close));
+        app.settle_pending_job(&ctx);
+    } else {
+        assert!(commands.contains(&egui::ViewportCommand::Close));
+    }
+    assert!(app.vault.is_none());
+    assert_eq!(
+        note_on_disk(&dir, OTHER.as_bytes()).1,
+        "typed during the change"
+    );
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and when the edit cannot be written, nothing is torn down and nothing is
+/// closed: the same message closes one application for an update, with the user
+/// still there to be told.
+#[test]
+fn the_end_of_the_windows_session_keeps_an_edit_it_cannot_write() {
+    let (ctx, mut app, dir) = unlocked("session_end_unwritable");
+    edit_the_first_note(&mut app, "nowhere to go");
+    // The session's file lock first, as in the tests above.
+    drop(app.take_vault_file_lock());
+    std::fs::remove_file(dir.join(VAULT_FILE)).unwrap();
+
+    crate::security::session_lock::signal_session_end_for_test();
+    let commands = logic_pass(&ctx, &mut app);
+    assert!(
+        !commands.contains(&egui::ViewportCommand::Close),
+        "the window was closed over an edit that is nowhere else"
+    );
+    assert!(app.vault.is_some());
+    assert_eq!(app.edit_buffer, "nowhere to go");
+    assert!(
+        !app.status_message.is_empty(),
+        "and nothing said why it is still open"
+    );
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-26`: a window that ends without anybody closing it — eframe gives it up
+/// when no graphics device can be had — leaves the edit in the vault.
+#[test]
+fn a_window_that_ends_on_its_own_saves_the_edit() {
+    let (_ctx, mut app, dir) = unlocked("window_gone");
+    edit_the_first_note(&mut app, "typed when the display went");
+    eframe::App::on_exit(&mut app);
+    assert_eq!(note_on_disk(&dir, PASS).1, "typed when the display went");
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and one the user has left on purpose, told about the edit and pressing
+/// Ctrl+Q again, does not write what they chose to leave behind.
+#[test]
+fn a_confirmed_quit_does_not_save_the_edit() {
+    let (ctx, mut app, dir) = unlocked("quit_confirmed");
+    let before = note_on_disk(&dir, PASS);
+    edit_the_first_note(&mut app, "thrown away on purpose");
+    cmd_quit(&ctx, &mut app);
+    assert!(!app.quit_confirmed, "one press is only the question");
+    // Read, and answered.
+    app.quit_question.as_mut().unwrap().shown =
+        std::time::Instant::now().checked_sub(QUIT_QUESTION_READ);
+    cmd_quit(&ctx, &mut app);
+    assert!(app.quit_confirmed);
+    eframe::App::on_exit(&mut app);
+    assert_eq!(note_on_disk(&dir, PASS), before);
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-35`: a title the vault refuses — an empty box, or the name of another
+/// note — does not take the text with it when the vault locks itself. The note
+/// keeps the title it had, and the lock screen says so.
+#[test]
+fn a_title_that_cannot_be_used_does_not_cost_the_text_at_a_lock() {
+    for (what, title, why) in [
+        (
+            "an empty title",
+            "   ",
+            crate::notes::model::NoteError::TitleEmpty,
+        ),
+        (
+            "another note's title",
+            "second",
+            crate::notes::model::NoteError::DuplicateTitle,
+        ),
+    ] {
+        let (ctx, mut app, dir) = unlocked("lock_with_a_refused_title");
+        app.vault
+            .as_mut()
+            .unwrap()
+            .add_note([0xB2; 16], "Second", "x", 1)
+            .unwrap();
+        edit_the_first_note(&mut app, "an hour of typing");
+        title.clone_into(&mut app.edit_title_buffer);
+
+        // [Save] still stops: the user is there to correct the title.
+        cmd_save(&mut app);
+        assert!(app.edit_mode, "{what}: [Save] went through");
+        assert_eq!(app.edit_title_buffer, title, "{what}: [Save] changed it");
+
+        crate::security::session_lock::signal_session_lock_for_test();
+        let _ = logic_pass(&ctx, &mut app);
+        assert!(app.vault.is_none(), "{what}: the vault did not lock");
+        assert_eq!(
+            note_on_disk(&dir, PASS),
+            ("Fixture A".to_owned(), "an hour of typing".to_owned()),
+            "{what}: the text went with the title"
+        );
+        assert_eq!(
+            app.lock_error,
+            crate::i18n::fill(crate::i18n::t().lock_title_not_saved, &[("reason", &why)]),
+            "{what}: nothing said what became of the title"
+        );
+
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+// ── `BUG-47`: typing, and what acts on it, in one frame ──────────────────────
+
+/// Hands `events` to the application at once, as a frame that took too long
+/// finds them, and draws for as long as it asks for another frame straight away.
+/// Returns what it asked of the window.
+///
+/// On Windows an open vault asks for the frames after which it says that its
+/// window is not protected from capture (`BUG-36`): a test has no window.
+fn all_at_once(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    events: Vec<egui::Event>,
+) -> Vec<egui::ViewportCommand> {
+    let mut events = Some(events);
+    let mut commands = Vec::new();
+    for _ in 0..crate::security::screenshot::FRAMES_BEFORE_WARNING + 20 {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::Vec2::new(599.0, 414.0),
+            )),
+            focused: true,
+            events: events.take().unwrap_or_default(),
+            ..Default::default()
+        };
+        eframe::App::raw_input_hook(app, ctx, &mut input);
+        let mut frame = eframe::Frame::_new_kittest();
+        let output = crate::app::settled(ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame);
+        }));
+        let window = &output.viewport_output[&egui::ViewportId::ROOT];
+        commands.extend(window.commands.iter().cloned());
+        if !window.repaint_delay.is_zero() {
+            return commands;
+        }
+    }
+    panic!("the window never came to rest")
+}
+
+fn text(text: &str) -> egui::Event {
+    egui::Event::Text(text.to_owned())
+}
+
+fn press(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn click(at: (f32, f32)) -> [egui::Event; 3] {
+    let pos = egui::Pos2::from(at);
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    [egui::Event::PointerMoved(pos), button(true), button(false)]
+}
+
+/// In the text of the note, below its last line.
+const IN_THE_TEXT: (f32, f32) = (400.0, 250.0);
+
+/// The first note open in the editor, with the cursor behind its last character
+/// and nothing to save.
+fn at_the_end_of_the_note(label: &str) -> (egui::Context, crate::app::App, std::path::PathBuf) {
+    let (ctx, mut app, dir) = unlocked(label);
+    let id = app.vault.as_ref().unwrap().notes[0].id;
+    select_note_now(&mut app, id);
+    cmd_edit(&mut app);
+    all_at_once(&ctx, &mut app, Vec::new());
+    all_at_once(&ctx, &mut app, click(IN_THE_TEXT).into());
+    assert!(app.edit_mode && !app.has_unsaved_changes());
+    (ctx, app, dir)
+}
+
+/// `BUG-47`: the last letters before a save are in what is saved. Found on a
+/// real Windows whose frames took longer than typing "0" and pressing Ctrl+S:
+/// the note was written without the "0", and the status bar said "Saved".
+#[test]
+fn what_was_typed_just_before_a_save_is_saved() {
+    let ctrl = egui::Modifiers::CTRL;
+    let save_button: Vec<egui::Event> = click((102.0, 41.0)).into();
+    for (what, then) in [
+        ("Ctrl+S", vec![press(egui::Key::S, ctrl)]),
+        ("[Save]", save_button),
+        ("Ctrl+L", vec![press(egui::Key::L, ctrl)]),
+    ] {
+        let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_a_save");
+        let mut events = vec![text(" and"), text(" more")];
+        events.extend(then);
+        all_at_once(&ctx, &mut app, events);
+        assert_eq!(
+            note_on_disk(&dir, PASS).1,
+            "stress fixture and more",
+            "{what} saved the note without the letters typed before it"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// …and the ways to leave a note ask about them.
+#[test]
+fn what_was_typed_just_before_leaving_is_asked_about() {
+    let ctrl = egui::Modifiers::CTRL;
+
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_leaving");
+    let commands = all_at_once(&ctx, &mut app, vec![text("!"), press(egui::Key::Q, ctrl)]);
+    assert!(
+        !commands.contains(&egui::ViewportCommand::Close),
+        "Ctrl+Q closed the window over a letter typed just before it"
+    );
+    assert!(app.quit_question.is_some());
+
+    // Escape takes the focus from the text, and nothing else.
+    all_at_once(
+        &ctx,
+        &mut app,
+        vec![text("?"), press(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.edit_buffer, "stress fixture!?");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    // Another note, picked in the list.
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_another_note");
+    app.vault
+        .as_mut()
+        .unwrap()
+        .add_note([0xB2; 16], "Second", "x", 1)
+        .unwrap();
+    all_at_once(&ctx, &mut app, Vec::new());
+    let mut events = vec![text("!")];
+    events.extend(click((41.0, 95.0)));
+    all_at_once(&ctx, &mut app, events);
+    assert!(
+        matches!(
+            app.active_dialog,
+            ActiveDialog::UnsavedChangesConfirm { .. }
+        ),
+        "another note took the place of a letter typed just before it: {:?}",
+        app.active_dialog
+    );
+    assert_eq!(app.edit_buffer, "stress fixture!");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-55`: …and so does the `✕`, which is looked at before anything is drawn. A
+/// letter that came in the same frame is asked about, also when the window was
+/// minimised before a frame had drawn it.
+#[test]
+fn what_was_typed_right_before_the_close_button_is_asked_about() {
+    use egui::ViewportCommand::{CancelClose, Close, Minimized};
+
+    // The frames of eframe: a close that no frame takes back ends the program, and
+    // one the program asks for comes in the frame after. A minimised window draws
+    // nothing, and what it was given comes again in front of the next frame's.
+    fn close(
+        ctx: &egui::Context,
+        app: &mut crate::app::App,
+        mut events: Vec<egui::Event>,
+        mut minimized: bool,
+    ) -> bool {
+        let mut closing = true;
+        while closing {
+            let viewport = egui::ViewportInfo {
+                events: vec![egui::ViewportEvent::Close],
+                minimized: Some(minimized),
+                ..Default::default()
+            };
+            let mut input = egui::RawInput {
+                viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+                events: std::mem::take(&mut events),
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(app, ctx, &mut input);
+            let mut frame = eframe::Frame::_new_kittest();
+            let commands = if minimized {
+                events.clone_from(&input.events);
+                ctx.run_logic(&input, |ctx| eframe::App::logic(app, ctx, &mut frame))
+                    .viewport_commands
+                    .remove(&egui::ViewportId::ROOT)
+                    .unwrap_or_default()
+            } else {
+                let output = crate::app::settled(ctx.run_ui(input, |ui| {
+                    eframe::App::logic(app, ui.ctx(), &mut frame);
+                    eframe::App::ui(app, ui, &mut frame);
+                }));
+                output.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .clone()
+            };
+            if !commands.contains(&CancelClose) {
+                return true;
+            }
+            minimized &= !commands.contains(&Minimized(false));
+            closing = commands.contains(&Close);
+        }
+        assert!(!minimized, "the question is in a window nobody can see");
+        false
+    }
+
+    for minimized in [false, true] {
+        let (ctx, mut app, dir) = at_the_end_of_the_note("typed_right_before_the_close_button");
+        assert!(
+            !close(&ctx, &mut app, vec![text("!")], minimized),
+            "the window closed over a letter typed just before it"
+        );
+        assert_eq!(app.edit_buffer, "stress fixture!");
+        assert!(app.quit_question.is_some());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+        // Input that changes nothing leaves nothing to ask about.
+        let (ctx, mut app, dir) = at_the_end_of_the_note("moved_right_before_the_close_button");
+        let left = press(egui::Key::ArrowLeft, egui::Modifiers::NONE);
+        assert!(close(&ctx, &mut app, vec![left], minimized));
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// The other way round: what is typed right after a shortcut or Tab is for the
+/// field that got the focus from it.
+#[test]
+fn what_is_typed_right_after_goes_to_the_next_field() {
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_right_after");
+    all_at_once(
+        &ctx,
+        &mut app,
+        vec![press(egui::Key::N, egui::Modifiers::CTRL), text("Shopping")],
+    );
+    assert_eq!(app.active_dialog, ActiveDialog::NewNote);
+    assert_eq!(app.new_note_title, "Shopping");
+    assert_eq!(app.edit_buffer, "stress fixture");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    // The screen a first start shows: a name, a password.
+    let dir = crate::platform::redirect_vault_dir("typed_right_after_tab");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    all_at_once(&ctx, &mut app, Vec::new());
+    all_at_once(&ctx, &mut app, click((280.0, 100.0)).into());
+    all_at_once(
+        &ctx,
+        &mut app,
+        vec![
+            text("Home"),
+            press(egui::Key::Tab, egui::Modifiers::NONE),
+            text("Correct-Horse-9!"),
+        ],
+    );
+    assert_eq!(app.vault_name_input, "Home");
+    assert_eq!(app.password_input, "Correct-Horse-9!");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-48`: a caret stands still, on the screen, five seconds after the last key
+/// or click, and the window asks for nothing more. Another key, and it blinks.
+#[test]
+fn a_caret_nobody_types_at_comes_to_rest() {
+    /// Draws the frames the application asks for from `from` on, on a screen of
+    /// 60 Hz, until it wants none for a minute's countdown or longer. Returns how
+    /// many there were and when the last one was.
+    fn until_rest(
+        ctx: &egui::Context,
+        app: &mut crate::app::App,
+        from: f64,
+        events: Vec<egui::Event>,
+    ) -> (u32, f64) {
+        let mut events = Some(events);
+        let mut now = from;
+        for drawn in 1..1000 {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::Vec2::new(599.0, 414.0),
+                )),
+                focused: true,
+                time: Some(now),
+                events: events.take().unwrap_or_default(),
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(app, ctx, &mut input);
+            let mut frame = eframe::Frame::_new_kittest();
+            let output = crate::app::settled(ctx.run_ui(input, |ui| {
+                eframe::App::logic(app, ui.ctx(), &mut frame);
+                eframe::App::ui(app, ui, &mut frame);
+            }));
+            let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            if delay.as_secs_f64() > 1.0 {
+                return (drawn, now);
+            }
+            now += delay.as_secs_f64().max(1.0 / 60.0);
+        }
+        panic!("the window never came to rest");
+    }
+    let blinks = |ctx: &egui::Context| ctx.global_style().visuals.text_cursor.blink;
+    let rests = crate::ui::theme::CARET_BLINKS_FOR;
+
+    // The text of a note.
+    let (ctx, mut app, dir) = at_the_end_of_the_note("caret_comes_to_rest");
+    for start in [100.0, 200.0] {
+        let (frames, last) = until_rest(&ctx, &mut app, start, vec![text("a")]);
+        assert!(!blinks(&ctx), "it rests in the half second it is not drawn");
+        assert!(
+            (start + rests..start + rests + 0.6).contains(&last),
+            "the caret came to rest after {} seconds",
+            last - start
+        );
+        assert!(
+            (10..60).contains(&frames),
+            "{frames} frames in five seconds of blinking"
+        );
+    }
+    // Moving the pointer is not using the field.
+    let moved = vec![egui::Event::PointerMoved(egui::Pos2::from(IN_THE_TEXT))];
+    let (frames, _) = until_rest(&ctx, &mut app, 300.0, moved);
+    assert!(frames < 5 && !blinks(&ctx), "{frames} frames for one move");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    // Any other field: the name of a vault, on the screen a first start shows.
+    let dir = crate::platform::redirect_vault_dir("caret_in_another_field");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    all_at_once(&ctx, &mut app, Vec::new());
+    let (_, last) = until_rest(&ctx, &mut app, 100.0, click((280.0, 100.0)).into());
+    assert!(!blinks(&ctx) && last >= 100.0 + rests);
+    until_rest(&ctx, &mut app, 200.0, vec![text("Home")]);
+    assert_eq!(app.vault_name_input, "Home");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+// ── `BUG-54`: a click, and what comes before its frame is drawn ──────────────
+
+/// Two notes, the first one's editor open with `typed` in it.
+fn typing_in_the_first_of_two_notes(
+    label: &str,
+    typed: &str,
+) -> (egui::Context, crate::app::App, std::path::PathBuf) {
+    let (ctx, mut app, dir) = at_the_end_of_the_note(label);
+    app.vault
+        .as_mut()
+        .unwrap()
+        .add_note([0xB2; 16], "Second", "second body", 1)
+        .unwrap();
+    all_at_once(&ctx, &mut app, Vec::new());
+    if !typed.is_empty() {
+        all_at_once(&ctx, &mut app, vec![text(typed)]);
+    }
+    (ctx, app, dir)
+}
+
+const FIRST_ROW: (f32, f32) = (41.0, 71.0);
+const SECOND_ROW: (f32, f32) = (41.0, 95.0);
+
+fn moved(to: (f32, f32)) -> egui::Event {
+    egui::Event::PointerMoved(to.into())
+}
+
+/// `BUG-54`: egui answers for a whole frame from where the pointer is at its end. A
+/// click and the way to somewhere else, come in one frame, acted on what lay there: a
+/// click on a note opened the settings.
+#[test]
+fn a_click_acts_where_it_was_made() {
+    for (what, then) in [
+        ("the settings", (104.0, 14.0)),
+        ("[Delete]", (170.0, 41.0)),
+        ("the other note", FIRST_ROW),
+        ("the text", IN_THE_TEXT),
+    ] {
+        let (ctx, mut app, dir) = typing_in_the_first_of_two_notes("a_click_and_on", "");
+        let mut events: Vec<egui::Event> = click(SECOND_ROW).into();
+        events.push(moved(then));
+        all_at_once(&ctx, &mut app, events);
+        assert_eq!(
+            app.selected_note().map(|n| n.title.as_str()),
+            Some("Second"),
+            "a click on a note and on to {what}"
+        );
+        assert_eq!(app.active_dialog, ActiveDialog::None, "and on to {what}");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    // Two clicks: the first one counts too.
+    let (ctx, mut app, dir) = typing_in_the_first_of_two_notes("two_clicks", " and more");
+    let mut events: Vec<egui::Event> = click((102.0, 41.0)).into();
+    events.extend(click(SECOND_ROW));
+    all_at_once(&ctx, &mut app, events);
+    assert_eq!(note_on_disk(&dir, PASS).1, "stress fixture and more");
+    assert_eq!(
+        app.selected_note().map(|n| n.title.as_str()),
+        Some("Second")
+    );
+    assert_eq!(app.active_dialog, ActiveDialog::None);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and text drawn over with the mouse, or picked with Shift and a click, is selected:
+/// what is typed next takes its place.
+#[test]
+fn text_is_selected_however_few_frames_it_took() {
+    let button = |pos: (f32, f32), pressed, modifiers| egui::Event::PointerButton {
+        pos: pos.into(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    let (from, to) = ((205.0, 66.0), (400.0, 66.0));
+    let none = egui::Modifiers::NONE;
+    let shift = egui::Modifiers::SHIFT;
+    let drag = vec![
+        moved(from),
+        button(from, true, none),
+        moved((230.0, 66.0)),
+        moved(to),
+        button(to, false, none),
+    ];
+    let mut with_shift: Vec<egui::Event> = click(from).into();
+    with_shift.extend([
+        egui::Event::ModifiersChanged(shift),
+        moved(to),
+        button(to, true, shift),
+        button(to, false, shift),
+        egui::Event::ModifiersChanged(none),
+    ]);
+    for (what, mut events) in [("a drag", drag), ("Shift and a click", with_shift)] {
+        let (ctx, mut app, dir) = at_the_end_of_the_note("a_selection_in_one_frame");
+        events.push(text("X"));
+        all_at_once(&ctx, &mut app, events);
+        assert_eq!(app.edit_buffer, "stress fX", "{what}");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// One frame of a window that was started `now` seconds ago.
+///
+/// Not the whole of `App::ui`: its last step writes a copy to the clipboard, on
+/// Windows by itself, and then it is gone from the output (`M-03`).
+fn frame_at_time(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    now: f64,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let mut input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::Vec2::new(599.0, 414.0),
+        )),
+        focused: true,
+        time: Some(now),
+        events,
+        ..Default::default()
+    };
+    eframe::App::raw_input_hook(app, ctx, &mut input);
+    let mut frame = eframe::Frame::_new_kittest();
+    crate::app::settled(ctx.run_ui(input, |ui| {
+        eframe::App::logic(app, ui.ctx(), &mut frame);
+        app.waiting_input.drawn(ui.ctx());
+        app.show_current_screen(ui);
+    }))
+}
+
+/// `BUG-54`: egui takes a press of more than 0.8 seconds for no click at all, and one
+/// long frame makes one of any. Seen on Windows 11 with a busy processor: a click on a
+/// note did nothing.
+#[test]
+fn a_click_counts_however_long_it_took() {
+    for took in [0.05, 0.9, 5.0, 60.0] {
+        let (ctx, mut app, dir) = typing_in_the_first_of_two_notes("a_long_click", "");
+        let [over, down, up] = click(SECOND_ROW);
+        let _ = frame_at_time(&ctx, &mut app, 1000.0, vec![over, down]);
+        // Frames in between change nothing.
+        let _ = frame_at_time(&ctx, &mut app, 1000.0 + took / 2.0, Vec::new());
+        let _ = frame_at_time(&ctx, &mut app, 1000.0 + took, vec![up]);
+        assert_eq!(
+            app.selected_note().map(|n| n.title.as_str()),
+            Some("Second"),
+            "a click of {took} seconds"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// A finger on a touch screen, as `egui-winit` tells egui about it.
+fn finger(phase: egui::TouchPhase, at: (f32, f32)) -> Vec<egui::Event> {
+    let pos = egui::Pos2::from(at);
+    let touch = egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase,
+        pos,
+        force: None,
+    };
+    let [over, down, up] = click(at);
+    match phase {
+        egui::TouchPhase::Start => vec![touch, over, down],
+        egui::TouchPhase::Move => vec![touch, over],
+        egui::TouchPhase::End => vec![touch, up, egui::Event::PointerGone],
+        egui::TouchPhase::Cancel => vec![touch, egui::Event::PointerGone],
+    }
+}
+
+/// Where `label` is written in what `output` paints.
+fn where_it_says(output: &egui::FullOutput, label: &str) -> Option<(f32, f32)> {
+    output
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(shape) if shape.galley.text() == label => {
+                Some(shape.visual_bounding_rect().center().into())
+            }
+            _ => None,
+        })
+}
+
+/// A finger held down on the text at `at` opens its menu, lifting it leaves the menu
+/// open, and a tap on [Copy], drawn late as it is, copies. Returns what.
+fn copied_with_a_finger(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    from: f64,
+    at: (f32, f32),
+) -> String {
+    use egui::TouchPhase::{End, Start};
+
+    let label = crate::i18n::t().menu_copy;
+    let _ = frame_at_time(ctx, app, from, finger(Start, at));
+    let output = frame_at_time(ctx, app, from + 0.5, Vec::new());
+    assert!(where_it_says(&output, label).is_none(), "open too early");
+    let mut copy = None;
+    for later in [0.9, 1.0, 3.0] {
+        let output = frame_at_time(ctx, app, from + later, Vec::new());
+        copy = where_it_says(&output, label);
+    }
+    let copy = copy.expect("a finger held down opened no menu");
+    let _ = frame_at_time(ctx, app, from + 3.1, finger(End, at));
+    let output = frame_at_time(ctx, app, from + 3.2, Vec::new());
+    assert_eq!(where_it_says(&output, label), Some(copy), "it closed again");
+
+    let _ = frame_at_time(ctx, app, from + 5.0, finger(Start, copy));
+    let output = frame_at_time(ctx, app, from + 6.5, finger(End, copy));
+    let copied = crate::app::copied_text_of(&output.platform_output);
+    let output = frame_at_time(ctx, app, from + 6.6, Vec::new());
+    assert!(
+        where_it_says(&output, label).is_none(),
+        "the menu stayed open"
+    );
+    copied
+}
+
+/// `BUG-56`: on a touch screen the menu of the text opens from a finger held down, and
+/// [Copy] in it copied nothing. It copies what is selected, or the whole note, whether
+/// the note is being edited or read.
+#[test]
+fn a_finger_held_down_copies_from_the_menu_of_the_text() {
+    let (ctx, mut app, dir) = at_the_end_of_the_note("a_long_touch");
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 100.0, IN_THE_TEXT),
+        "stress fixture"
+    );
+    // What is selected: a tap into the text, and the finger drawn over it. A second
+    // time it is the whole note, since the finger of the first took the selection away.
+    let mut now = 200.0;
+    for (phase, at) in [
+        (egui::TouchPhase::Start, IN_THE_TEXT),
+        (egui::TouchPhase::End, IN_THE_TEXT),
+        (egui::TouchPhase::Start, (205.0, 66.0)),
+        (egui::TouchPhase::Move, (400.0, 66.0)),
+        (egui::TouchPhase::End, (400.0, 66.0)),
+    ] {
+        let _ = frame_at_time(&ctx, &mut app, now, finger(phase, at));
+        // The frame egui asks for after every event.
+        let _ = frame_at_time(&ctx, &mut app, now + 0.05, Vec::new());
+        now += 0.1;
+    }
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 210.0, (215.0, 66.0)),
+        "ixture"
+    );
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 220.0, (215.0, 66.0)),
+        "stress fixture"
+    );
+
+    cmd_save(&mut app);
+    assert!(!app.edit_mode);
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 300.0, IN_THE_TEXT),
+        "stress fixture"
+    );
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }

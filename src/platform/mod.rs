@@ -5,7 +5,7 @@
 //! lives. The decision is made once at startup and every other module asks
 //! [`crate::vault::storage::vault_dir`], which delegates here.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Performs all platform-specific setup after the window is created.
 pub fn init() {
@@ -39,23 +39,93 @@ pub fn vault_dir() -> Option<PathBuf> {
     if let Some(dir) = VAULT_DIR_OVERRIDE.with(|o| o.borrow().clone()) {
         return Some(dir);
     }
-    if let Some(family) = package_family_name() {
-        if let Ok(local) = std::env::var("LOCALAPPDATA") {
-            if !local.is_empty() {
-                return Some(
-                    PathBuf::from(local)
-                        .join("Packages")
-                        .join(family)
-                        .join("LocalState"),
-                );
+    vault_dir_of(package_family_name(), folder_in_env)
+}
+
+/// [`vault_dir`] for the package `family`, or for an unpackaged process.
+///
+/// `BUG-41`: a packaged process whose environment has lost `%LOCALAPPDATA%` has
+/// no vault folder, and the lock screen says so. It used to go on with the
+/// unpackaged one, where its vault is not, and offer to create a new vault.
+fn vault_dir_of(
+    family: Option<String>,
+    folder: impl Fn(&str) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    Some(match family {
+        Some(family) => folder("LOCALAPPDATA")?
+            .join(PACKAGES)
+            .join(family)
+            .join(LOCAL_STATE),
+        None => folder("APPDATA")?.join(UNPACKAGED_DIR),
+    })
+}
+
+/// Where Windows keeps each package's data, under `%LOCALAPPDATA%`.
+const PACKAGES: &str = "Packages";
+/// A package's `ApplicationData.LocalFolder`, under its folder there.
+const LOCAL_STATE: &str = "LocalState";
+/// The unpackaged vault folder, under `%APPDATA%`.
+const UNPACKAGED_DIR: &str = "AgamemLock";
+
+/// The folder an environment variable names, or `None` when it names none.
+fn folder_in_env(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The vault folders of AgamemLock's *other* installations under this Windows
+/// account: every one there is except `own`, the one this process uses.
+///
+/// `BUG-33`. A vault folder belongs to one installation — the Store package, a
+/// plain executable, a package signed for testing — while the TPM key store
+/// belongs to the Windows account and is shared by all of them. Which keys are
+/// still needed can therefore only be answered by looking in every folder, which
+/// is what `vault::storage::tpm_keys_in_use` does with this.
+///
+/// A package is taken for AgamemLock's by the name in its folder's name rather
+/// than by a hardcoded identity, for the reason [`vault_dir`] hardcodes none:
+/// another build may carry another one. A package that merely has the word in its
+/// name costs nothing — its folder holds no vault to read.
+///
+/// # Errors
+/// When a folder these could be in cannot be listed or is not known. The caller
+/// must not then behave as if there were no others.
+pub fn other_vault_dirs(own: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let unknown = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    other_vault_dirs_under(
+        &folder_in_env("APPDATA").ok_or_else(unknown)?,
+        &folder_in_env("LOCALAPPDATA").ok_or_else(unknown)?,
+        own,
+    )
+}
+
+/// [`other_vault_dirs`], with the two folders it starts from given.
+fn other_vault_dirs_under(
+    appdata: &Path,
+    local_appdata: &Path,
+    own: &Path,
+) -> std::io::Result<Vec<PathBuf>> {
+    let mut dirs = vec![appdata.join(UNPACKAGED_DIR)];
+    match std::fs::read_dir(local_appdata.join(PACKAGES)) {
+        Ok(packages) => {
+            for package in packages {
+                let package = package?;
+                let name = package.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.contains("agamemlock") {
+                    dirs.push(package.path().join(LOCAL_STATE));
+                }
             }
         }
+        // No packages at all, so none of AgamemLock's.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
     }
-    let appdata = std::env::var("APPDATA").ok()?;
-    if appdata.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(appdata).join("AgamemLock"))
+    // One that will not say whether it is there counts as there: the caller then
+    // fails to read it, and does not go on as if it held nothing.
+    dirs.retain(|dir| dir != own && dir.try_exists().unwrap_or(true));
+    dirs.sort();
+    Ok(dirs)
 }
 
 /// The current process's package family name, or `None` when it is not running
@@ -200,6 +270,143 @@ mod tests {
 
         assert!(tmp.join("AgamemLock").exists());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// `BUG-33`: each installation finds the others' vault folders, never its own,
+    /// and says so when it could not look.
+    #[test]
+    fn every_other_installations_vault_folder_is_found() {
+        let root = std::env::temp_dir().join("agamemlock_platform_siblings");
+        let _ = std::fs::remove_dir_all(&root);
+        let (roaming, local) = (root.join("Roaming"), root.join("Local"));
+        let plain = roaming.join("AgamemLock");
+        let packages = local.join("Packages");
+        let store = packages
+            .join("Someone.AgamemLockNotes_abc123")
+            .join("LocalState");
+        let sideloaded = packages.join("test.AGAMEMLOCK_def456").join("LocalState");
+        let stranger = packages.join("Someone.Else_abc123").join("LocalState");
+
+        // Nothing installed anywhere, and no `Packages` folder to look in.
+        std::fs::create_dir_all(&local).unwrap();
+        assert!(other_vault_dirs_under(&roaming, &local, &plain)
+            .unwrap()
+            .is_empty());
+
+        for dir in [&plain, &store, &sideloaded, &stranger] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        // Installed, never run: no `LocalState` yet.
+        std::fs::create_dir_all(packages.join("New.AgamemLock_000000")).unwrap();
+        for (own, others) in [
+            (&plain, [&store, &sideloaded]),
+            (&store, [&sideloaded, &plain]),
+            (&sideloaded, [&store, &plain]),
+        ] {
+            let mut expected: Vec<PathBuf> = others.into_iter().cloned().collect();
+            expected.sort();
+            assert_eq!(
+                other_vault_dirs_under(&roaming, &local, own).unwrap(),
+                expected,
+                "seen from {}",
+                own.display()
+            );
+        }
+
+        // A folder that cannot be asked is not a folder that is not there.
+        #[cfg(unix)]
+        {
+            let endless = packages.join("New.AgamemLock_000000").join("LocalState");
+            std::os::unix::fs::symlink("LocalState", &endless).unwrap();
+            assert!(other_vault_dirs_under(&roaming, &local, &plain)
+                .unwrap()
+                .contains(&endless));
+        }
+
+        // Not a folder: it cannot be listed, and that is not "there are none".
+        std::fs::remove_dir_all(&packages).unwrap();
+        std::fs::write(&packages, b"").unwrap();
+        assert!(other_vault_dirs_under(&roaming, &local, &plain).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `BUG-33`, end to end: the TPM keys one installation may not sweep include
+    /// the one another installation's vault is bound to. Enabling or disabling
+    /// TPM Protection in a plain executable used to delete the key of the Store
+    /// package's vault, which nothing could then open.
+    #[test]
+    fn another_installations_tpm_key_is_still_in_use() {
+        use crate::vault::storage::{
+            encode_vault_with_password, tpm_keys_in_use, EncodeOptions, Tpm, VAULT_FILE,
+        };
+        const KEY: &str = "7f3d2c1b-0a9e-4d8c-b7a6-958473625140";
+
+        let _guard = env_lock();
+        let root = std::env::temp_dir().join("agamemlock_platform_sibling_keys");
+        let _ = std::fs::remove_dir_all(&root);
+        let (roaming, local) = (root.join("Roaming"), root.join("Local"));
+        let store = local
+            .join("Packages")
+            .join("Someone.AgamemLockNotes_abc123")
+            .join("LocalState");
+        std::fs::create_dir_all(roaming.join("AgamemLock")).unwrap();
+        std::fs::create_dir_all(&store).unwrap();
+        let bound = encode_vault_with_password(
+            b"Correct-Horse-9!",
+            &crate::notes::model::VaultPayload::new(0),
+            &EncodeOptions {
+                vault_uuid: [1u8; 16],
+                vault_name: None,
+                tpm: Tpm::Bound {
+                    key_name: KEY,
+                    blob: &[9u8; 256],
+                    supplement: &[7u8; 32],
+                },
+            },
+        )
+        .unwrap();
+        std::fs::write(store.join(VAULT_FILE), &bound).unwrap();
+        let saved = std::env::var("LOCALAPPDATA").ok();
+        std::env::set_var("APPDATA", &roaming);
+        std::env::set_var("LOCALAPPDATA", &local);
+
+        let keep = tpm_keys_in_use();
+        // One that cannot be read may name a key too, so nothing may be swept.
+        std::fs::write(store.join(VAULT_FILE), &bound[..100]).unwrap();
+        let unreadable = tpm_keys_in_use();
+
+        match saved {
+            Some(v) => std::env::set_var("LOCALAPPDATA", v),
+            None => std::env::remove_var("LOCALAPPDATA"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(keep.protects(KEY), "{keep:?}");
+        assert!(matches!(keep, crate::security::tpm::KeepSet::Surveyed(_)));
+        assert!(
+            matches!(unreadable, crate::security::tpm::KeepSet::Incomplete(_)),
+            "{unreadable:?}"
+        );
+    }
+
+    /// `BUG-41`: inside a package only the package's own folder will do. With
+    /// its variable gone there is none, whatever `APPDATA` says.
+    #[test]
+    fn a_package_never_falls_back_to_the_unpackaged_folder() {
+        let family = || Some(String::from("Example.AgamemLock_abc"));
+        let both = |name: &str| Some(PathBuf::from(format!("/{name}")));
+        assert_eq!(
+            vault_dir_of(family(), both),
+            Some(PathBuf::from(
+                "/LOCALAPPDATA/Packages/Example.AgamemLock_abc/LocalState"
+            ))
+        );
+        assert_eq!(
+            vault_dir_of(None, both),
+            Some(PathBuf::from("/APPDATA/AgamemLock"))
+        );
+        let without_local =
+            |name: &str| (name != "LOCALAPPDATA").then(|| PathBuf::from("/roaming"));
+        assert_eq!(vault_dir_of(family(), without_local), None);
     }
 
     /// With no `APPDATA` and no package there is nowhere to put a vault, and

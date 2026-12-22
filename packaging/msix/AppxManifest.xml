@@ -171,7 +171,7 @@
           ONE extension, and that is deliberate (P-05, option A). `.agamemlock`
           and `.zeldasec` were declared here too and neither worked:
           `src/main.rs` takes argv[1] as a path only when its extension is
-          exactly `agasec`, so Windows offered to open those files with
+          `agasec`, in any case, so Windows offered to open those files with
           AgamemLock and double-clicking one did nothing at all - no message, no
           dialog. A declaration with no implementation behind it is a promise
           without a performer, and removing it is cheaper and honester than

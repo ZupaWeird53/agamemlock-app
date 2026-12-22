@@ -73,6 +73,10 @@ fn load_icon() -> Option<egui::IconData> {
 /// inline; the pair itself is the shape, and the shape is what `P-08` pins.
 type SelfTest = (&'static str, fn() -> bool);
 
+/// The name of the one self-test that needs something from the machine — 256 MiB
+/// — and so the one that can fail without the build being wrong. See [`judge`].
+const ARGON2ID: &str = "Argon2id key derivation (crypto::kdf)";
+
 /// The six primitives the startup gate checks, in the order it reports them,
 /// each paired with the Known-Answer Test that checks it.
 ///
@@ -101,10 +105,7 @@ type SelfTest = (&'static str, fn() -> bool);
 /// than called here — the calls are in [`verify_crypto_or_exit`], which is the
 /// only caller and the only place the gate's timing is decided (`R-06`).
 const SELF_TEST_PRIMITIVES: &[SelfTest] = &[
-    (
-        "Argon2id key derivation (crypto::kdf)",
-        crypto::kdf::selftest,
-    ),
+    (ARGON2ID, crypto::kdf::selftest),
     (
         "XChaCha20-Poly1305 encryption (crypto::cipher)",
         crypto::cipher::selftest,
@@ -177,6 +178,9 @@ const SELF_TEST_PRIMITIVES: &[SelfTest] = &[
 ///
 /// Every self-test runs even when an earlier one has failed, so the message
 /// names every broken primitive rather than only the first one.
+///
+/// `BUG-29` — a machine with no memory to spare ends here too, with a different
+/// message: see [`judge`].
 pub(crate) fn verify_crypto_or_exit() {
     // The set itself is [`SELF_TEST_PRIMITIVES`], which is what `P-08` pins.
     // Every self-test still runs even when an earlier one has failed, so the
@@ -193,8 +197,15 @@ pub(crate) fn verify_crypto_or_exit() {
         }
     }
 
-    if failed.is_empty() {
-        return;
+    match judge(&failed, crypto::kdf::known_answers) {
+        Gate::Sound => return,
+        Gate::NotEnoughMemory(message) => {
+            eprintln!("AgamemLock: {message}");
+            #[cfg(target_os = "windows")]
+            security::single_instance::show_error_box(&i18n::core_message(&message));
+            std::process::exit(1);
+        }
+        Gate::Broken => {}
     }
 
     // stderr, not a dialog: this path has to work before any windowing system
@@ -223,6 +234,49 @@ pub(crate) fn verify_crypto_or_exit() {
     #[cfg(target_os = "windows")]
     security::single_instance::show_error_box(i18n::t().selftest_failed);
     std::process::exit(1);
+}
+
+/// What the self-tests add up to.
+#[derive(Debug, PartialEq, Eq)]
+enum Gate {
+    /// Every primitive reproduced its vectors.
+    Sound,
+    /// The key derivation could not get the memory it needs, so it has not been
+    /// checked and nothing may be opened. Carries the sentence that says so.
+    NotEnoughMemory(String),
+    /// At least one primitive does not reproduce its vectors.
+    Broken,
+}
+
+/// Decides what `failed`, the names of the self-tests that did not pass, means.
+///
+/// `BUG-29`. Argon2id cannot be checked without the 256 MiB an unlock needs, and
+/// a start on a machine that had none left was answered with "this copy failed
+/// its cryptographic self-test, reinstall it from the Store". The copy was
+/// sound; and uninstalling a Store application deletes its data folder, with the
+/// vault in it. So when Argon2id is the only name on the list it is asked once
+/// more, through the form of the test that can say "there was no memory"
+/// (`crypto::kdf::known_answers`), and that answer is the verdict:
+///
+/// * it still could not get the memory — say that, and still refuse to go on;
+/// * it got the memory and matched — the shortage has passed and the build is
+///   sound;
+/// * it got the memory and did not match — the build is broken, as before.
+///
+/// Any other name on the list is a primitive that needs nothing from the
+/// machine, so it is the build's fault whatever Argon2id says.
+fn judge(failed: &[&str], argon2id: impl FnOnce() -> crypto::kdf::KnownAnswers) -> Gate {
+    use crypto::kdf::KnownAnswers;
+
+    match failed {
+        [] => Gate::Sound,
+        [only] if *only == ARGON2ID => match argon2id() {
+            KnownAnswers::Matched => Gate::Sound,
+            KnownAnswers::NotEnoughMemory(message) => Gate::NotEnoughMemory(message),
+            KnownAnswers::Mismatched => Gate::Broken,
+        },
+        _ => Gate::Broken,
+    }
 }
 
 /// The renderer, pinned: Direct3D 12 through a DXGI flip-model swap chain on
@@ -283,6 +337,8 @@ pub(crate) fn verify_crypto_or_exit() {
 /// while DWM holds the other buffer. A 599x414 window of flat rectangles and
 /// text has no GPU work worth trading a frame of latency for.
 ///
+/// THE DEVICE: what [`small_device`] makes of egui-wgpu's own.
+///
 /// `eframe` re-exports `egui_wgpu` and `wgpu`, so naming these costs no new
 /// dependency and no change to `vendor/`: the `dx12` feature is already on
 /// through eframe's defaults.
@@ -290,6 +346,8 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
     use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew};
     use eframe::wgpu;
 
+    let stock = WgpuSetupCreateNew::without_display_handle();
+    let stock_device = std::sync::Arc::clone(&stock.device_descriptor);
     let options = eframe::WgpuConfiguration {
         surface: SURFACE,
         wgpu_setup: WgpuSetup::CreateNew(WgpuSetupCreateNew {
@@ -310,9 +368,11 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
                 display: None,
             },
             power_preference: wgpu::PowerPreference::None,
-            // eframe supplies the display handle; the device descriptor is
-            // egui-wgpu's own (default limits, 8192 px textures).
-            ..WgpuSetupCreateNew::without_display_handle()
+            device_descriptor: std::sync::Arc::new(move |adapter| {
+                small_device(stock_device(adapter))
+            }),
+            // eframe supplies the display handle.
+            ..stock
         }),
         ..eframe::WgpuConfiguration::default()
     };
@@ -329,6 +389,37 @@ const SURFACE: eframe::SurfaceConfig = eframe::SurfaceConfig {
     desired_maximum_frame_latency: Some(2),
 };
 
+/// How many places the table of bindings has. egui takes one for its uniform
+/// buffer and two for each texture, and there are two textures: the font atlas
+/// and the logo.
+pub(crate) const BINDINGS: u32 = 1024;
+
+/// egui-wgpu's own device (default limits, 8192 px textures), without what `wgpu`
+/// sets aside for a scene and this window never touches (`BUG-49`).
+///
+/// * A table of 1,000,000 bindings, made with the device. `wgpu` warns about it
+///   itself (`Limits::max_non_sampler_bindings`): with an integrated GPU it is
+///   system memory.
+/// * Memory in blocks of 128 MB for the GPU and 64 MB for uploads
+///   (`MemoryHints::Performance`), of which the first of each is taken for a
+///   single buffer. `MemoryHints::MemoryUsage` starts at 8 and 4 MB, and
+///   something larger than a block, a font atlas full of Japanese, still gets one
+///   of its own.
+fn small_device(
+    stock: eframe::wgpu::DeviceDescriptor<'static>,
+) -> eframe::wgpu::DeviceDescriptor<'static> {
+    use eframe::wgpu;
+
+    wgpu::DeviceDescriptor {
+        required_limits: wgpu::Limits {
+            max_non_sampler_bindings: BINDINGS,
+            ..stock.required_limits
+        },
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..stock
+    }
+}
+
 /// See [`wgpu_options`], "Instance flags".
 fn instance_flags() -> eframe::wgpu::InstanceFlags {
     use eframe::wgpu::InstanceFlags;
@@ -340,6 +431,81 @@ fn instance_flags() -> eframe::wgpu::InstanceFlags {
     }
 }
 
+/// Whether the window has opened: [`the_window_has_opened`] has been called.
+static WINDOW_OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Called by `App` on the first pass after a painted frame, before the self-test
+/// and so before any vault is opened.
+pub(crate) fn the_window_has_opened() {
+    WINDOW_OPENED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// `BUG-43`: a panic before the window has opened is shown to the user.
+///
+/// The application has no console, so such a panic looked like a double-click
+/// that did nothing, on every attempt, with nothing to tell anyone about it. A
+/// damaged system font used to cause one (`BUG-25`). It gets the box of a window
+/// that could not be opened (`BUG-21`), with the panic's own words as the reason.
+///
+/// Only until the window has opened. Nothing in the process is secret before that;
+/// afterwards the vault may be open, and a panic ends the process at once
+/// (`security::crash_guard`, whose hook this one runs first).
+///
+/// The box has a thread to itself. A message box hands messages to every window
+/// of the thread that shows it, and here that could be a window its own code has
+/// left half-made and locked: a process that waits for itself, unseen, with the
+/// single-instance mutex in its hands. If the thread cannot start, there is no
+/// box.
+#[cfg(target_os = "windows")]
+fn show_a_panic_before_the_window() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        previous(panic);
+        if WINDOW_OPENED.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
+        let place = panic.location().map(|at| (at.file(), at.line()));
+        let text = i18n::fill(
+            i18n::t().window_failed,
+            &[("error", &panic_reason(panic.payload_as_str(), place))],
+        );
+        let shown = std::thread::Builder::new()
+            .spawn(move || security::single_instance::show_error_box(&text));
+        if let Ok(shown) = shown {
+            let _ = shown.join();
+        }
+    }));
+}
+
+/// What a panic said and where it was raised: the file as this repository names
+/// it, without the folders of the computer it was built on.
+#[cfg(any(target_os = "windows", test))]
+fn panic_reason(message: Option<&str>, place: Option<(&str, u32)>) -> String {
+    let message = message.unwrap_or("panic");
+    let Some((file, line)) = place else {
+        return message.to_owned();
+    };
+    let file = file.replace('\\', "/");
+    let file = file
+        .rsplit_once("/vendor/")
+        .map_or(file.as_str(), |(_, inside)| inside);
+    format!("{message} ({file}:{line})")
+}
+
+/// `argument`, the first on the command line, as the path of an `.agasec` file:
+/// what Windows starts the application with when one is double-clicked. `None`
+/// for anything else.
+///
+/// `BUG-39`: in any case, because that is how Windows matches an extension to
+/// the application it belongs to. `NOTE.AGASEC`, as some mail and archive programs
+/// write a name, used to open AgamemLock and then nothing.
+fn exchange_file(argument: std::ffi::OsString) -> Option<std::path::PathBuf> {
+    let path = std::path::PathBuf::from(argument);
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("agasec"))
+        .then_some(path)
+}
+
 fn main() -> eframe::Result<()> {
     // `PRIV-01`: before anything that could hold a secret or crash. Asks
     // Windows Error Reporting to collect no heap for this process and, where a
@@ -347,12 +513,10 @@ fn main() -> eframe::Result<()> {
     // then hands the panic to the standard hook unchanged
     // (`security::crash_guard`).
     security::crash_guard::install();
+    #[cfg(target_os = "windows")]
+    show_a_panic_before_the_window();
 
-    // Parse the first CLI argument as a path to a .agasec file (file association).
-    let pending_file: Option<std::path::PathBuf> = std::env::args_os()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("agasec"));
+    let pending_file = std::env::args_os().nth(1).and_then(exchange_file);
     #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
     let has_file = pending_file.is_some();
 
@@ -512,6 +676,164 @@ mod tests {
         }
     }
 
+    /// `BUG-43`: a panic before the window has opened reaches the user, after the
+    /// crash guard has done its part and from a thread that owns no window, and
+    /// one after it does not hold the process up. Read off the source: a panic
+    /// hook belongs to the whole process, the test harness included.
+    #[test]
+    fn a_panic_before_the_window_is_shown() {
+        let source = include_str!("main.rs").replace("\r\n", "\n");
+        let body = |from: &str| {
+            let Some((body, _)) = source
+                .split_once(from)
+                .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            else {
+                panic!("main.rs has no {from:?}");
+            };
+            body
+        };
+        let in_order = |body: &str, parts: &[&str]| {
+            let mut from = 0;
+            for part in parts {
+                let at = body[from..]
+                    .find(part)
+                    .unwrap_or_else(|| panic!("{part:?} is missing or out of its place"));
+                from += at + part.len();
+            }
+        };
+        in_order(
+            body("\nfn show_a_panic_before_the_window() {"),
+            &[
+                "previous(panic);",
+                "if WINDOW_OPENED.load(",
+                "return;",
+                ".spawn(move || security::single_instance::show_error_box(&text))",
+                "shown.join()",
+            ],
+        );
+        in_order(
+            body("\nfn main() -> eframe::Result<()> {"),
+            &[
+                "security::crash_guard::install();",
+                "show_a_panic_before_the_window();",
+                "exchange_file",
+            ],
+        );
+        let app = include_str!("app.rs").replace("\r\n", "\n");
+        let gate = app
+            .split_once("fn run_self_test_if_armed(&mut self) {")
+            .and_then(|(_, rest)| rest.split_once("\n    }\n"))
+            .map(|(body, _)| body)
+            .expect("the self-test's gate is in app.rs");
+        in_order(
+            gate,
+            &[
+                "if self.startup != Startup::Painted {",
+                "crate::the_window_has_opened();",
+                "crate::verify_crypto_or_exit();",
+                "self.finish_startup();",
+            ],
+        );
+    }
+
+    /// The reason names the file without the building computer's folders, and
+    /// says something whatever the panic carried.
+    #[test]
+    fn the_reason_of_a_panic_is_what_it_said_and_where() {
+        use super::panic_reason;
+        assert_eq!(
+            panic_reason(
+                Some("a font no parser accepts"),
+                Some((r"D:\a\app\vendor\epaint-0.36.2\src\text\fonts.rs", 7)),
+            ),
+            "a font no parser accepts (epaint-0.36.2/src/text/fonts.rs:7)"
+        );
+        assert_eq!(
+            panic_reason(Some("no"), Some((r"src\app.rs", 12))),
+            "no (src/app.rs:12)"
+        );
+        assert_eq!(
+            panic_reason(None, Some(("src/app.rs", 12))),
+            "panic (src/app.rs:12)"
+        );
+        assert_eq!(panic_reason(Some("no"), None), "no");
+    }
+
+    /// `BUG-39`: the file Windows starts the application with is taken by its
+    /// extension the way Windows chose the application by it: whatever the case.
+    #[test]
+    fn a_double_clicked_exchange_file_is_taken_in_any_case() {
+        for path in ["note.agasec", r"C:\Mail\NOTE.AGASEC", "Note.AgaSec"] {
+            assert_eq!(super::exchange_file(path.into()), Some(path.into()));
+        }
+        for other in [
+            "",
+            "agasec",
+            "note.agasec.txt",
+            "vault.agamemlock",
+            "--help",
+        ] {
+            assert_eq!(super::exchange_file(other.into()), None, "{other:?}");
+        }
+    }
+
+    /// `BUG-29`: a start with no memory left says so, and never that the copy is
+    /// broken and has to be reinstalled — which, for a Store application, is how
+    /// a vault is deleted. Everything else is what it was: a build that gives a
+    /// wrong answer is refused, whatever else is on the list.
+    #[test]
+    fn a_shortage_of_memory_is_not_reported_as_broken_cryptography() {
+        use super::{judge, Gate, ARGON2ID};
+        use crate::crypto::kdf::{KdfParams, KnownAnswers};
+
+        fn never() -> KnownAnswers {
+            panic!("asked again with nothing left to learn")
+        }
+
+        assert_eq!(judge(&[], never), Gate::Sound);
+        assert_eq!(judge(&[ARGON2ID, "Ed25519"], never), Gate::Broken);
+        assert_eq!(judge(&["Ed25519"], never), Gate::Broken);
+        assert_eq!(
+            judge(&[ARGON2ID], || KnownAnswers::Mismatched),
+            Gate::Broken
+        );
+        assert_eq!(judge(&[ARGON2ID], || KnownAnswers::Matched), Gate::Sound);
+
+        let mib = KdfParams::DEFAULT.memory_mib();
+        let sentence = format!(
+            "Not enough memory to unlock. AgamemLock needs about {mib} MiB free to derive the \
+             vault key. Close some applications and try again."
+        );
+        assert_eq!(
+            judge(&[ARGON2ID], || KnownAnswers::NotEnoughMemory(
+                sentence.clone()
+            )),
+            Gate::NotEnoughMemory(sentence.clone())
+        );
+        // The row it is told apart by is the row that runs the derivation.
+        assert_eq!(super::SELF_TEST_PRIMITIVES[0].0, ARGON2ID);
+
+        // The box is in the interface language, and none of the six sends the
+        // reader to the Store.
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let shown = crate::i18n::core_message(&sentence);
+            assert!(
+                shown.contains("AgamemLock") && shown.contains(&mib.to_string()),
+                "{}: {shown:?}",
+                lang.code()
+            );
+            assert!(!shown.contains("Microsoft Store"), "{}", lang.code());
+            assert_eq!(
+                shown == sentence,
+                lang == crate::i18n::Lang::En,
+                "{}: the sentence is not translated",
+                lang.code()
+            );
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+    }
+
     /// `BUG-21`: a window that cannot be created is reported in a message box
     /// before `main` returns the error, with the reason in it.
     #[test]
@@ -662,6 +984,38 @@ mod tests {
         assert!(
             !super::instance_flags().contains(wgpu::InstanceFlags::VALIDATION)
                 || (cfg!(debug_assertions) && !cfg!(feature = "frame-trace"))
+        );
+    }
+
+    /// The device does without what `wgpu` sets aside for a scene, and is the one
+    /// egui-wgpu asks for in everything else. See [`super::small_device`].
+    #[test]
+    fn the_device_is_made_for_a_window_not_for_a_scene() {
+        use eframe::wgpu::{DeviceDescriptor, Limits, MemoryHints};
+
+        let stock = DeviceDescriptor {
+            label: Some("egui wgpu device"),
+            required_limits: Limits {
+                max_texture_dimension_2d: 8192,
+                ..Limits::default()
+            },
+            ..DeviceDescriptor::default()
+        };
+        // If an upgrade ever lowers either default, this fails and the override can
+        // be reconsidered.
+        assert_eq!(stock.required_limits.max_non_sampler_bindings, 1_000_000);
+        assert!(matches!(stock.memory_hints, MemoryHints::Performance));
+
+        let small = super::small_device(stock.clone());
+        assert!(matches!(small.memory_hints, MemoryHints::MemoryUsage));
+        assert_eq!(small.label, stock.label);
+        assert_eq!(small.required_features, stock.required_features);
+        assert_eq!(
+            small.required_limits,
+            Limits {
+                max_non_sampler_bindings: super::BINDINGS,
+                ..stock.required_limits
+            }
         );
     }
 

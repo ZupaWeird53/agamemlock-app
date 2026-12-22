@@ -49,6 +49,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `assets/icons/` | `agamemlock.ico` and PNGs at 16–512 px; the MSIX build generates Store assets from `agamemlock_512.png`. Roman Ivat's own work, like `Logo_Agam.png` |
 | `assets/fonts/OFL.txt` | The SIL Open Font License 1.1 with the bundled fonts' copyright and Reserved Font Name lines; generated, packaged in the MSIX |
 | `packaging/msix/` | `AppxManifest.xml` and `build-msix.ps1` — the Microsoft Store package |
+| `packaging/check-runtime.ps1` | Refuses an executable that needs a DLL Windows does not have (`BUG-42`) |
 | `packaging/PRIVACY.md` | The Partner Center privacy statement: the English text to paste, above a rule, and below it every claim with the code it rests on |
 | `packaging/STORE_LISTING.md` | The Store listing in the six interface languages — description, short description, features, keywords, copyright line — each within Partner Center's field limits, with Microsoft's sources |
 | `packaging/translation-review/` | One file per translated language: the reviewer's notes, then every catalogue key and the Store listing beside the English, generated from the catalogues and held to them by a test |
@@ -98,13 +99,16 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `security/crash_drill.rs` | Development builds only (feature `crash-drill`, refuses a release build): crashes on purpose for the manual WER dump check | `tick`, `Mode` |
 | `security/screenshot.rs` | Capture exclusion, applied while a vault whose setting is on is shown (`REL-04`) | `SetWindowDisplayAffinity` call site |
 | `security/single_instance.rs` | The SID-derived named mutex | `acquire`, `Acquisition` |
-| `security/session_lock.rs` | `M-16`: a Windows session lock (`Win+L`) seals the vault — the trigger only | `watch_session_state`, `take_session_lock_signal` |
+| `security/session_lock.rs` | `M-16`, `BUG-27`: a Windows session lock (`Win+L`) seals the vault, and the end of the session saves, seals and closes — the triggers only. `SEC-05`: keeps the clock going while the window's menu is open | `watch_session_state`, `take_session_lock_signal`, `take_session_end_signal` |
+| `security/app_window.rs` | `BUG-34`: which native window is the application's own, for the two modules that have to ask Windows about it | `remember`, `get` |
 | `platform/windows.rs` | Vault directory resolution, package detection | `GetCurrentPackageFamilyName` call site |
 | `platform/machine_store.rs` | DPAPI + registry for the machine-local counter | `RESTORE_ATTEMPTS_SUBKEY` |
 | `notes/model.rs`, `notes/mod.rs` | The note, contact and tag ("section") model, its limits and the payload version | `Note`, `Contact`, `Section`, `SectionNames`, `PAYLOAD_VERSION`, `MAX_NOTES`, `MAX_TITLE_LEN`, `MAX_CONTENT_LEN`, `MAX_CONTACTS`, `MAX_SECTION_NAME_LEN`, `validate_payload`, `validate_note` |
 | `ui/main_window.rs` | Top bar, note list, dispatch, the shortcut table | `shortcuts`, `render_topbar`, `TopbarAction` |
 | `ui/lock_screen.rs` | The lock screen and the unlock charge | `attempt_unlock` |
 | `ui/window.rs` | The one full-area rectangle, its shared `Area`, colours, type scale, chrome (tab strip included), steps and pages every in-scope window uses | `full_area_rect`, `area_id`, `show`, `show_tabbed`, `BODY_FONT`, `Step`, `Pages`, `Tabs` |
+| `ui/file_window.rs` | `SEC-03`: the four Windows file windows, each on a thread of its own, so that the locks behind them go on working | `Purpose`, `ask`, `take_answer` |
+| `ui/input_order.rs` | `BUG-47`, `BUG-54`: what was typed is in its field before a shortcut or a click acts on it, and a click acts where it was made | `WaitingInput` |
 | `ui/frame.rs` | Frame stability: a pass that changed what the screen shows is never presented | `settle_pass`, `LayoutState`, `MAX_PASSES` |
 | `ui/frame_trace.rs` | The development-only frame trace (cargo feature `frame-trace`; refuses a release build) | `FrameTrace`, `AGAMEMLOCK_FRAME_TRACE`, `AGAMEMLOCK_FRAME_SCRIPT` |
 | `ui/dialogs.rs` | Every dialog and the Settings window | `show_settings_dialog`, `Leave`, `SubDialogAction` |
@@ -112,6 +116,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `ui/note_editor.rs`, `ui/note_list.rs`, `ui/identity_dialog.rs`, `ui/theme.rs` | Editor, list (with the tag filter), identity, styling (with the tag colours) | `section_color` |
 | `release.rs` | Release invariants | `no_cargo_feature_can_switch_test_code_on`, `the_frame_trace_is_absent_from_every_release_artefact`, `the_crash_drill_is_absent_from_every_release_artefact` |
 | `docs.rs` | **`cfg(test)`-only.** The documentation contract | `ROOT_MARKDOWN` |
+| `ui/device_loss.rs` | **`cfg(test)`-only.** `BUG-26`: a real window that loses its graphics device and goes on | — |
 | `stress/` | Adversarial harnesses and the test-only allocator probe | `alloc_probe`, `hostile_fs`, `vault_decode`, `machine_counter` |
 
 ### Where the tests live, and which kind
@@ -163,10 +168,14 @@ symbol the call sites are in; the last column links to the section of
 | Time | `chrono` 0.4.45 | `std`, `now`, `clock` (no default) | Note timestamps in local time, backup filename dates, replay window | `ui::*`, `backup::*`, `vault::recovery`, `security::attempts` | §5.5, §7.4 |
 | Clipboard | `arboard` 3.6.1 | default | The copy channel behind the 30-second auto-clear | `security::clipboard` | §6.5 |
 | PNG decode | `image` 0.24.9 | `png` (no default) | The embedded logo and the window icon; a decode failure degrades, it does not abort | `ui::lock_screen`, `main.rs` | §12 |
-| File dialogs | `rfd` 0.14.1 | default | Backup / restore / import / export pickers | `ui::main_window` | §6.6 |
+| File dialogs | `rfd` 0.14.1, patched (`.cargo/config.toml`, "LOCAL PATCHES") | default | Backup / restore / import / export pickers | `ui::file_window` | §6.6 |
+| Renderer | `egui-wgpu` 0.36.2, on `wgpu` 30.0.1; it and `wgpu-hal` 30.0.1 patched (`.cargo/config.toml`, "LOCAL PATCHES") | through `eframe` | Drawing with Direct3D 12, and replacing a graphics device that was lost | `main.rs` | §12 |
 | Hidden console prompt | `rpassword` 7.5.4 | default | Reads both secrets with echo disabled in the decryptor | `bin/decrypt.rs` | §11 |
+| Font check | `skrifa` 0.44.0 | `std` (no default) | Whether egui can read a Windows font, asked before egui is given it, and where a Japanese one has to be placed; the same copy of the crate `epaint` parses with | `app.rs` | §12 |
 | Windows resources | `winres` 0.1.12 | *(build dependency)* | Icon and version resource | `build.rs` | §14 |
 | Property testing | `proptest` 1.11.0 | *(dev dependency)* | Structured mutation suites | `vault::storage::tests::fuzz`, `stress::*` | §15 |
+| Window and input | `winit` 0.30.13, patched (`.cargo/config.toml`, "LOCAL PATCHES") | through `eframe`; *(dev dependency)* | The window, the keyboard and the mouse; named in `Cargo.toml` only for the window test, which opens a window off the main thread | `ui::device_loss` | §12, §15 |
+| Window test | `windows` 0.62.2 (named `direct3d`) | *(dev dependency)* | Removing the graphics device of that window; the version `wgpu-hal` uses | `ui::device_loss` | §15 |
 
 ### Windows API surface
 
@@ -178,13 +187,15 @@ symbol the call sites are in; the last column links to the section of
 |---|---|---|---|
 | `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` | Screen-capture exclusion | `security::screenshot` | §6.6 |
 | `EnumWindows`, `GetCurrentProcessId`, `GetWindowThreadProcessId` | Finding this process's top-level windows | `security::screenshot` | §6.6 |
+| `GetWindowDisplayAffinity`, `GetWindowRect`, `IsIconic`, `SetWindowPos` | Moving the window a pixel and back when the exclusion has changed; Windows 10 draws it out of its place otherwise (`BUG-51`) | `security::screenshot` | §6.6 |
 | `VirtualLock` / `VirtualUnlock` | Pinning the session key out of the pagefile | `security::memlock` | §6.4 |
 | `CreateMutex` + `handleapi`/`errhandlingapi` | The single-instance mutex | `security::single_instance` | §6.9 |
 | `GetTokenInformation`, `GetLengthSid` | Reading this account's SID, hashed into the mutex name | `security::single_instance` | §6.9 |
+| `MessageBoxW` | What has to be said before there is a window to say it in: a second start, a start that failed (`BUG-43`) | `security::single_instance` | §3, §6.9 |
 | `DwmSetWindowAttribute` | Turning off the compositor's window transition animation once at start-up | `security::screenshot` | §12 |
 | `fileapi` / `winnt` share modes | The vault file lock and the wipe's share-mode handling | `vault::storage`, `security::wipe` | §4, §6.7 |
 | `GlobalAlloc` / `GlobalLock` / `GlobalUnlock` / `GlobalFree` | The clipboard blocks that carry the history and cloud exclusion formats | `security::clipboard` | §6.5 |
-| `WTSRegisterSessionNotification` | The Windows session lock (`Win+L`) seals the vault | `security::session_lock` | §6.3 |
+| `WTSRegisterSessionNotification`, `SetWindowLongPtrW`, `SetTimer` | The Windows session lock (`Win+L`) and the end of the session seal the vault; both are seen by a hook on the window procedure. The timer runs only while the window's menu is open or the window is being moved | `security::session_lock` | §6.3 |
 
 `windows` 0.57.0 — features `Win32_Security_Cryptography`,
 `Win32_Storage_Packaging_Appx`, `Win32_System_ErrorReporting`,

@@ -1011,9 +1011,8 @@ fn filter_clear_button(ui: &egui::Ui, rect: egui::Rect) -> bool {
 /// that leaving the bar open keeps a second copy of the whole vault in memory.
 ///
 /// Once per activation, not once per frame: the previous state is kept in egui's
-/// temporary memory and compared, the same one-frame-transition pattern
-/// `note_editor::forget_selection_when_the_menu_closes` uses. The marker also
-/// tracks the switch *off*, so the next tick fires again.
+/// temporary memory and compared. The marker also tracks the switch *off*, so the
+/// next tick fires again.
 fn notice_when_content_search_is_switched_on(ui: &egui::Ui, app: &mut crate::app::App) {
     let marker = egui::Id::new("note_search_content_on");
     let was_on = ui
