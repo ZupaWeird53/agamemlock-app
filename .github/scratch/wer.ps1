@@ -1,0 +1,105 @@
+# What a crash report holds: a development build crashed on purpose in four ways, with
+# its protection and without, and what Windows Error Reporting kept of each crash
+# searched for the text of the open note and for the password. Test data only, and
+# nothing is sent: every report goes to the queue on this machine.
+param([string]$Exe)
+. (Join-Path $PSScriptRoot 'win.ps1')
+Add-Type -ReferencedAssemblies System.Runtime, System.Runtime.Extensions, System.IO.FileSystem, System.Memory -TypeDefinition @'
+using System; using System.IO;
+public static class Dump {
+  public static byte[] Read(string path) {
+    using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+      var all = new byte[f.Length]; int at = 0; while (at < all.Length) { int n = f.Read(all, at, all.Length - at); if (n <= 0) break; at += n; } return all;
+    }
+  }
+  public static int Count(byte[] all, byte[] needle) {
+    int n = 0, at = 0;
+    while (true) { int i = new ReadOnlySpan<byte>(all, at, all.Length - at).IndexOf(new ReadOnlySpan<byte>(needle)); if (i < 0) return n; n++; at += i + 1; }
+  }
+}
+'@
+# A process inherits its error mode, and the agent that started this script may have
+# switched fault reporting off for itself. A program started from the desktop has 0.
+"error mode as found: 0x$('{0:x}' -f [W]::SetErrorMode(0)), now 0x$('{0:x}' -f [W]::SetErrorMode(0))"
+$mine = 'Walk-Horse-9!x'; $marker = 'walrusmarker7731'
+$key = 'SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+"as the runner comes: $((Get-ItemProperty "HKLM:\$key" | Select-Object * -ExcludeProperty PS* | Out-String).Trim() -replace '\s+', ' ')"
+"policies: $((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting' -ErrorAction SilentlyContinue | Select-Object * -ExcludeProperty PS* | Out-String).Trim() -replace '\s+', ' ')"
+foreach ($root in "HKLM:\$key", "HKCU:\$key") {
+  foreach ($k in $root, "$root\Consent") { if (-not (Test-Path $k)) { New-Item -Force $k | Out-Null } }
+  foreach ($v in @{ Disabled = 0; DontShowUI = 1; ForceQueue = 1; ConfigureArchive = 2; DontSendAdditionalData = 0; BypassDataThrottling = 1; DisableQueue = 0; DisableArchive = 0; LoggingDisabled = 0 }.GetEnumerator()) { Set-ItemProperty $root $v.Key $v.Value -Type DWord }
+  Set-ItemProperty "$root\Consent" DefaultConsent 4 -Type DWord; Set-ItemProperty "$root\Consent" DefaultOverrideBehavior 1 -Type DWord
+}
+Start-Service WerSvc -ErrorAction SilentlyContinue; "the service: $((Get-Service WerSvc).Status)"
+$stores = "$env:ProgramData\Microsoft\Windows\WER", "$env:LOCALAPPDATA\Microsoft\Windows\WER"
+function Reports { foreach ($s in $stores) { foreach ($q in 'ReportQueue', 'ReportArchive') { Get-ChildItem "$s\$q" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'agamemlock|drill' } } } }
+$keyFile = Join-Path $env:TEMP 'keys.txt'
+function Look($file) {
+  $all = [Dump]::Read($file.FullName); $flags = ''
+  if ($all.Length -gt 32 -and [Text.Encoding]::ASCII.GetString($all, 0, 4) -eq 'MDMP') { $flags = ', a dump with flags 0x{0:x}' -f [BitConverter]::ToUInt64($all, 24) }
+  $u8 = [Text.Encoding]::UTF8; $u16 = [Text.Encoding]::Unicode
+  $k = 0; foreach ($one in $script:keys) { $k += [Dump]::Count($all, $one) }
+  'RESULT      {0} {1:n0} KB{2}: note {3} + {4}, password {5} + {6}, keys {7}' -f $file.Name, ($all.Length / 1KB), $flags, [Dump]::Count($all, $u8.GetBytes($marker)), [Dump]::Count($all, $u16.GetBytes($marker)), [Dump]::Count($all, $u8.GetBytes($mine)), [Dump]::Count($all, $u16.GetBytes($mine)), $k
+}
+
+Say 'a vault with the note the drill waits for'
+Clear-Desk
+Fresh ''; Remove-Item env:AGAMEMLOCK_CRASH_DRILL -ErrorAction SilentlyContinue
+Open-App $Exe
+Click 280 100; Write-Keys 'walk-1'
+Click 280 129; Write-Keys $mine
+Click 280 268; Write-Keys $mine
+Click 308 324
+Click 299 364; Start-Sleep 8; Park
+Check "a new vault is open (0x$('{0:x}' -f (Affinity)))" ((Affinity) -eq 0x11)
+Click 17 41; Click 283 218; Write-Keys 'crash-drill'; Click 418 260; Start-Sleep 1
+Click 400 250; foreach ($i in 1..12) { Write-Keys "$marker line $i"; [W]::Press(@(0x0D)) }
+Ctrl 'S'; Start-Sleep 3
+$ready = Join-Path $env:TEMP 'ready.bin'; Copy-Item (Join-Path $dir 'vault.agamemlock') $ready -Force
+Stop-App
+
+function Crash([string]$mode, [bool]$guarded, [bool]$full) {
+  $label = "$mode, $(if ($guarded) { 'as released' } else { 'without the protection' })$(if ($full) { ', full dump asked for' })"
+  Say $label
+  Reports | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  $local = 'C:\walkdumps'; if (Test-Path $local) { Remove-Item $local\* -Force }
+  if ($full) {
+    $l = "HKLM:\$key\LocalDumps"; if (-not (Test-Path $l)) { New-Item -Force $l | Out-Null }
+    New-Item -ItemType Directory -Force $local | Out-Null
+    Set-ItemProperty $l DumpFolder $local -Type ExpandString; Set-ItemProperty $l DumpType 2 -Type DWord
+  }
+  Fresh $ready
+  $env:AGAMEMLOCK_CRASH_DRILL = $mode
+  $env:AGAMEMLOCK_DRILL_KEYS = $keyFile; Remove-Item $keyFile -ErrorAction SilentlyContinue
+  if ($guarded) { Remove-Item env:AGAMEMLOCK_UNGUARDED -ErrorAction SilentlyContinue } else { $env:AGAMEMLOCK_UNGUARDED = '1' }
+  Open-App $Exe | Out-Null
+  Click 280 205; Ctrl 'A'; Write-Keys $mine; [W]::Press(@(0x0D))
+  $took = Wait-Affinity 0x11 20
+  Click 41 70; Click 41 70; Shot "$($mode)-$($guarded)-$($full)" -Whole
+  if (-not $p.WaitForExit(30000)) { Check "${label}: the drill crashed the program" $false; Stop-App; return }
+  "opened after $('{0:n1}' -f $took) s, ended with 0x$('{0:x8}' -f $p.ExitCode)"
+  $script:keys = @(Get-Content $keyFile -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge 32 } | ForEach-Object { , [Convert]::FromHexString($_) })
+  "keys held at the crash: $(($script:keys | ForEach-Object { "$($_.Length) bytes" }) -join ', ')"
+  $clock = [Diagnostics.Stopwatch]::StartNew(); $found = @()
+  while ($clock.Elapsed.TotalSeconds -lt 30) {
+    Start-Sleep 1
+    $found = @(Reports | Where-Object { Test-Path (Join-Path $_.FullName 'Report.wer') })
+    if ($found -and -not (Get-Process WerFault -ErrorAction SilentlyContinue) -and (-not $full -or (Get-ChildItem $local -ErrorAction SilentlyContinue))) { break }
+  }
+  Start-Sleep 2
+  "RESULT ${label}: $($found.Count) report(s) after $([int]$clock.Elapsed.TotalSeconds) s"
+  foreach ($d in Reports) { "RESULT   $($d.Parent.Name)\$($d.Name)"; Get-ChildItem $d.FullName -File | ForEach-Object { Look $_ } }
+  if (-not $found -and -not $script:told) {
+    $script:told = $true
+    'no report. The last lines of the event log, and what lies in the stores:'
+    Get-WinEvent -LogName Application -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.TimeCreated.ToString('HH:mm:ss')) $($_.ProviderName) $($_.Id): $(($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(300, ($_.Message -replace '\s+', ' ').Length)))" }
+    foreach ($s in $stores) { Get-ChildItem $s -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { "  $($_.FullName) $($_.Length)" } }
+    Get-ScheduledTask -TaskName QueueReporting -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.TaskPath)$($_.TaskName): $($_.State)" }
+  }
+  if ($full) { Get-ChildItem $local | ForEach-Object { "RESULT   the full dump"; Look $_ } }
+}
+foreach ($mode in 'panic', 'worker-panic', 'abort', 'fault') { foreach ($guarded in $false, $true) { Crash $mode $guarded $false } }
+foreach ($guarded in $false, $true) { foreach ($mode in 'panic', 'fault') { Crash $mode $guarded $true } }
+"$script:failed checks failed"
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Windows Error Reporting' } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(700, $_.Message.Length)) }
+exit 0

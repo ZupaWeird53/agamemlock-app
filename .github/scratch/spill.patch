@@ -1,0 +1,76 @@
+diff --git a/src/security/crash_drill.rs b/src/security/crash_drill.rs
+index f0cd924a..b423e715 100644
+--- a/src/security/crash_drill.rs
++++ b/src/security/crash_drill.rs
+@@ -137,6 +137,9 @@ pub(crate) fn tick(ctx: &egui::Context, vault: Option<&VaultPayload>) {
+ 
+ /// Ends the process the way `mode` names.
+ fn crash(mode: Mode) {
++    if let Some(path) = std::env::var_os("AGAMEMLOCK_DRILL_KEYS") {
++        super::crash_guard::spill(&path);
++    }
+     match mode {
+         Mode::Panic => panic!("crash drill: deliberate panic on the UI thread"),
+         Mode::WorkerPanic => {
+diff --git a/src/security/crash_guard.rs b/src/security/crash_guard.rs
+index 25325cca..9b9bc950 100644
+--- a/src/security/crash_guard.rs
++++ b/src/security/crash_guard.rs
+@@ -262,8 +262,33 @@ static REGIONS: Registry = Registry::new();
+ pub fn register_secret(ptr: *const u8, len: usize) {
+     if REGIONS.register(ptr as usize, len) {
+         #[cfg(target_os = "windows")]
+-        exclude_from_reports(ptr, len);
++        if !unguarded() {
++            exclude_from_reports(ptr, len);
++        }
++    }
++}
++
++/// Scratch: what the small regions hold just before the crash, in hexadecimal,
++/// so that the reports can be searched for it afterwards.
++pub(crate) fn spill(path: &std::ffi::OsStr) {
++    use std::fmt::Write as _;
++    REGIONS.acquire();
++    let mut out = String::new();
++    for (a, l) in &REGIONS.slots {
++        let (addr, len) = (a.load(Ordering::Acquire), l.load(Ordering::Relaxed));
++        if addr == 0 || len > 4096 {
++            continue;
++        }
++        for i in 0..len {
++            #[allow(unsafe_code)]
++            // SAFETY: a region its owner has not freed, under the table's lock.
++            let byte = unsafe { std::ptr::read_volatile((addr as *const u8).add(i)) };
++            let _ = write!(out, "{byte:02x}");
++        }
++        out.push('\n');
+     }
++    REGIONS.release();
++    let _ = std::fs::write(path, out);
+ }
+ 
+ /// Forgets a region [`register_secret`] recorded. Call it before the memory is
+@@ -497,6 +522,12 @@ pub(crate) fn turn<T>(owner: &T) -> Turn<'static> {
+ 
+ // ── Installing ───────────────────────────────────────────────────────────────
+ 
++/// Scratch: the same program without any of the three layers, to compare with.
++pub(crate) fn unguarded() -> bool {
++    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ANSWER.get_or_init(|| std::env::var_os("AGAMEMLOCK_UNGUARDED").is_some())
++}
++
+ /// Arms all three layers. Called first thing in `main`.
+ ///
+ /// On Windows it asks WER to collect no heap for this process (layer 3). Where
+@@ -507,6 +538,9 @@ pub(crate) fn turn<T>(owner: &T) -> Turn<'static> {
+ /// rest of the process would go on using after an unwind would turn a panic on
+ /// one thread into a save under an all-zero key on another.
+ pub fn install() {
++    if unguarded() {
++        return;
++    }
+     #[cfg(target_os = "windows")]
+     let _ = exclude_heap_from_reports();
+     // Compiled, type-checked and linted in every build; armed only where a
