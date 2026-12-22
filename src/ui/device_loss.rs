@@ -16,7 +16,9 @@
 //!
 //! Being the only test with a window, it also asks the one question about the
 //! mouse that needs a window: whether a click counts when the pointer has left and
-//! come back to the same place (`BUG-46`, the patch in the vendored `winit`).
+//! come back to the same place (`BUG-46`, the patch in the vendored `winit`). And
+//! being the only one with a device, it uses the device's few bindings up more than
+//! once (`BUG-49`).
 
 use eframe::egui_wgpu::{RenderState, WgpuSetup};
 use eframe::wgpu;
@@ -90,9 +92,10 @@ impl eframe::App for Probe {
         // As `App::logic` does, and for the same reason.
         frame.wgpu_render_state = None;
         self.frame += 1;
-        #[cfg(target_os = "windows")]
         if self.frame == 1 {
+            #[cfg(target_os = "windows")]
             leave_come_back_and_click(frame);
+            use_every_binding_twice(self.state.as_ref().expect("a device"));
         }
 
         let pressed = ui.input(|i| {
@@ -172,6 +175,28 @@ fn leave_come_back_and_click(frame: &eframe::Frame) {
         let posted = unsafe { PostMessageW(window.hwnd.get() as _, message, buttons, place) };
         assert_ne!(posted, 0, "message {message:#x} was refused");
     }
+}
+
+/// `BUG-49`: the device has the number of bindings the application asks for, and
+/// each comes back when its texture goes. A texture takes two; a font atlas is
+/// replaced when it is full and when the window moves to a screen with another
+/// scaling.
+fn use_every_binding_twice(state: &RenderState) {
+    assert_eq!(
+        state.device.limits().max_non_sampler_bindings,
+        crate::BINDINGS
+    );
+    let dot = egui::epaint::ImageDelta::full(
+        egui::ColorImage::filled([1, 1], egui::Color32::WHITE),
+        egui::TextureOptions::LINEAR,
+    );
+    let mut renderer = state.renderer.write();
+    for n in 0..crate::BINDINGS {
+        let texture = egui::TextureId::User(u64::from(n));
+        renderer.update_texture(&state.device, &state.queue, texture, &dot);
+        renderer.free_texture(&texture);
+    }
+    assert_eq!(state.failure.get(), None);
 }
 
 /// Removes the device, the way the operating system does when its driver goes.

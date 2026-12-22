@@ -337,6 +337,8 @@ fn judge(failed: &[&str], argon2id: impl FnOnce() -> crypto::kdf::KnownAnswers) 
 /// while DWM holds the other buffer. A 599x414 window of flat rectangles and
 /// text has no GPU work worth trading a frame of latency for.
 ///
+/// THE DEVICE: what [`small_device`] makes of egui-wgpu's own.
+///
 /// `eframe` re-exports `egui_wgpu` and `wgpu`, so naming these costs no new
 /// dependency and no change to `vendor/`: the `dx12` feature is already on
 /// through eframe's defaults.
@@ -344,6 +346,8 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
     use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew};
     use eframe::wgpu;
 
+    let stock = WgpuSetupCreateNew::without_display_handle();
+    let stock_device = std::sync::Arc::clone(&stock.device_descriptor);
     let options = eframe::WgpuConfiguration {
         surface: SURFACE,
         wgpu_setup: WgpuSetup::CreateNew(WgpuSetupCreateNew {
@@ -364,9 +368,11 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
                 display: None,
             },
             power_preference: wgpu::PowerPreference::None,
-            // eframe supplies the display handle; the device descriptor is
-            // egui-wgpu's own (default limits, 8192 px textures).
-            ..WgpuSetupCreateNew::without_display_handle()
+            device_descriptor: std::sync::Arc::new(move |adapter| {
+                small_device(stock_device(adapter))
+            }),
+            // eframe supplies the display handle.
+            ..stock
         }),
         ..eframe::WgpuConfiguration::default()
     };
@@ -382,6 +388,37 @@ const SURFACE: eframe::SurfaceConfig = eframe::SurfaceConfig {
     present_mode: eframe::wgpu::PresentMode::Fifo,
     desired_maximum_frame_latency: Some(2),
 };
+
+/// How many places the table of bindings has. egui takes one for its uniform
+/// buffer and two for each texture, and there are two textures: the font atlas
+/// and the logo.
+pub(crate) const BINDINGS: u32 = 1024;
+
+/// egui-wgpu's own device (default limits, 8192 px textures), without what `wgpu`
+/// sets aside for a scene and this window never touches (`BUG-49`).
+///
+/// * A table of 1,000,000 bindings, made with the device. `wgpu` warns about it
+///   itself (`Limits::max_non_sampler_bindings`): with an integrated GPU it is
+///   system memory.
+/// * Memory in blocks of 128 MB for the GPU and 64 MB for uploads
+///   (`MemoryHints::Performance`), of which the first of each is taken for a
+///   single buffer. `MemoryHints::MemoryUsage` starts at 8 and 4 MB, and
+///   something larger than a block, a font atlas full of Japanese, still gets one
+///   of its own.
+fn small_device(
+    stock: eframe::wgpu::DeviceDescriptor<'static>,
+) -> eframe::wgpu::DeviceDescriptor<'static> {
+    use eframe::wgpu;
+
+    wgpu::DeviceDescriptor {
+        required_limits: wgpu::Limits {
+            max_non_sampler_bindings: BINDINGS,
+            ..stock.required_limits
+        },
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..stock
+    }
+}
 
 /// See [`wgpu_options`], "Instance flags".
 fn instance_flags() -> eframe::wgpu::InstanceFlags {
@@ -947,6 +984,38 @@ mod tests {
         assert!(
             !super::instance_flags().contains(wgpu::InstanceFlags::VALIDATION)
                 || (cfg!(debug_assertions) && !cfg!(feature = "frame-trace"))
+        );
+    }
+
+    /// The device does without what `wgpu` sets aside for a scene, and is the one
+    /// egui-wgpu asks for in everything else. See [`super::small_device`].
+    #[test]
+    fn the_device_is_made_for_a_window_not_for_a_scene() {
+        use eframe::wgpu::{DeviceDescriptor, Limits, MemoryHints};
+
+        let stock = DeviceDescriptor {
+            label: Some("egui wgpu device"),
+            required_limits: Limits {
+                max_texture_dimension_2d: 8192,
+                ..Limits::default()
+            },
+            ..DeviceDescriptor::default()
+        };
+        // If an upgrade ever lowers either default, this fails and the override can
+        // be reconsidered.
+        assert_eq!(stock.required_limits.max_non_sampler_bindings, 1_000_000);
+        assert!(matches!(stock.memory_hints, MemoryHints::Performance));
+
+        let small = super::small_device(stock.clone());
+        assert!(matches!(small.memory_hints, MemoryHints::MemoryUsage));
+        assert_eq!(small.label, stock.label);
+        assert_eq!(small.required_features, stock.required_features);
+        assert_eq!(
+            small.required_limits,
+            Limits {
+                max_non_sampler_bindings: super::BINDINGS,
+                ..stock.required_limits
+            }
         );
     }
 
