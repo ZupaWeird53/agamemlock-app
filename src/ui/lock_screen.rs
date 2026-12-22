@@ -376,6 +376,22 @@ fn centred_block(ui: &mut egui::Ui, create: bool, add: impl FnOnce(&mut egui::Ui
 /// filesystem poll on every frame.
 pub const VAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
+/// Whether there is a vault to unlock — once an interrupted save that is the
+/// only copy of one has been put in place.
+///
+/// `BUG-28`: the live file can be missing while the whole vault sits beside it as
+/// `vault.agamemlock.tmp`. That is a vault to unlock, not a reason to offer a new
+/// one, and a new vault's first save would write over it.
+///
+/// One that cannot be put in place just now still counts, and so does a folder
+/// that will not say what is in it: offering to create a vault is the answer for
+/// a folder known to hold none.
+fn a_vault_is_on_disk(app: &mut crate::app::App) -> bool {
+    vault_file_path().is_some_and(|path| path.exists())
+        || app.recover_interrupted_save()
+        || crate::vault::storage::vault_file_exists().unwrap_or(true)
+}
+
 /// Moves to the create-vault screen when the vault file has gone.
 ///
 /// This replaces the old [Refresh] button, which asked the user to tell the app
@@ -398,13 +414,10 @@ fn poll_for_a_missing_vault(ctx: &egui::Context, app: &mut crate::app::App) {
     }
     app.vault_presence_checked_at = Some(Instant::now());
 
-    // `None` means the vault directory itself does not resolve, which is a
-    // configuration problem rather than a deleted vault; leaving the screen as
-    // it is keeps the existing error path in charge of saying so.
-    let Some(path) = vault_file_path() else {
-        return;
-    };
-    if !path.exists() {
+    // A vault directory that does not resolve is a configuration problem rather
+    // than a deleted vault, and counts as "there": leaving the screen as it is
+    // keeps the existing error path in charge of saying so.
+    if !a_vault_is_on_disk(app) {
         enter_create_mode(app);
     }
 
@@ -540,11 +553,18 @@ fn show_unlock_mode(
         Layout::top_down(Align::Center),
         |ui| {
             if !app.lock_error.is_empty() {
-                ui.label(
-                    RichText::new(&app.lock_error)
-                        .color(DANGER)
-                        .font(FontId::proportional(ERROR_FONT)),
-                );
+                // The warning's row is the error's while there is no warning.
+                let warned = crate::ui::dialogs::lockout_warning(app.failed_attempts).is_some();
+                let keep = if warned {
+                    crate::ui::reserved_rows(
+                        ui,
+                        crate::ui::dialogs::LOCKOUT_WARNING_FONT,
+                        WARNING_ROWS,
+                    )
+                } else {
+                    0.0
+                };
+                crate::ui::message(ui, &app.lock_error, ERROR_FONT, DANGER, keep);
             }
             // The same warning, in the same dimmed style, as the
             // restore-password dialog shows — both charge an attempt counter,
@@ -745,7 +765,7 @@ fn show_recovery_actions(
 
             if create.clicked() {
                 app.lock_error.clear();
-                if vault_file_path().is_some_and(|p| p.exists()) {
+                if a_vault_is_on_disk(app) {
                     // A vault is already on disk — creating a new one destroys
                     // it, so make the user type CONFIRM before going any further.
                     app.replace_vault_input.clear();
@@ -1181,10 +1201,12 @@ fn show_create_mode(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut crate::app
             if !app.create_password_error.is_empty() {
                 let row = crate::ui::reserved_rows(ui, CREATE_ERROR_FONT, CREATE_ERROR_ROWS);
                 ui.add_space(((SECTION_GAP - row) / 2.0).max(0.0).floor());
-                ui.label(
-                    RichText::new(&app.create_password_error)
-                        .color(DANGER)
-                        .size(CREATE_ERROR_FONT),
+                crate::ui::message(
+                    ui,
+                    &app.create_password_error,
+                    CREATE_ERROR_FONT,
+                    DANGER,
+                    0.0,
                 );
             }
         },
@@ -1301,6 +1323,24 @@ fn countdown_text(app: &crate::app::App) -> String {
     String::new()
 }
 
+/// The live vault's bytes, for an unlock.
+///
+/// `BUG-28`: a file that is missing or has no readable header is no vault to try
+/// a password against, so an interrupted save beside it is put in place first and
+/// that is what is read. Before the charge, because the charge goes into the
+/// file the password is about to be tried against. A readable vault is returned
+/// as it is: choosing between two of those takes the password.
+fn read_live_vault(app: &mut crate::app::App) -> Result<Vec<u8>, String> {
+    let read = crate::vault::storage::read_vault_bytes();
+    let readable = read
+        .as_deref()
+        .is_ok_and(|bytes| crate::vault::format::parse_header(bytes).is_ok());
+    if !readable && app.recover_interrupted_save() {
+        return crate::vault::storage::read_vault_bytes();
+    }
+    read
+}
+
 fn attempt_unlock(ctx: &egui::Context, app: &mut crate::app::App) {
     use zeroize::Zeroize;
     use zeroize::Zeroizing;
@@ -1322,7 +1362,7 @@ fn attempt_unlock(ctx: &egui::Context, app: &mut crate::app::App) {
     // it there — see `jobs`.
     let password = Zeroizing::new(app.password_input.clone());
 
-    let bytes = match crate::vault::storage::read_vault_bytes() {
+    let bytes = match read_live_vault(app) {
         Ok(b) => b,
         Err(e) => {
             app.password_input.zeroize();
@@ -2708,17 +2748,6 @@ mod tests {
         let _ = create_frame(ctx, app, vec![button(false)]);
     }
 
-    /// Disclaimer 1: [Create vault] does nothing until the acknowledgement —
-    /// "nobody can recover this vault without the master password" — is ticked
-    /// by hand; the box starts unticked on every entry
-    /// to create mode and on the way out of it; and it is kept nowhere but in
-    /// `App::create_vault_confirmed`, so nothing that is written to disk can
-    /// carry it into another visit.
-    ///
-    /// The pattern is the Delete-leftover-files window's
-    /// (`dialogs::tests::the_leftover_window_counts_lists_and_offers_to_delete`):
-    /// the button is dead until the box is ticked, and the tick is reset on
-    /// every opening.
     /// `BUG-09`: the form's "is there a vault already?" fails closed. It used to
     /// ask whether the file could be *read*, so a vault over the size cap —
     /// like one held open by another process or denied by its ACL — counted as
@@ -2755,6 +2784,17 @@ mod tests {
         );
     }
 
+    /// Disclaimer 1: [Create vault] does nothing until the acknowledgement —
+    /// "nobody can recover this vault without the master password" — is ticked
+    /// by hand; the box starts unticked on every entry
+    /// to create mode and on the way out of it; and it is kept nowhere but in
+    /// `App::create_vault_confirmed`, so nothing that is written to disk can
+    /// carry it into another visit.
+    ///
+    /// The pattern is the Delete-leftover-files window's
+    /// (`dialogs::tests::the_leftover_window_counts_lists_and_offers_to_delete`):
+    /// the button is dead until the box is ticked, and the tick is reset on
+    /// every opening.
     #[test]
     fn the_create_acknowledgement_gates_creation_and_is_never_kept() {
         let dir = crate::platform::redirect_vault_dir("create_acknowledgement");
@@ -3188,6 +3228,74 @@ mod tests {
         }
     }
 
+    /// What the lock screen says about work the lock found unfinished fits its
+    /// slot in every language: that the text was kept and the title was not
+    /// (`BUG-35`), that no file was saved (`SEC-03`), and that nothing could be
+    /// written, with the longest reasons a save gives.
+    ///
+    /// These are the sentences that say what was lost, so the slot clipping the
+    /// end of one would hide the reason itself. The slot is the error's and the
+    /// lockout warning's together: a vault that was open has no failed attempts
+    /// outstanding, so the warning is not there to share it.
+    #[test]
+    fn what_became_of_an_edit_at_a_lock_fits_in_every_language() {
+        use crate::i18n::{core_message, fill, Lang};
+
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        // Fonts do not exist until the context has run a pass.
+        let _ = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+            show(ui, &mut app);
+        }));
+        let font = egui::FontId::proportional(ERROR_FONT);
+        for lang in Lang::ALL {
+            crate::i18n::set(lang);
+            let t = crate::i18n::t();
+            let mut sentences: Vec<String> = [
+                crate::notes::model::NoteError::TitleEmpty,
+                crate::notes::model::NoteError::DuplicateTitle,
+            ]
+            .iter()
+            .map(|e| fill(t.lock_title_not_saved, &[("reason", &core_message(e))]))
+            .collect();
+            sentences.push(t.lock_file_window_open.to_owned());
+            // Windows words its own errors in its own language; this is the
+            // longest of the ones a held file gives.
+            for error in [
+                crate::vault::storage::ERR_VAULT_REWRITTEN_SINCE_OPENED,
+                "atomic rename failed: \u{41F}\u{440}\u{43E}\u{446}\u{435}\u{441}\u{441} \
+                 \u{43D}\u{435} \u{43C}\u{43E}\u{436}\u{435}\u{442} \u{43F}\u{43E}\u{43B}\
+                 \u{443}\u{447}\u{438}\u{442}\u{44C} \u{434}\u{43E}\u{441}\u{442}\u{443}\
+                 \u{43F} \u{43A} \u{444}\u{430}\u{439}\u{43B}\u{443} (os error 32)",
+            ] {
+                let status = fill(t.status_save_error, &[("error", &core_message(error))]);
+                sentences.push(fill(t.lock_unsaved_not_saved, &[("reason", &status)]));
+            }
+            for sentence in sentences {
+                let needed = ctx
+                    .fonts_mut(|f| {
+                        f.layout(
+                            sentence.clone(),
+                            font.clone(),
+                            theme::TEXT_PRIMARY,
+                            LOCK_WIN.x,
+                        )
+                    })
+                    .rect
+                    .height();
+                let budget = crate::ui::row_budget(
+                    ctx.fonts_mut(|f| f.row_height(&font)),
+                    ERROR_ROWS + WARNING_ROWS,
+                );
+                assert!(
+                    needed <= budget,
+                    "{lang:?}: {sentence:?} needs {needed} px and its slot reserves {budget}"
+                );
+            }
+        }
+        crate::i18n::set(Lang::En);
+    }
+
     /// The line a declined promotion leaves on the screen fits the slot the
     /// screen reserves for it.
     ///
@@ -3348,6 +3456,90 @@ mod recovery_tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `BUG-28`: a save interrupted while the application runs is recovered by
+    /// the next unlock, not only by the next startup. The rename was refused, so
+    /// the live file is what the scrub left of it and the vault is beside it; the
+    /// password typed for it opens it. It used to be answered with "the vault file
+    /// is damaged, restore from a backup".
+    #[test]
+    fn an_unlock_recovers_a_save_interrupted_since_startup() {
+        for password in [std::str::from_utf8(PASS).unwrap(), "WrongPass1!xyz"] {
+            let dir = crate::platform::redirect_vault_dir("unlock_recovery");
+            std::fs::write(dir.join(VAULT_FILE), a_vault("Before the save")).unwrap();
+            let ctx = crate::app::test_context();
+            let mut app = crate::app::App::with_context(&ctx, None);
+            assert!(app.lock_notice.is_empty());
+
+            let complete = a_vault("After the save");
+            std::fs::write(dir.join(VAULT_TMP), &complete).unwrap();
+            std::fs::write(dir.join(VAULT_FILE), vec![0u8; complete.len()]).unwrap();
+            app.password_input = password.to_owned();
+            attempt_unlock(&ctx, &mut app);
+            assert!(
+                app.lock_notice.contains("interrupted"),
+                "the user must be told: {:?}",
+                app.lock_notice
+            );
+            app.settle_pending_job(&ctx);
+
+            assert!(!dir.join(VAULT_TMP).exists(), "the save did not move");
+            let kept = crate::backup::restore::leftover_vault_files_in(&dir);
+            assert_eq!(kept.len(), 1, "the damaged file must be kept: {kept:?}");
+            let live = std::fs::read(dir.join(VAULT_FILE)).unwrap();
+            if password.as_bytes() == PASS {
+                assert_eq!(
+                    app.screen,
+                    crate::app::AppScreen::Main,
+                    "{}",
+                    app.lock_error
+                );
+                assert_eq!(app.vault.as_ref().unwrap().notes[0].title, "After the save");
+                assert_eq!(live, complete, "the right password was charged");
+            } else {
+                // The attempt is charged to the file it was tried against.
+                assert_eq!(app.lock_error, crate::vault::error::ERR_WRONG_PASSWORD);
+                assert_eq!(app.failed_attempts, 1);
+                assert!(live.starts_with(&complete) && live.len() > complete.len());
+            }
+            drop(app);
+            let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+        }
+    }
+
+    /// `BUG-28`: with the live file gone, a complete temp file is the vault. The
+    /// poll puts it in place instead of moving to the create screen, and a
+    /// fragment, which nothing can open, still means there is no vault.
+    #[test]
+    fn the_presence_poll_does_not_offer_a_new_vault_over_an_interrupted_save() {
+        let dir = crate::platform::redirect_vault_dir("poll_recovery");
+        let complete = a_vault("The interrupted save");
+        std::fs::write(dir.join(VAULT_FILE), &complete).unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+
+        std::fs::rename(dir.join(VAULT_FILE), dir.join(VAULT_TMP)).unwrap();
+        app.vault_presence_checked_at = None;
+        poll_for_a_missing_vault(&ctx, &mut app);
+        assert!(
+            !app.lock_create_mode,
+            "the vault was taken for a missing one"
+        );
+        assert_eq!(std::fs::read(dir.join(VAULT_FILE)).unwrap(), complete);
+        assert!(
+            app.lock_notice.contains("interrupted"),
+            "{}",
+            app.lock_notice
+        );
+
+        std::fs::remove_file(dir.join(VAULT_FILE)).unwrap();
+        std::fs::write(dir.join(VAULT_TMP), &complete[..complete.len() - 1]).unwrap();
+        app.vault_presence_checked_at = None;
+        poll_for_a_missing_vault(&ctx, &mut app);
+        assert!(app.lock_create_mode, "there is no vault here any more");
+        assert!(app.lock_notice.is_empty());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     /// A healthy vault at startup is left completely alone, and says nothing.

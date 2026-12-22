@@ -28,9 +28,13 @@
 /// Turns screen-capture protection on (`exclude`) or off for this process's own
 /// windows.
 ///
-/// Returns `true` when at least one window was found and the affinity call
-/// succeeded, so the caller can retry on a later frame if the native window did
-/// not exist yet. Always returns `true` on non-Windows targets (nothing to do).
+/// Returns `true` when **the application's own window** accepted it
+/// (`BUG-34`), so the caller can retry on a later frame if the native window did
+/// not exist yet. The answer used to be "at least one window accepted", and the
+/// process owns windows that show nothing: `winit`'s hidden event window and the
+/// input method's. One of those accepting while the vault's window refused left
+/// the notes capturable with no warning. Always returns `true` on non-Windows
+/// targets (nothing to do).
 ///
 /// Silent errors are expected on headless / minimal environments.
 pub fn set_screenshot_protection(exclude: bool) -> bool {
@@ -64,6 +68,9 @@ const WDA_EXCLUDEFROMCAPTURE: winapi::shared::minwindef::DWORD = 0x0000_0011;
 #[cfg(target_os = "windows")]
 const WDA_NONE: winapi::shared::minwindef::DWORD = 0x0000_0000;
 
+/// Sets `affinity` on every top-level window of this process and answers for
+/// the application's own.
+///
 /// SECURITY: this used to call `SetWindowDisplayAffinity` on
 /// `GetForegroundWindow()`. That is whichever window the *desktop* has in front
 /// at the moment of the call — during start-up, quite possibly the installer,
@@ -74,56 +81,75 @@ const WDA_NONE: winapi::shared::minwindef::DWORD = 0x0000_0000;
 /// process's own top-level windows targets exactly the right ones and nothing
 /// else.
 #[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
 fn apply_windows(affinity: winapi::shared::minwindef::DWORD) -> bool {
-    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    apply_to_this_process(affinity, super::app_window::get())
+}
 
+/// One pass over this process's top-level windows, for [`apply_windows`].
+#[cfg(target_os = "windows")]
+struct Pass {
+    /// The affinity being set.
+    affinity: winapi::shared::minwindef::DWORD,
+    /// The application's own window, whose answer is the pass's answer.
+    own: Option<std::num::NonZeroIsize>,
+    /// Whether that window accepted the affinity.
+    accepted: bool,
+}
+
+/// Sets `affinity` on every top-level window of this process, and returns
+/// whether `own` was among them and accepted it (`BUG-34`).
+///
+/// The other windows are set as well — nothing of this process should be in a
+/// recording — but none of them can answer for the one that shows the vault.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn apply_to_this_process(
+    affinity: winapi::shared::minwindef::DWORD,
+    own: Option<std::num::NonZeroIsize>,
+) -> bool {
     use winapi::shared::minwindef::{BOOL, LPARAM, TRUE};
     use winapi::shared::windef::HWND;
     use winapi::um::processthreadsapi::GetCurrentProcessId;
     use winapi::um::winuser::{EnumWindows, GetWindowThreadProcessId, SetWindowDisplayAffinity};
-
-    // `EnumWindows` takes a plain `extern "system"` callback, so the result is
-    // reported through a process-wide flag rather than captured state. The
-    // enumeration is synchronous and this function is only ever called from the
-    // UI thread, so no interleaving is possible.
-    static APPLIED: AtomicBool = AtomicBool::new(false);
-    // The affinity this pass sets, for the callback, which takes no state.
-    static AFFINITY: AtomicU32 = AtomicU32::new(0);
 
     unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let mut pid = 0u32;
         // SAFETY: `hwnd` is supplied by EnumWindows and is valid for the
         // duration of the callback; `pid` is a live local.
         unsafe { GetWindowThreadProcessId(hwnd, &raw mut pid) };
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let want_pid = lparam as u32;
-        if pid == want_pid {
-            // SAFETY: plain Win32 call on a window this process owns; reports
-            // failure through its return value and touches no memory of ours.
-            let ok =
-                unsafe { SetWindowDisplayAffinity(hwnd, AFFINITY.load(Ordering::Relaxed)) } != 0;
-            if ok {
-                APPLIED.store(true, Ordering::Relaxed);
-            }
-            // Unconditional, and deliberately not folded into `ok` above: the
-            // two attributes are independent, and a desktop that refuses the
-            // capture affinity is no reason to leave the transition animation
-            // on.
-            disable_dwm_transitions(hwnd);
+        // SAFETY: a parameterless Win32 call returning this process's id.
+        if pid != unsafe { GetCurrentProcessId() } {
+            return TRUE;
         }
+        // SAFETY: `lparam` is the address of the `Pass` the caller below holds
+        // for the whole of the synchronous enumeration and does not touch
+        // meanwhile, and EnumWindows calls back on the caller's own thread.
+        let pass = unsafe { &mut *(lparam as *mut Pass) };
+        // SAFETY: plain Win32 call on a window this process owns; reports
+        // failure through its return value and touches no memory of ours.
+        let ok = unsafe { SetWindowDisplayAffinity(hwnd, pass.affinity) } != 0;
+        if ok && pass.own.is_some_and(|own| own.get() == hwnd as isize) {
+            pass.accepted = true;
+        }
+        // Unconditional, and deliberately not folded into `ok` above: the
+        // two attributes are independent, and a desktop that refuses the
+        // capture affinity is no reason to leave the transition animation
+        // on.
+        disable_dwm_transitions(hwnd);
         TRUE // keep enumerating: a process may own more than one top-level window
     }
 
-    APPLIED.store(false, Ordering::Relaxed);
-    AFFINITY.store(affinity, Ordering::Relaxed);
-    // SAFETY: `callback` matches the WNDENUMPROC signature and the LPARAM is a
-    // plain integer, not a pointer.
-    #[allow(clippy::cast_possible_wrap)]
+    let mut pass = Pass {
+        affinity,
+        own,
+        accepted: false,
+    };
+    // SAFETY: `callback` matches the WNDENUMPROC signature, and the LPARAM is
+    // the address of `pass`, which outlives the synchronous call.
     unsafe {
-        EnumWindows(Some(callback), GetCurrentProcessId() as LPARAM);
+        EnumWindows(Some(callback), &raw mut pass as LPARAM);
     }
-    APPLIED.load(Ordering::Relaxed)
+    pass.accepted
 }
 
 /// Turns off the compositor's transition animation for `hwnd`.
@@ -190,7 +216,9 @@ fn disable_dwm_transitions(hwnd: winapi::shared::windef::HWND) {
 /// How many consecutive frames without the exclusion pass before the user is
 /// told.
 ///
-/// Two seconds at 60 frames a second. The delay is not politeness — it is the
+/// Two seconds at 60 frames a second, and never longer than that on an idle
+/// window: while the count runs, `App::sync_capture_protection` asks for the
+/// next frame itself (`BUG-36`). The delay is not politeness — it is the
 /// whole of the anti-flicker rule. [`set_screenshot_protection`] is called
 /// before the native window exists, and on the frames between the first egui
 /// pass and the first `HWND` it correctly reports failure: there is no window
@@ -311,6 +339,83 @@ mod tests {
             let _ = set_screenshot_protection(true);
             let _ = set_screenshot_protection(false);
         }
+    }
+
+    /// `BUG-34`: the answer is the application's own window's. Another window
+    /// of the process accepting the exclusion says nothing about the one with
+    /// the notes in it.
+    ///
+    /// What a display accepts differs — remote desktop and some virtual
+    /// machines refuse — so what is asserted is that the answer is the one
+    /// Windows gives for that window, and that it is "no" when the window is not
+    /// there, whatever the other one said.
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[allow(unsafe_code)]
+    fn another_window_of_the_process_cannot_answer_for_the_vault() {
+        use std::num::NonZeroIsize;
+
+        use winapi::shared::windef::HWND;
+        use winapi::um::winuser::{
+            CreateWindowExW, DestroyWindow, GetWindowDisplayAffinity, SetWindowDisplayAffinity,
+            WS_POPUP, WS_VISIBLE,
+        };
+
+        let window = || {
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            // SAFETY: a system class, no parent, no menu and no instance; the
+            // window belongs to this thread and is destroyed below.
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    std::ptr::null(),
+                    WS_POPUP | WS_VISIBLE,
+                    0,
+                    0,
+                    40,
+                    40,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            NonZeroIsize::new(hwnd as isize).expect("no window")
+        };
+        let affinity_of = |window: NonZeroIsize| {
+            let mut affinity = WDA_NONE;
+            // SAFETY: a live window of this process and a live out-parameter.
+            unsafe { GetWindowDisplayAffinity(window.get() as HWND, &raw mut affinity) };
+            affinity
+        };
+
+        let (own, other) = (window(), window());
+        for affinity in [WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WDA_EXCLUDEFROMCAPTURE] {
+            // SAFETY: a live window of this process.
+            let accepts = unsafe { SetWindowDisplayAffinity(own.get() as HWND, affinity) } != 0;
+            assert_eq!(
+                apply_to_this_process(affinity, Some(own)),
+                accepts,
+                "asked for {affinity:#x}"
+            );
+            if accepts {
+                assert_eq!(affinity_of(own), affinity, "accepted and not in effect");
+            }
+        }
+
+        // SAFETY: the windows this test created, on their own thread.
+        unsafe { DestroyWindow(own.get() as HWND) };
+        assert!(
+            !apply_to_this_process(WDA_EXCLUDEFROMCAPTURE, Some(own)),
+            "a window that shows nothing answered for one that is gone"
+        );
+        assert!(
+            !apply_to_this_process(WDA_EXCLUDEFROMCAPTURE, None),
+            "a window that shows nothing answered before there was a vault window"
+        );
+        // SAFETY: as above.
+        unsafe { DestroyWindow(other.get() as HWND) };
     }
 
     // ── `M-04`: the counter, and the one-shot ────────────────────────────────

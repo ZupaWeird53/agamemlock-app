@@ -318,10 +318,7 @@ fn every_core_entry_is_a_message_some_module_writes() {
 /// can be searched for as written, and the symbol names the recovery-code
 /// screen names in its own catalogue entries (`symbol_*`). Nothing else may be
 /// missing from the catalogue.
-const UNTRANSLATED: [&str; 45] = [
-    "NCryptCreatePersistedKey: {create_result:?}",
-    "NCryptFinalizeKey: {finalize_result:?}",
-    "NCryptDeleteKey: {del_result:?}",
+const UNTRANSLATED: [&str; 44] = [
     "Argon2 params error: {e}",
     "Argon2id derivation failed: {e}",
     "invalid padded length",
@@ -353,13 +350,15 @@ const UNTRANSLATED: [&str; 45] = [
     "this user's SID could not be read",
     "the Global\\ namespace was refused for want of SeCreateGlobalPrivilege",
     "CreateMutexW failed",
-    "NCryptSetProperty(length): {set_result:?}",
-    "NCryptEncrypt (size query): {size_result:?}",
+    "NCryptSetProperty(length): {e}",
+    "NCryptEncrypt (size query): {e}",
     "Encrypted blob too large: {} bytes (max 512)",
     "Unsealed supplement has unexpected length: {actual_size}",
     "orphan sweep skipped: {why}",
+    "another installation's vault directory could not be looked for: {e}",
     "cleanup_orphan_tpm_keys: failed to open TPM provider",
-    "Failed to delete an orphan key: {del_result:?}",
+    "Failed to open an orphan key: {e}",
+    "Failed to delete an orphan key: {e}",
     "TPM blob does not fit its slot",
     "Ciphertext too large for header",
     "serialize failed: {e}",

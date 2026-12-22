@@ -73,6 +73,10 @@ fn load_icon() -> Option<egui::IconData> {
 /// inline; the pair itself is the shape, and the shape is what `P-08` pins.
 type SelfTest = (&'static str, fn() -> bool);
 
+/// The name of the one self-test that needs something from the machine — 256 MiB
+/// — and so the one that can fail without the build being wrong. See [`judge`].
+const ARGON2ID: &str = "Argon2id key derivation (crypto::kdf)";
+
 /// The six primitives the startup gate checks, in the order it reports them,
 /// each paired with the Known-Answer Test that checks it.
 ///
@@ -101,10 +105,7 @@ type SelfTest = (&'static str, fn() -> bool);
 /// than called here — the calls are in [`verify_crypto_or_exit`], which is the
 /// only caller and the only place the gate's timing is decided (`R-06`).
 const SELF_TEST_PRIMITIVES: &[SelfTest] = &[
-    (
-        "Argon2id key derivation (crypto::kdf)",
-        crypto::kdf::selftest,
-    ),
+    (ARGON2ID, crypto::kdf::selftest),
     (
         "XChaCha20-Poly1305 encryption (crypto::cipher)",
         crypto::cipher::selftest,
@@ -177,6 +178,9 @@ const SELF_TEST_PRIMITIVES: &[SelfTest] = &[
 ///
 /// Every self-test runs even when an earlier one has failed, so the message
 /// names every broken primitive rather than only the first one.
+///
+/// `BUG-29` — a machine with no memory to spare ends here too, with a different
+/// message: see [`judge`].
 pub(crate) fn verify_crypto_or_exit() {
     // The set itself is [`SELF_TEST_PRIMITIVES`], which is what `P-08` pins.
     // Every self-test still runs even when an earlier one has failed, so the
@@ -193,8 +197,15 @@ pub(crate) fn verify_crypto_or_exit() {
         }
     }
 
-    if failed.is_empty() {
-        return;
+    match judge(&failed, crypto::kdf::known_answers) {
+        Gate::Sound => return,
+        Gate::NotEnoughMemory(message) => {
+            eprintln!("AgamemLock: {message}");
+            #[cfg(target_os = "windows")]
+            security::single_instance::show_error_box(&i18n::core_message(&message));
+            std::process::exit(1);
+        }
+        Gate::Broken => {}
     }
 
     // stderr, not a dialog: this path has to work before any windowing system
@@ -223,6 +234,49 @@ pub(crate) fn verify_crypto_or_exit() {
     #[cfg(target_os = "windows")]
     security::single_instance::show_error_box(i18n::t().selftest_failed);
     std::process::exit(1);
+}
+
+/// What the self-tests add up to.
+#[derive(Debug, PartialEq, Eq)]
+enum Gate {
+    /// Every primitive reproduced its vectors.
+    Sound,
+    /// The key derivation could not get the memory it needs, so it has not been
+    /// checked and nothing may be opened. Carries the sentence that says so.
+    NotEnoughMemory(String),
+    /// At least one primitive does not reproduce its vectors.
+    Broken,
+}
+
+/// Decides what `failed`, the names of the self-tests that did not pass, means.
+///
+/// `BUG-29`. Argon2id cannot be checked without the 256 MiB an unlock needs, and
+/// a start on a machine that had none left was answered with "this copy failed
+/// its cryptographic self-test, reinstall it from the Store". The copy was
+/// sound; and uninstalling a Store application deletes its data folder, with the
+/// vault in it. So when Argon2id is the only name on the list it is asked once
+/// more, through the form of the test that can say "there was no memory"
+/// (`crypto::kdf::known_answers`), and that answer is the verdict:
+///
+/// * it still could not get the memory — say that, and still refuse to go on;
+/// * it got the memory and matched — the shortage has passed and the build is
+///   sound;
+/// * it got the memory and did not match — the build is broken, as before.
+///
+/// Any other name on the list is a primitive that needs nothing from the
+/// machine, so it is the build's fault whatever Argon2id says.
+fn judge(failed: &[&str], argon2id: impl FnOnce() -> crypto::kdf::KnownAnswers) -> Gate {
+    use crypto::kdf::KnownAnswers;
+
+    match failed {
+        [] => Gate::Sound,
+        [only] if *only == ARGON2ID => match argon2id() {
+            KnownAnswers::Matched => Gate::Sound,
+            KnownAnswers::NotEnoughMemory(message) => Gate::NotEnoughMemory(message),
+            KnownAnswers::Mismatched => Gate::Broken,
+        },
+        _ => Gate::Broken,
+    }
 }
 
 /// The renderer, pinned: Direct3D 12 through a DXGI flip-model swap chain on
@@ -510,6 +564,63 @@ mod tests {
                 lang.code()
             );
         }
+    }
+
+    /// `BUG-29`: a start with no memory left says so, and never that the copy is
+    /// broken and has to be reinstalled — which, for a Store application, is how
+    /// a vault is deleted. Everything else is what it was: a build that gives a
+    /// wrong answer is refused, whatever else is on the list.
+    #[test]
+    fn a_shortage_of_memory_is_not_reported_as_broken_cryptography() {
+        use super::{judge, Gate, ARGON2ID};
+        use crate::crypto::kdf::{KdfParams, KnownAnswers};
+
+        fn never() -> KnownAnswers {
+            panic!("asked again with nothing left to learn")
+        }
+
+        assert_eq!(judge(&[], never), Gate::Sound);
+        assert_eq!(judge(&[ARGON2ID, "Ed25519"], never), Gate::Broken);
+        assert_eq!(judge(&["Ed25519"], never), Gate::Broken);
+        assert_eq!(
+            judge(&[ARGON2ID], || KnownAnswers::Mismatched),
+            Gate::Broken
+        );
+        assert_eq!(judge(&[ARGON2ID], || KnownAnswers::Matched), Gate::Sound);
+
+        let mib = KdfParams::DEFAULT.memory_mib();
+        let sentence = format!(
+            "Not enough memory to unlock. AgamemLock needs about {mib} MiB free to derive the \
+             vault key. Close some applications and try again."
+        );
+        assert_eq!(
+            judge(&[ARGON2ID], || KnownAnswers::NotEnoughMemory(
+                sentence.clone()
+            )),
+            Gate::NotEnoughMemory(sentence.clone())
+        );
+        // The row it is told apart by is the row that runs the derivation.
+        assert_eq!(super::SELF_TEST_PRIMITIVES[0].0, ARGON2ID);
+
+        // The box is in the interface language, and none of the six sends the
+        // reader to the Store.
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set(lang);
+            let shown = crate::i18n::core_message(&sentence);
+            assert!(
+                shown.contains("AgamemLock") && shown.contains(&mib.to_string()),
+                "{}: {shown:?}",
+                lang.code()
+            );
+            assert!(!shown.contains("Microsoft Store"), "{}", lang.code());
+            assert_eq!(
+                shown == sentence,
+                lang == crate::i18n::Lang::En,
+                "{}: the sentence is not translated",
+                lang.code()
+            );
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
     }
 
     /// `BUG-21`: a window that cannot be created is reported in a message box

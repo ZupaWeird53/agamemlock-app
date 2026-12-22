@@ -587,7 +587,15 @@ fn main() -> ExitCode {
     // path, and it runs them anyway — this is the recovery tool, and the whole
     // reason it exists is to be the binary that tells you whether the
     // cryptography in front of you is sound.
-    if !crypto::kdf::selftest()
+    //
+    // `BUG-29` — a machine without the memory for one derivation is told that,
+    // not that this binary is broken. There is nothing to run it for either way.
+    let argon2id = crypto::kdf::known_answers();
+    if let crypto::kdf::KnownAnswers::NotEnoughMemory(message) = &argon2id {
+        eprintln!("agamemlock-decrypt: {message}");
+        return ExitCode::from(1);
+    }
+    if argon2id != crypto::kdf::KnownAnswers::Matched
         || !crypto::cipher::selftest()
         || !crypto::kdf::hmac_selftest()
         || !crypto::kdf::hkdf_selftest()

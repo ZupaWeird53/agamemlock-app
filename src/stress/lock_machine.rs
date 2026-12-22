@@ -253,9 +253,9 @@ fn lock_call_sites() -> (Vec<String>, Vec<String>) {
 /// * **Two callers can tear down with a job still running, and both are
 ///   deliberate.** The second is `M-10`'s bound, and it is the narrow one: the
 ///   auto-lock abandons a job whose `jobs::Kind::writes` is `false` once the
-///   countdown is `MAX_LOCK_DEFERRAL` past its deadline. Exactly one of the nine
-///   kinds answers `false`, the gate is asserted below, and a job that writes
-///   defers the lock for as long as it takes — which is the rule, not a gap.
+///   countdown is `MAX_LOCK_DEFERRAL` past its deadline. Two of the ten kinds
+///   answer `false`, the gate is asserted below, and a job that writes defers
+///   the lock for as long as it takes — which is the rule, not a gap.
 /// * **The panic wipe is the other, and the older.** This list used to justify
 ///   it as "the panic wipe, which exits". That was not a reason and it was not true
 ///   enough: exiting does not stop a write that lands *before* the exit, and a
@@ -281,6 +281,10 @@ fn lock_call_sites() -> (Vec<String>, Vec<String>) {
 ///   screen at once rather than waiting with it on display. Its own
 ///   `pending.is_some()` check is what chooses, and it is checked below with
 ///   the others.
+/// * `App::close_if_session_ending` (`BUG-27`) uses both as well, one after the
+///   other: Windows is waiting for an answer, so with a job out it asks for the
+///   deferred lock and waits for the job itself. It tears down only once none is
+///   left, and leaves a job that outlasts the wait alone.
 ///
 /// And, read off each body: every caller that could run with a job out checks
 /// for one before tearing down.
@@ -290,6 +294,7 @@ fn every_lock_call_site_uses_the_right_entry_point() {
     assert_eq!(
         lock,
         [
+            "app.rs::close_if_session_ending",
             "app.rs::complete_deferred_lock",
             "app.rs::lock_if_countdown_elapsed",
             "app.rs::lock_if_session_locked",
@@ -303,6 +308,7 @@ fn every_lock_call_site_uses_the_right_entry_point() {
     assert_eq!(
         request,
         [
+            "app.rs::close_if_session_ending",
             "app.rs::lock_if_session_locked",
             "ui/main_window.rs::cmd_lock_with_save",
             "ui/main_window.rs::render_dialogs",
@@ -344,6 +350,14 @@ fn every_lock_call_site_uses_the_right_entry_point() {
             app,
             "lock_if_session_locked",
             "pending.is_some()",
+            "self.lock()",
+        ),
+        // The check that counts is the one after the wait, not the one that asks
+        // for the deferred lock before it.
+        (
+            app,
+            "close_if_session_ending",
+            "if self.pending.is_some() {\n            return true;",
             "self.lock()",
         ),
         (
@@ -478,7 +492,10 @@ fn second_process_child() {
         // is ever missing.
         "watch" => {
             std::fs::write(dir.join("child.ready"), b"").unwrap();
-            while !dir.join("child.stop").exists() {
+            // Bounded like "hold": a parent that failed before saying stop must
+            // not leave this spinning on the machine for good.
+            let deadline = Instant::now() + Duration::from_mins(2);
+            while !dir.join("child.stop").exists() && Instant::now() < deadline {
                 assert!(
                     dir.join(VAULT_FILE).exists(),
                     "the live path was empty while another process wrote it"

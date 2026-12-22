@@ -52,15 +52,32 @@
 # rather than as thousands of unattributed line changes inside a same-named
 # directory.
 #
-# ONE LOCAL PATCH: `vendor/rfd-0.14.1`
+# LOCAL PATCHES
 #
-# `rfd`'s Windows file dialogs are patched so that a picked or saved file is
-# never added to Windows' recent items (`FOS_DONTADDTORECENT`, finding `N1`,
-# 2026-12-14): `src/backend/win_cid/file_dialog/dialog_ffi.rs` and `com.rs`,
-# every change marked "AgamemLock patch (N1)", with the two files' hashes
-# updated in `vendor/rfd-0.14.1/.cargo-checksum.json`. `cargo vendor` in step 3
-# above overwrites it, so re-apply it after any re-vendoring;
-# `release::n1_file_dialogs_never_add_to_windows_recent_items` fails until you do.
+# Two vendored crates are not what crates.io serves. `cargo vendor` in step 3
+# above overwrites both, so re-apply the patches after any re-vendoring; the test
+# named with each fails until you do. After editing a vendored file, write its new
+# SHA-256 into the crate's `.cargo-checksum.json`, or cargo refuses to build it,
+# and run `cargo clean -p <crate>`: cargo goes by a dependency's version and would
+# go on using the build it has.
+#
+# `vendor/rfd-0.14.1` (`N1`, 2026-12-14). The Windows file dialogs never add a
+# picked or saved file to Windows' recent items (`FOS_DONTADDTORECENT`):
+# `src/backend/win_cid/file_dialog/dialog_ffi.rs` and `com.rs`, every change
+# marked "AgamemLock patch (N1)".
+# `release::n1_file_dialogs_never_add_to_windows_recent_items`.
+#
+# `vendor/egui-wgpu-0.36.2`, two patches,
+# `release::the_painter_keeps_its_two_local_patches`:
+#
+#   * `src/winit.rs`, marked "PATCH": the swap chain is configured only when its
+#     size has changed. Windows reports an unchanged size at every activation, and
+#     each report used to cost a new swap chain and a one-frame flash.
+#   * `src/winit.rs`, `src/renderer.rs` and `src/lib.rs`, marked "AgamemLock patch
+#     (BUG-26)", 2026-12-22: a graphics device that is lost (its driver was
+#     updated or reset) is replaced in the same window. Upstream panics, which
+#     ends the release build together with whatever was not saved yet.
+#     `ui::device_loss` runs it against a real window.
 
 [source.crates-io]
 replace-with = "vendored-sources"

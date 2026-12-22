@@ -478,7 +478,7 @@ fn l2_every_description_states_the_users_responsibility_for_use_and_the_licence(
 /// exchange file are not recorded in Recent, Quick Access or a jump list.
 ///
 /// `rfd` creates the dialogs and offers no option for it, so its vendored copy
-/// is patched (`.cargo/config.toml`, "ONE LOCAL PATCH"): every new dialog gets
+/// is patched (`.cargo/config.toml`, "LOCAL PATCHES"): every new dialog gets
 /// `FOS_DONTADDTORECENT` on top of its default options, and every later
 /// `SetOptions` keeps it. A re-vendor silently undoes the patch, which is what
 /// this test is for. What the flag does not cover — the dialog's own
@@ -526,6 +526,75 @@ fn n1_file_dialogs_never_add_to_windows_recent_items() {
                  the N1 patch does not cover"
             );
         }
+    }
+}
+
+/// `CI-05`: the vendored `egui-wgpu` still has its two local patches
+/// (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Neither shows in a build that lost it. Without the first the window flashes
+/// when it is activated; without the second a graphics driver update ends the
+/// application, with whatever was typed and not saved (`BUG-26`).
+/// `ui::device_loss` exercises the second where there is a desktop to do it on;
+/// this holds everywhere, and names the file to look at.
+#[test]
+fn the_painter_keeps_its_two_local_patches() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"egui-wgpu\"\nversion = \"0.36.2\"\n"),
+        "egui-wgpu is no longer 0.36.2: re-apply both patches to the new vendored \
+         version and point this test at it"
+    );
+    for (file, needles) in [
+        (
+            "winit.rs",
+            &[
+                "if surface_state.configured == Some((width, height)) {",
+                "renderer.try_update_buffers(",
+                "keep_texture(&mut self.textures, id, image_delta);",
+                "for (id, texture) in &self.textures {",
+                "if let Some(why) = self.failure() {\n            self.start_over(why);",
+            ][..],
+        ),
+        ("renderer.rs", &["pub fn try_update_buffers("][..]),
+        ("lib.rs", &["let failure = note_failures_of(&device);"][..]),
+    ] {
+        let path = format!("vendor/egui-wgpu-0.36.2/src/{file}");
+        let source = read(&path).replace("\r\n", "\n");
+        for needle in needles {
+            assert!(
+                source.contains(needle),
+                "{path} has lost a local patch: {needle:?} is not in it"
+            );
+        }
+    }
+    // The other half of `BUG-26` is on this side: see the comment there.
+    assert!(
+        read("src/app.rs").contains("frame.wgpu_render_state = None;"),
+        "App::logic keeps eframe's handle to the graphics device"
+    );
+}
+
+/// `BUG-25`: `app::is_a_font` asks a Windows font file the question egui will ask
+/// it, which holds only while both use one parser. One `skrifa` in `Cargo.lock`
+/// is that: `epaint` and this package then share it.
+#[test]
+fn the_font_check_uses_the_parser_egui_uses() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert_eq!(
+        lock.matches("name = \"skrifa\"\n").count(),
+        1,
+        "two versions of skrifa: name the one epaint uses in Cargo.toml"
+    );
+    for package in ["agamemlock", "epaint"] {
+        let entry = lock
+            .split("\n[[package]]\n")
+            .find(|entry| entry.starts_with(&format!("name = \"{package}\"\n")))
+            .unwrap_or_else(|| panic!("{package} is not in Cargo.lock"));
+        assert!(
+            entry.contains("\n \"skrifa\",\n"),
+            "{package} does not use skrifa: app::is_a_font no longer asks what egui asks"
+        );
     }
 }
 
@@ -2417,7 +2486,7 @@ fn the_documents_state_the_version_cargo_builds() {
 /// list against the `#[cfg(test)] mod` declarations in both directions, so a
 /// test-only file wired in without the gate fails, and so does a file left here
 /// after it became production code.
-const TEST_ONLY_FILES: [&str; 21] = [
+const TEST_ONLY_FILES: [&str; 22] = [
     "backup/secure_exchange_stress.rs",
     "docs.rs",
     "i18n/tests.rs",
@@ -2437,6 +2506,7 @@ const TEST_ONLY_FILES: [&str; 21] = [
     "stress/replay_and_names.rs",
     "stress/unlock_writes.rs",
     "stress/vault_decode.rs",
+    "ui/device_loss.rs",
     "ui/identity_dialog_stress.rs",
     "ui/main_window_stress.rs",
 ];
@@ -2495,6 +2565,8 @@ const TEST_ONLY_FILES: [&str; 21] = [
 ///   does once it is set, which is the half that decides whether the vault is
 ///   sealed. Without the door there would be no test of `M-16` on any platform
 ///   this repository builds on. It sets one bit and reads nothing.
+///   `signal_session_end_for_test` beside it is the same door for the end of
+///   the session (`BUG-27`).
 /// * `security::clipboard::exclusion_writes_on_this_thread` — the same shape
 ///   again, one layer over: a `#[cfg(test)]` statement inside
 ///   `write_excluded_from_history` increments a thread-local, and this reads it.
@@ -2541,7 +2613,13 @@ const TEST_ONLY_FILES: [&str; 21] = [
 /// * `i18n::en_catalogue` — hands a test the English catalogue to compare a
 ///   language with, or to make the pseudo-language from; read-only, and
 ///   `#[cfg(test)]` keeps it out of every build that ships.
-const TEST_ONLY_DOORS: [(&str, &str); 29] = [
+/// * `ui::file_window::asked_for` — reads which operation is waiting for a file
+///   (`SEC-03`). Read-only.
+/// * `ui::file_window::answer_for_test` — answers Windows' file window in the
+///   user's place. The window itself needs a desktop and somebody at it; what it
+///   opens is only the answer, and everything done with one is the production
+///   `take_answer`.
+const TEST_ONLY_DOORS: [(&str, &str); 32] = [
     ("app.rs", "copied_text_of"),
     ("app.rs", "settle_pending_job"),
     ("app.rs", "settled"),
@@ -2574,8 +2652,11 @@ const TEST_ONLY_DOORS: [(&str, &str); 29] = [
         "recovery_code_writes_on_this_thread",
     ),
     ("security/crash_guard.rs", "is_registered"),
+    ("security/session_lock.rs", "signal_session_end_for_test"),
     ("security/session_lock.rs", "signal_session_lock_for_test"),
     ("security/single_instance.rs", "into_guard"),
+    ("ui/file_window.rs", "answer_for_test"),
+    ("ui/file_window.rs", "asked_for"),
     ("ui/note_editor.rs", "editor_id_for_test"),
     ("ui/window.rs", "fit_of"),
     ("vault/storage.rs", "adopt_rewritten"),
@@ -3168,7 +3249,7 @@ fn rust_sources_under_src() -> Vec<String> {
 }
 
 /// Whether `rel` is one of the files that exist only for the test binary.
-fn is_test_only(rel: &str) -> bool {
+pub(crate) fn is_test_only(rel: &str) -> bool {
     TEST_ONLY_FILES.contains(&rel)
 }
 
@@ -4349,8 +4430,8 @@ fn the_crash_drill_is_absent_from_every_release_artefact() {
 ///   chains the hook that was there before (the standard message still
 ///   reaches stderr), and neither catches nor swallows the panic;
 /// * the application is registered as the owner as soon as eframe builds it,
-///   and every call eframe makes into it — `logic`, `ui`, `clear_color` and
-///   `Drop` — holds the owner's turn.
+///   and every call eframe makes into it — `logic`, `ui`, `raw_input_hook`,
+///   `on_exit`, `clear_color` and `Drop` — holds the owner's turn.
 #[test]
 fn the_crash_report_protection_is_wired_and_terminates_as_before() {
     let manifest = read("Cargo.toml");
@@ -4411,6 +4492,8 @@ fn the_crash_report_protection_is_wired_and_terminates_as_before() {
     for entry in [
         "fn logic(&mut self",
         "fn ui(&mut self",
+        "fn raw_input_hook(&mut self",
+        "fn on_exit(&mut self",
         "fn clear_color(&self",
         "fn drop(&mut self)",
     ] {

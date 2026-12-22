@@ -793,11 +793,15 @@ catalogue! {
     /// their pages. The notices themselves stay in their original English.
     help_licences: Text = "Licences";
     lock_job_incomplete: Text = "The vault was locked. The operation it waited for did not complete.";
+    /// `SEC-03`. Windows' own window for choosing a file is still on screen.
+    lock_file_window_open: Text = "The vault was locked while a file window was open. No file was saved or opened.";
 
     // ── Application (composed) ──
 
     /// `{reason}` is the status line the failed save left, a whole sentence.
     lock_unsaved_not_saved: Text = "Your unsaved changes could not be saved before the vault locked. {reason}";
+    /// `BUG-35`. `{reason}` is why the title was refused, a whole sentence.
+    lock_title_not_saved: Text = "Your text was saved, but the new title was not. {reason}";
     lock_job_incomplete_why: Text = "The vault was locked. The operation it waited for did not complete: {reason}";
 
     // ── Features Wiki and About (keys by section and position) ──

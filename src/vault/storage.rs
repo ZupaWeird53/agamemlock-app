@@ -195,14 +195,9 @@ pub fn write_vault_bytes(bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-/// Reads raw vault bytes from an explicit file path.
-///
-/// # Errors
-/// Returns an error if the file cannot be read, or if its size exceeds
-/// [`format::MAX_VAULT_FILE_BYTES`] — checked via metadata *before* the file
-/// is read, so a huge file never gets fully allocated in memory.
-/// Whether anything stands at the live vault's path — by its directory entry,
-/// not through it, so a link counts as something.
+/// Whether the vault folder holds a vault: anything at all at the live vault's
+/// path — by its directory entry, not through it, so a link counts as something
+/// — or a complete interrupted save beside it.
 ///
 /// `BUG-09`. `Ok(false)` **only** when the entry is not there at all: a file
 /// that exists but cannot be read — held open by another process, denied by
@@ -212,17 +207,29 @@ pub fn write_vault_bytes(bytes: &[u8]) -> Result<(), String> {
 /// that path and renames the new file over it, so the question a create asks
 /// has to fail closed: "could not read it" is not "nothing is there".
 ///
+/// `BUG-28`: with the live file gone, the complete temp file of an interrupted
+/// save is the vault — recovery puts it in place — and a new vault would be
+/// staged at that very path, over it.
+///
 /// # Errors
 /// Returns the I/O error when the entry's presence cannot be established.
 pub fn vault_file_exists() -> std::io::Result<bool> {
-    let path = vault_dir().map_err(std::io::Error::other)?.join(VAULT_FILE);
-    match std::fs::symlink_metadata(path) {
+    let dir = vault_dir().map_err(std::io::Error::other)?;
+    match std::fs::symlink_metadata(dir.join(VAULT_FILE)) {
         Ok(_) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Ok(crate::vault::recovery::holds_an_interrupted_save_in(&dir))
+        }
         Err(e) => Err(e),
     }
 }
 
+/// Reads raw vault bytes from an explicit file path.
+///
+/// # Errors
+/// Returns an error if the file cannot be read, or if its size exceeds
+/// [`format::MAX_VAULT_FILE_BYTES`] — checked via metadata *before* the file
+/// is read, so a huge file never gets fully allocated in memory.
 pub fn read_vault_bytes_at(path: &Path) -> Result<Vec<u8>, String> {
     reject_oversized_file(path).map_err(|e| e.to_string())?;
     std::fs::read(path).map_err(|e| format!("cannot read vault: {e}"))
@@ -1811,13 +1818,34 @@ pub fn tpm_keys_in_use_in(dir: &Path) -> tpm::KeepSet {
     survey_tpm_key_names_in(dir, read_every_entry).into_keep_set()
 }
 
-/// [`tpm_keys_in_use_in`] for the vault directory this process actually uses.
+/// Every TPM key a vault under this Windows account still needs: what
+/// [`tpm_keys_in_use_in`] finds in the vault directory this process uses, and in
+/// every other installation's.
+///
+/// `BUG-33`: the key store is the account's, not this installation's. A keep-set
+/// read off this folder alone called the key of the Store package's vault an
+/// orphan whenever TPM Protection was switched in a plain executable, and the
+/// other way round — and the sweep deleted it. A folder that cannot be accounted
+/// for blocks the sweep, as a file in this one does.
 #[must_use]
 pub fn tpm_keys_in_use() -> tpm::KeepSet {
-    match vault_dir() {
-        Ok(dir) => tpm_keys_in_use_in(&dir),
-        Err(e) => tpm::KeepSet::Incomplete(format!("the vault directory did not resolve: {e}")),
-    }
+    let own = match vault_dir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            return tpm::KeepSet::Incomplete(format!("the vault directory did not resolve: {e}"))
+        }
+    };
+    let others = match crate::platform::other_vault_dirs(&own) {
+        Ok(dirs) => dirs,
+        Err(e) => {
+            return tpm::KeepSet::Incomplete(format!(
+                "another installation's vault directory could not be looked for: {e}"
+            ))
+        }
+    };
+    others.iter().fold(tpm_keys_in_use_in(&own), |keep, dir| {
+        keep.and(tpm_keys_in_use_in(dir))
+    })
 }
 
 /// What a survey of the vault directory found: the TPM key names its
@@ -3535,18 +3563,13 @@ mod tests {
     /// `tpm::unseal_supplement` can return on the platform the test is running
     /// on**, which is what makes this an assertion rather than a shrug:
     ///
-    /// * **Windows** — `KeyNotFound` when the key this vault names is not in
-    ///   the store, `NotThisMachine` when it is there and will not unseal the
-    ///   blob. [`TPM_KEY_NAME`] is a fixed fake UUID nothing ever sealed
-    ///   anything under, so a machine with a real TPM answers `KeyNotFound`,
-    ///   and a machine with no TPM fails at `NCryptOpenStorageProvider`, which
-    ///   that function maps to `UnsealFailed` and so to `NotThisMachine`. Both
-    ///   are a binding refusal. `Unavailable` is **not** admitted: on Windows
-    ///   it is reachable only from `TpmError::NotAvailable`, `SealFailed`,
-    ///   `DeleteFailed` or `NotOwned`, none of which an unseal returns, so
-    ///   seeing it would mean the mapping in `vault::error` had moved — and the
-    ///   strict form is deliberate so that it goes red and says so rather than
-    ///   passing quietly on a different error class.
+    /// * **Windows** — `KeyNotFound` on a machine with a working TPM:
+    ///   [`TPM_KEY_NAME`] is a fixed fake UUID nothing ever sealed anything
+    ///   under. `Unavailable` on a machine with no TPM, or one that cannot be
+    ///   used just now, since `BUG-32`; `is_tpm_available` says which of the two
+    ///   this runner is. `NotThisMachine` is **not** admitted: it needs a key of
+    ///   that name to exist, and it was what a machine with no TPM used to be
+    ///   told.
     /// * **Not Windows** — `Unavailable`, and only that: there is no platform
     ///   provider at all and the stub returns `TpmError::NotAvailable`.
     ///
@@ -3585,18 +3608,19 @@ mod tests {
             Err(failure) => {
                 #[cfg(target_os = "windows")]
                 assert!(
-                    matches!(
-                        failure,
-                        UnlockFailure::Hardware(
-                            HardwareFailure::KeyNotFound | HardwareFailure::NotThisMachine(_)
-                        )
-                    ),
+                    match &failure {
+                        UnlockFailure::Hardware(HardwareFailure::KeyNotFound) =>
+                            crate::security::tpm::is_tpm_available(),
+                        UnlockFailure::Hardware(HardwareFailure::Unavailable(_)) => true,
+                        _ => false,
+                    },
                     "`P-09`: a TPM-bound vault this machine cannot unseal must \
-                     be refused as a binding failure \u{2014} `KeyNotFound` or \
-                     `NotThisMachine` \u{2014} and this was {failure:?}. Any \
-                     other class means the refusal came from somewhere other \
-                     than the binding, and the property \u{00a7}5.4 tells the \
-                     user to rely on is not the one being observed here."
+                     be refused as a binding failure \u{2014} `KeyNotFound` where \
+                     there is a TPM to ask, `Unavailable` where there is not \
+                     \u{2014} and this was {failure:?}. Any other class means the \
+                     refusal came from somewhere other than the binding, and the \
+                     property \u{00a7}5.4 tells the user to rely on is not the \
+                     one being observed here."
                 );
                 #[cfg(not(target_os = "windows"))]
                 assert!(

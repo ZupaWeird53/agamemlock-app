@@ -366,6 +366,12 @@ fn restore_with_reencrypt_inner(
         &EncodeOptions::plain(backup_uuid, backup_vault_name),
     )?;
 
+    // `BUG-28`: an interrupted save beside the vault is the user's data too, and
+    // `atomic_write` below stages the restored vault at that very path. Where it
+    // *is* the vault — the live file is missing or cannot be read — it is put in
+    // place first, so that the safety copy is of it and not of a damaged file.
+    let _ = crate::vault::recovery::recover_interrupted_save_in(vault_dir_path);
+
     // Safety backup of the current vault (skipped if none exists yet).
     // Never over an earlier safety copy of the same name — see
     // `storage::copy_to_unclaimed_name`. With no current vault nothing is
@@ -383,6 +389,15 @@ fn restore_with_reencrypt_inner(
     if present {
         safety_path = crate::vault::storage::copy_to_unclaimed_name(&current, &safety_path)
             .map_err(|e| format!("cannot create safety backup: {e}"))?;
+    }
+    // …and one still there waits for an unlock to choose between the two. This
+    // restore is replacing both, so it keeps both.
+    if crate::vault::recovery::holds_an_interrupted_save_in(vault_dir_path) {
+        crate::vault::storage::copy_to_unclaimed_name(
+            &vault_dir_path.join(crate::vault::storage::VAULT_TMP),
+            &safety_backup_path(vault_dir_path),
+        )
+        .map_err(|e| format!("cannot create safety backup: {e}"))?;
     }
 
     // Atomically replace the vault.
@@ -709,6 +724,54 @@ mod tests {
         assert!(err.contains("cannot create safety backup"), "got: {err}");
         assert!(std::fs::symlink_metadata(&live).unwrap().is_symlink());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `BUG-28`: a restore replaces the vault, and what it replaces it keeps —
+    /// an interrupted save beside it included, since the restored vault is staged
+    /// at that very path. With a readable vault in place both are copied aside.
+    /// Where the live file is the scrubbed half of that save, the save is the
+    /// vault: it is what the safety copy holds, and the damage goes to `.bak`.
+    #[test]
+    fn a_restore_keeps_an_interrupted_save() {
+        for live_is_scrubbed in [false, true] {
+            let (dir, vault_data_dir, src_path) =
+                restore_fixture(&format!("keeps_interrupted_{live_is_scrubbed}"));
+            let live_path = vault_data_dir.join(VAULT_FILE);
+            let live = std::fs::read(&live_path).unwrap();
+            let save = encode_vault_with_password(
+                MASTER,
+                &VaultPayload::new(1),
+                &EncodeOptions::plain(TEST_UUID, None),
+            )
+            .unwrap();
+            std::fs::write(vault_data_dir.join(crate::vault::storage::VAULT_TMP), &save).unwrap();
+            if live_is_scrubbed {
+                std::fs::write(&live_path, vec![0u8; live.len()]).unwrap();
+            }
+
+            let safety = restore_at(&vault_data_dir, &src_path, MASTER, MASTER).unwrap();
+
+            let mut kept: Vec<Vec<u8>> = leftover_vault_files_in(&vault_data_dir)
+                .iter()
+                .map(|path| std::fs::read(path).unwrap())
+                .collect();
+            kept.sort();
+            let mut expected = if live_is_scrubbed {
+                vec![vec![0u8; live.len()], save.clone()]
+            } else {
+                vec![live.clone(), save.clone()]
+            };
+            expected.sort();
+            assert!(kept == expected, "scrubbed: {live_is_scrubbed}");
+            let named = std::fs::read(&safety).unwrap();
+            assert!(
+                named == if live_is_scrubbed { save } else { live },
+                "the copy the user is told about is not of their vault"
+            );
+            let restored = decode_vault_real(MASTER, &std::fs::read(&live_path).unwrap()).unwrap();
+            assert_eq!(restored.notes.len(), 2);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     /// With every safety-copy name for this second and the next taken, the

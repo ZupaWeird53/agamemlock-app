@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-22, catalogue — two new keys, `lock_title_not_saved` and `lock_file_window_open`.** What the lock screen says when a lock saved the text being edited but could not use its new title (`BUG-35`), and when the vault locked with one of Windows' file windows still open (`SEC-03`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
+
 **2026-12-21, catalogue — two new keys, `window_failed` and `core_destination_is_vault`.** The message box shown when the application's window cannot be created (`BUG-21`), and the refusal to save a backup or an exchange file over the vault in use (`BUG-22`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
 
 **2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: «Desactivado por defecto; si se activa, oculta la ventana en las capturas.» After: «Activo por defecto; se desactiva en Configuración. Fuera de las capturas.» «Fuera de las capturas» keeps the fact under the row's own label («Sin capturas»); the longer «oculta la ventana en las capturas» did not fit one row beside the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: «Bloqueo de la captura de pantalla, activado por defecto: … AgamemLock pide a Windows que deje su ventana fuera de las capturas, las grabaciones y la pantalla compartida. Puedes desactivarlo en Configuración. …»; and the product feature: «Bloqueo de la captura de pantalla mientras la bóveda está abierta, activado por defecto; se puede desactivar en Configuración». No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -205,7 +207,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 624 keys
+## The catalogue — 626 keys
 
 From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -576,7 +578,9 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `help_about` | About | Acerca de |
 | `help_licences` | Licences | Licencias |
 | `lock_job_incomplete` | The vault was locked. The operation it waited for did not complete. | La bóveda se bloqueó. La operación que esperaba no terminó. |
+| `lock_file_window_open` | The vault was locked while a file window was open. No file was saved or opened. | La bóveda se bloqueó con una ventana de archivos abierta. No se guardó ni se abrió ningún archivo. |
 | `lock_unsaved_not_saved` | Your unsaved changes could not be saved before the vault locked. {reason} | Tus cambios no se pudieron guardar antes de bloquear la bóveda. {reason} |
+| `lock_title_not_saved` | Your text was saved, but the new title was not. {reason} | Tu texto se guardó, pero el título nuevo no. {reason} |
 | `lock_job_incomplete_why` | The vault was locked. The operation it waited for did not complete: {reason} | La bóveda se bloqueó. La operación que esperaba no terminó: {reason} |
 | `wiki_1_title` | Note list | Lista de notas |
 | `wiki_1_1_label` | [+]  New note | [+]  Nota nueva |

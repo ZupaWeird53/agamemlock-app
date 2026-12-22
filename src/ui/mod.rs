@@ -4,7 +4,10 @@
 //! All modules receive a mutable reference to `App` so they can drive
 //! state transitions (e.g. unlock → main, main → lock).
 
+#[cfg(test)]
+mod device_loss;
 pub mod dialogs;
+pub(crate) mod file_window;
 pub(crate) mod frame;
 #[cfg(feature = "frame-trace")]
 pub(crate) mod frame_trace;
@@ -75,10 +78,11 @@ pub(crate) fn forget_every_text_edit_state(ctx: &egui::Context) {
 /// The space is claimed with [`egui::Ui::allocate_space`], which takes the size
 /// literally, and the content is then drawn into that rectangle through a child
 /// `Ui`. The child is clipped to the rectangle, so a slot that is asked to hold
-/// more than it was sized for cannot escape it and push the layout around; what
+/// more than it was sized for cannot escape it and push the layout around. What
 /// stops that from silently truncating a message is
 /// `lock_screen::tests::every_message_fits_the_slot_reserved_for_it`, which lays
-/// out every string these slots can be given and fails if one does not fit.
+/// out every string of ours these slots can be given and fails if one does not
+/// fit, and [`message`] for the ones that carry somebody else's words.
 pub(crate) fn reserved<R>(
     ui: &mut egui::Ui,
     size: egui::Vec2,
@@ -91,6 +95,45 @@ pub(crate) fn reserved<R>(
     // it is painted short rather than over its neighbour.
     child.shrink_clip_rect(rect);
     add_contents(&mut child)
+}
+
+/// `text` in the height `ui` has left, less `keep` for what is drawn under it.
+///
+/// What a [`reserved`] slot draws a message with when the message can carry
+/// words this application did not write: an operating-system error can be any
+/// length, and is in the language Windows is in. The fit tests cannot vouch for
+/// those. The slot used to cut them off, with nothing to show that there was
+/// more (`BUG-37`) — and the part cut off a failed TPM change was the sentence
+/// saying whether the vault is bound now. This is the status bar's rule
+/// (`main_window::render_status_row`): a message that does not fit is ended with
+/// `…`, and the whole of it is shown while the pointer is over it.
+pub(crate) fn message(
+    ui: &mut egui::Ui,
+    text: &str,
+    size: f32,
+    color: egui::Color32,
+    keep: f32,
+) -> egui::Response {
+    let font = egui::FontId::proportional(size);
+    // The height a row really takes: egui rounds it to whole pixels, so the
+    // font's own row height is off by a fraction for each one.
+    let row = ui
+        .fonts_mut(|f| f.layout_no_wrap("M".to_owned(), font.clone(), color))
+        .rect
+        .height();
+    // Half a pixel of tolerance, for a height that is a sum of fractions. One
+    // row whatever the height: a slot is never empty while there is an error.
+    let rows = ((ui.available_height() - keep + 0.5) / row)
+        .floor()
+        .max(1.0);
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, f32::INFINITY);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    // whole and at least one; a window is a few dozen rows tall
+    {
+        job.wrap.max_rows = rows as usize;
+    }
+    // `Label` shows the whole text on hover when the layout ended it early.
+    ui.add(egui::Label::new(job).wrap())
 }
 
 /// Height of `rows` lines of text whose font reports `row_height`.

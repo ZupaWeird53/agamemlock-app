@@ -9,6 +9,8 @@ are kept as written. `I18N-02` stays open until a native speaker has read it.
 
 ## Review
 
+**2026-12-22, catalogue — two new keys, `lock_title_not_saved` and `lock_file_window_open`.** What the lock screen says when a lock saved the text being edited but could not use its new title (`BUG-35`), and when the vault locked with one of Windows' file windows still open (`SEC-03`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
+
 **2026-12-21, catalogue — two new keys, `window_failed` and `core_destination_is_vault`.** The message box shown when the application's window cannot be created (`BUG-21`), and the refusal to save a backup or an exchange file over the vault in use (`BUG-22`). Machine-checked for meaning against the English; terminology from this catalogue; part of the native-speaker review (`I18N-02`).
 
 **2026-12-15, catalogue and Store listing — screen-capture protection on by default (`N3`, owner's decision of that date).** A new vault now starts with screen-capture protection on, and it can be turned off in Settings; every text that said it was off by default now says so. Changed in the catalogue: `wiki_4_9_text` (the Features wiki's Screenshot prevention line). English: "Off by default; when on, captures leave this window out." → "On by default, can be turned off in Settings; left out of captures." Before: «Типово вимкнено; коли ввімкнено, вікна немає в знімках.» After: «Типово ввімкнено; вимикається в Налаштуваннях. Не в знімках.» «Не в знімках» keeps the fact under the row's own label («Захист від знімків»); «вікна немає в знімках» did not fit one row beside the new default and the Settings clause. Changed in the Store listing: the description's screen-capture bullet — now on by default, AgamemLock *asks* Windows to leave its window out (design wording, as the clipboard bullet already said it), and it can be turned off in Settings; the camera and remote-desktop / virtual-machine limits are kept word for word: «Блокування захоплення екрана, типово ввімкнене: … AgamemLock просить Windows не показувати його вікно на знімках і в записах екрана та під час демонстрації екрана. Вимкнути його можна в Налаштуваннях. …»; and the product feature: «Блокування захоплення екрана, поки сховище відкрите: типово ввімкнене, вимикається в Налаштуваннях». No other key changed. Fits measured (`window::tests::every_shipped_language_fits_every_slot`, every Wiki line one row in all six languages); the listing limits by `release::the_store_listing_fits_the_fields_it_is_pasted_into`. Machine-checked for meaning; part of the native-speaker review (`I18N-02`).
@@ -215,7 +217,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 624 keys
+## The catalogue — 626 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -586,7 +588,9 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `help_about` | About | Про програму |
 | `help_licences` | Licences | Ліцензії |
 | `lock_job_incomplete` | The vault was locked. The operation it waited for did not complete. | Сховище заблоковано. Операція, на яку воно чекало, не завершилася. |
+| `lock_file_window_open` | The vault was locked while a file window was open. No file was saved or opened. | Сховище заблоковано, поки було відкрите вікно вибору файлу. Жодного файлу не збережено й не відкрито. |
 | `lock_unsaved_not_saved` | Your unsaved changes could not be saved before the vault locked. {reason} | Незбережені зміни не вдалося зберегти до блокування сховища. {reason} |
+| `lock_title_not_saved` | Your text was saved, but the new title was not. {reason} | Текст збережено, а нову назву — ні. {reason} |
 | `lock_job_incomplete_why` | The vault was locked. The operation it waited for did not complete: {reason} | Сховище заблоковано. Операція, на яку воно чекало, не завершилася: {reason} |
 | `wiki_1_title` | Note list | Список нотаток |
 | `wiki_1_1_label` | [+]  New note | [+]  Нова нотатка |

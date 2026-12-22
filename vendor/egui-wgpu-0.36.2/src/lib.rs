@@ -37,7 +37,7 @@ pub mod capture;
 #[cfg(feature = "winit")]
 pub mod winit;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use epaint::mutex::RwLock;
 
@@ -62,6 +62,10 @@ pub enum WgpuError {
     #[cfg(feature = "winit")]
     #[error(transparent)]
     HandleError(#[from] ::winit::raw_window_handle::HandleError),
+
+    /// AgamemLock patch (BUG-26): see [`RenderState::failure`].
+    #[error("The graphics device stopped working: {0}")]
+    DeviceFailed(String),
 }
 
 /// Runtime-mutable subset of [`WgpuConfiguration`].
@@ -134,6 +138,38 @@ pub struct RenderState {
     ///
     /// Update this to have the surface reconfigured on the next paint.
     pub surface_config: SurfaceConfig,
+
+    /// AgamemLock patch (BUG-26): why this device can no longer be used. Empty
+    /// for as long as it works.
+    ///
+    /// Filled once, by whichever comes first: the device is lost (its driver was
+    /// updated or reset, or the GPU went away), or a wgpu call reports an error.
+    /// Upstream goes on drawing after the first, until a call that cannot be
+    /// answered panics, and lets wgpu panic on the second. In an application
+    /// built with `panic = "abort"` either one ends the process, together with
+    /// whatever the user had not saved. [`winit::Painter`] looks here instead,
+    /// and replaces the device.
+    pub failure: Arc<OnceLock<String>>,
+}
+
+/// AgamemLock patch (BUG-26): has every failure of `device` noted in the cell
+/// this returns, see [`RenderState::failure`].
+fn note_failures_of(device: &wgpu::Device) -> Arc<OnceLock<String>> {
+    let failure = Arc::new(OnceLock::new());
+
+    let lost = Arc::clone(&failure);
+    device.set_device_lost_callback(move |reason, message| {
+        log::error!("The graphics device was lost ({reason:?}): {message}");
+        lost.set(message).ok();
+    });
+
+    let failed = Arc::clone(&failure);
+    device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+        log::error!("wgpu error: {error}");
+        failed.set(error.to_string()).ok();
+    }));
+
+    failure
 }
 
 async fn request_adapter(
@@ -268,6 +304,9 @@ impl RenderState {
 
         log_adapter_info(&adapter.get_info());
 
+        // AgamemLock patch (BUG-26): before anything is made with the device.
+        let failure = note_failures_of(&device);
+
         let surface_formats = {
             profiling::scope!("get_capabilities");
             compatible_surface.map_or_else(
@@ -292,6 +331,7 @@ impl RenderState {
             target_format,
             renderer: Arc::new(RwLock::new(renderer)),
             surface_config: config.surface,
+            failure,
         })
     }
 }

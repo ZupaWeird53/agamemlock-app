@@ -16,6 +16,7 @@ use egui::{Color32, RichText, Stroke, Vec2};
 use crate::app::ActiveDialog;
 use crate::i18n::{core_message, fill, t};
 use crate::notes::model::{MAX_CONTENT_LEN, MAX_TITLE_LEN};
+use crate::ui::file_window::Purpose;
 
 // Sourced from `ui::theme` so the toolbar cannot drift away from the palette
 // the global visuals apply.
@@ -2325,9 +2326,9 @@ fn apply_backup_password(
         return;
     }
 
-    // Cancelling at the picker leaves the dialog open, and the outcome of a
+    // Closing the file window leaves the dialog open, and the outcome of a
     // started job is reported by `finish_backup`.
-    if let Err(e) = start_backup(app, &password) {
+    if let Err(e) = start_backup(app, password) {
         app.backup_pw_error = crate::i18n::fill(t().backup_error, &[("error", &core_message(&e))]);
     }
 }
@@ -2469,25 +2470,20 @@ pub(crate) fn finish_restore_vault(
     }
 }
 
-/// Starts the backup once the password dialog has produced one.
+/// Starts the backup once the password dialog has produced one: asks where it
+/// goes, in a file window that runs beside the application
+/// (`ui::file_window`).
 ///
-/// The file picker stays here: it is a native modal and belongs to the UI
-/// thread. Everything after it — the derivation, the encryption and the write —
-/// is one job.
+/// [`stage_backup`] goes on from the answer. A window the user closes instead
+/// leaves the dialog open, so they can choose again without retyping the
+/// password.
 ///
-/// Returns `Ok(false)` when the user cancelled at the picker, which leaves the
-/// dialog open so they can pick again without retyping the password.
-///
-/// Refuses, before the picker, while another background job is out: see the
+/// Refuses, before the window, while another background job is out: see the
 /// comment on that check.
-///
-/// It no longer spawns the job itself. It draws the recovery code, stages
-/// everything the job needs, and opens the dialog that shows the code;
-/// `start_staged_backup` is what hands the work to the worker once the user has
-/// dismissed it. That is why it takes no `egui::Context` any more — nothing
-/// here needs a repaint, and the dialog it opens is drawn by the ordinary
-/// dispatch on the next frame.
-fn start_backup(app: &mut crate::app::App, password: &str) -> Result<bool, String> {
+fn start_backup(
+    app: &mut crate::app::App,
+    password: zeroize::Zeroizing<String>,
+) -> Result<(), String> {
     // ONE JOB AT A TIME, AND CHECKED BEFORE THE PICKER. `App::pending` holds a
     // single job; every other spawn site checks it before writing that slot, and
     // this one did not. A backup started over a running password change, TPM
@@ -2510,15 +2506,32 @@ fn start_backup(app: &mut crate::app::App, password: &str) -> Result<bool, Strin
         return Err(t().err_backup_job_out.to_string());
     }
 
-    let default_name = crate::backup::restore::default_vault_backup_name();
-    let Some(dest) = rfd::FileDialog::new()
-        .set_file_name(&default_name)
-        .add_filter(t().vault_file_filter, &["agamemlock"])
-        .save_file()
-    else {
-        return Ok(false);
-    };
+    crate::ui::file_window::ask(app, Purpose::Backup { password });
+    Ok(())
+}
 
+/// Goes on with the backup now that the user has chosen where it goes.
+///
+/// It does not spawn the job itself. It draws the recovery code, stages
+/// everything the job needs, and opens the dialog that shows the code;
+/// [`start_staged_backup`] is what hands the work to the worker once the user
+/// has dismissed it — the derivation, the encryption and the write are one job.
+pub(crate) fn stage_backup(
+    app: &mut crate::app::App,
+    password: zeroize::Zeroizing<String>,
+    dest: std::path::PathBuf,
+) {
+    if let Err(e) = try_stage_backup(app, password, dest) {
+        app.backup_pw_error = crate::i18n::fill(t().backup_error, &[("error", &core_message(&e))]);
+    }
+}
+
+/// [`stage_backup`], with what went wrong left to say.
+fn try_stage_backup(
+    app: &mut crate::app::App,
+    password: zeroize::Zeroizing<String>,
+    dest: std::path::PathBuf,
+) -> Result<(), String> {
     // SECURITY: the one place this program makes a second plaintext copy of the
     // whole vault. The worker has to own its payload while the session keeps
     // editing the original; `clone_for_backup` is the only route to one, because
@@ -2559,11 +2572,11 @@ fn start_backup(app: &mut crate::app::App, password: &str) -> Result<bool, Strin
         payload: Box::new(payload),
         vault_uuid,
         vault_name: app.vault_name.clone(),
-        password: zeroize::Zeroizing::new(password.to_owned()),
+        password,
         dest,
     }));
     app.open_dialog(ActiveDialog::BackupRecoveryCode);
-    Ok(true)
+    Ok(())
 }
 
 /// Starts the backup the user has now seen the recovery code for.
@@ -2726,15 +2739,9 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
         );
         return;
     }
-    let picked = rfd::FileDialog::new()
-        .add_filter(t().vault_file_filter, &["agamemlock"])
-        .pick_file();
-    let Some(path) = picked else { return };
-    begin_restore_from(app, &path);
+    crate::ui::file_window::ask(app, Purpose::Restore);
 }
 
-/// Everything `cmd_restore` does once a file has been picked. Split out so the
-/// flow can be exercised without a native file dialog.
 /// `BUG-18`: says a Restore refusal where the user is looking.
 ///
 /// [`begin_restore_from`] reports its refusals — the live vault picked as a
@@ -2743,12 +2750,13 @@ pub(crate) fn cmd_restore(app: &mut crate::app::App) {
 /// status line: picked there, a wrong file did nothing visible at all. On the
 /// lock screen the same sentence goes to its error line, as a restore's own
 /// outcome already does (`set_restore_outcome`).
-fn mirror_on_the_lock_screen(app: &mut crate::app::App) {
+pub(crate) fn mirror_on_the_lock_screen(app: &mut crate::app::App) {
     if app.screen == crate::app::AppScreen::Lock {
         app.lock_error.clone_from(&app.status_message);
     }
 }
 
+/// Goes on with the restore now that the user has chosen a file.
 pub(crate) fn begin_restore_from(app: &mut crate::app::App, path: &std::path::Path) {
     use zeroize::Zeroize;
     let path = path.to_path_buf();
@@ -3476,11 +3484,7 @@ fn cmd_import(app: &mut crate::app::App) {
         return;
     }
 
-    let picked = rfd::FileDialog::new()
-        .add_filter(t().exchange_file_filter, &["agasec"])
-        .pick_file();
-    let Some(path) = picked else { return };
-    import_file_at(app, &path);
+    crate::ui::file_window::ask(app, Purpose::Get);
 }
 
 /// The Get picker's work once a file has been chosen: read it under its own
@@ -3493,9 +3497,6 @@ fn cmd_import(app: &mut crate::app::App) {
 /// password typed for one charged the *live* vault's counter, so a wrong guess
 /// at another file delayed the user's own vault. A backup is opened by
 /// Restore, which charges the backup's own record.
-///
-/// Split from [`cmd_import`] so the part that reads an untrusted file can be
-/// driven without a native file dialog.
 ///
 /// SECURITY (F-06): the read goes through
 /// `backup::secure_exchange::read_file_under_its_cap`, the same reader the
@@ -4815,8 +4816,11 @@ const QUIT_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(
 /// Both callers share the arming instant, so the two routes are one
 /// confirmation rather than two that happen to look alike: a `✕` after a
 /// Ctrl+Q, or the reverse, is the second press.
+///
+/// The answer holds from then on ([`crate::app::App::quit_confirmed`]): a
+/// Ctrl+Q that may go comes back here a frame later, as the close it asked for.
 fn may_quit_now(app: &mut crate::app::App) -> bool {
-    if !app.has_unsaved_changes() {
+    if app.quit_confirmed || !app.has_unsaved_changes() {
         return true;
     }
 
@@ -4825,6 +4829,7 @@ fn may_quit_now(app: &mut crate::app::App) -> bool {
         .is_some_and(|until| std::time::Instant::now() < until);
     if armed {
         app.quit_confirm_until = None;
+        app.quit_confirmed = true;
         return true;
     }
 
@@ -5439,6 +5444,40 @@ mod tests {
         assert!(app.quit_confirm_until.is_none(), "the arming must be spent");
     }
 
+    /// `BUG-38` — two presses of Ctrl+Q close the window over unsaved edits.
+    ///
+    /// The second press only asks for the close; what decides it is the frame
+    /// after, where that request reaches the `✕` guard. The guard found the
+    /// arming spent, took the request for a first press and cancelled it, so the
+    /// window stayed however often Ctrl+Q was pressed. The two halves were each
+    /// tested, and never one after the other.
+    #[test]
+    fn a_second_ctrl_q_closes_the_window_over_unsaved_edits() {
+        fn ctrl_q_frame(
+            ctx: &egui::Context,
+            app: &mut crate::app::App,
+        ) -> Vec<egui::ViewportCommand> {
+            let output = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+                cmd_quit(ui.ctx(), app);
+            }));
+            output.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .clone()
+        }
+
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        assert!(!ctrl_q_frame(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
+        assert!(app.status_message.contains("Unsaved changes"));
+        assert!(ctrl_q_frame(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
+
+        let commands = close_requested_frame(&ctx, &mut app);
+        assert!(
+            !commands.contains(&egui::ViewportCommand::CancelClose),
+            "BUG-38: the close the second Ctrl+Q asked for was refused: {commands:?}"
+        );
+    }
+
     /// …and with nothing unsaved, `✕` closes immediately. The guard is a guard,
     /// not a toll booth — the same thing `cmd_quit` does on an empty editor.
     #[test]
@@ -5584,9 +5623,9 @@ mod tests {
     /// Stages a backup to `dest` exactly as `start_backup` does once the
     /// destination has been chosen, and returns the code it generated.
     ///
-    /// The file picker is a native dialog and cannot be driven from a test, so
-    /// the staging is done here rather than through `start_backup`. Everything
-    /// after it — the dialog, the gate, the job — is the real thing.
+    /// Done here rather than through `start_backup`, for a payload, an identity
+    /// and a code the test knows. Everything after it — the dialog, the gate, the
+    /// job — is the real thing.
     fn stage_a_backup(
         app: &mut crate::app::App,
         dest: &std::path::Path,
@@ -6847,12 +6886,19 @@ mod tests {
         let before_live = std::fs::read(&live_path).unwrap();
         let before_backup = std::fs::read(&backup).unwrap();
 
-        import_file_at(&mut app, &backup);
-        import_file_at(&mut app, &live_path);
+        for picked in [&backup, &live_path] {
+            app.status_message.clear();
+            cmd_import(&mut app);
+            assert!(matches!(
+                crate::ui::file_window::asked_for(&app),
+                Some(Purpose::Get)
+            ));
+            crate::ui::file_window::answer_for_test(&mut app, Some(picked));
+            assert_eq!(app.status_message, t().status_get_vault_file);
+        }
 
         assert_eq!(app.active_dialog, ActiveDialog::None);
         assert!(app.pending.is_none(), "Get started a job for a vault file");
-        assert_eq!(app.status_message, t().status_get_vault_file);
         assert_eq!(std::fs::read(&live_path).unwrap(), before_live);
         assert_eq!(std::fs::read(&backup).unwrap(), before_backup);
         assert_eq!((app.failed_attempts, app.restore_failed_attempts), (0, 0));
@@ -6863,13 +6909,6 @@ mod tests {
                 crate::security::attempts::MachineState::Fresh
             ));
         }
-
-        // …and the picker offers nothing but the exchange format.
-        let code = production_half(include_str!("main_window.rs"));
-        let picker = &code[code.find("fn cmd_import(").unwrap()..];
-        let picker = &picker[..picker.find("\n}").unwrap()];
-        assert!(picker.contains(r#"&["agasec"]"#), "{picker}");
-        assert!(!picker.contains(r#""agamemlock""#), "{picker}");
 
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
@@ -9002,32 +9041,41 @@ mod tests {
         );
     }
 
-    /// Ctrl+Shift+R still runs the restore flow, with the menu item gone.
-    ///
-    /// Read off the dispatcher's source rather than driven, because `cmd_restore`
-    /// opens a native `rfd::FileDialog` before it touches any state and `rfd`
-    /// cannot run headless — the same reason
-    /// `stress::a_top_bar_item_that_replaces_a_dialog_leaves_no_error_behind`
-    /// leaves the restore flow out. What is checked is the wiring the removal
-    /// could have broken: the Ctrl+Shift+R arm is still there, and it still calls
-    /// `cmd_restore`.
+    /// Ctrl+Shift+R still runs the restore flow, with the menu item gone: it
+    /// asks which backup, and the backup's password window follows the answer.
     #[test]
     fn ctrl_shift_r_still_reaches_the_restore_flow() {
-        let source = include_str!("main_window.rs");
-        let body = source
-            .split_once("fn handle_shortcuts")
-            .expect("handle_shortcuts must exist")
-            .1;
-        let body = body.split_once("\nfn ").map_or(body, |(head, _)| head);
-        let arm = body
-            .split_once("consume_physical(ctx, ctrl_shift, egui::Key::R)")
-            .expect("the Ctrl+Shift+R arm is gone from handle_shortcuts")
-            .1;
-        let arm = &arm[..arm.len().min(120)];
-        assert!(
-            arm.contains("cmd_restore(app)"),
-            "Ctrl+Shift+R no longer calls cmd_restore: {arm:?}"
+        let dir = crate::platform::redirect_vault_dir("ctrl_shift_r");
+        let backup = dir.join("backup.agamemlock");
+        let _ = write_backup(&backup);
+        let ctx = crate::app::test_context();
+        let mut app = app_with_note(&ctx, "hello", false);
+        app.opened_from_settings = true;
+        let _ = frame_at(&ctx, &mut app, 0.0, Vec::new());
+        let _ = frame_at(
+            &ctx,
+            &mut app,
+            0.1,
+            vec![egui::Event::Key {
+                key: egui::Key::R,
+                physical_key: Some(egui::Key::R),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+            }],
         );
+        assert!(
+            matches!(
+                crate::ui::file_window::asked_for(&app),
+                Some(Purpose::Restore)
+            ),
+            "Ctrl+Shift+R no longer reaches the restore flow"
+        );
+        assert_eq!(app.active_dialog, ActiveDialog::None);
+        crate::ui::file_window::answer_for_test(&mut app, Some(&backup));
+        assert_eq!(app.active_dialog, ActiveDialog::RestorePassword);
+        assert!(!app.opened_from_settings, "Back would lead to Settings");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
         assert!(
             dispatched_keys().contains(&"Ctrl+Shift+R".to_string()),
             "Ctrl+Shift+R left the dispatch table"
@@ -11699,7 +11747,7 @@ mod tests {
                 |a| a.section_names_buf[0].is_empty(),
             ),
         ];
-        let routes: [(&str, Route); 9] = [
+        let routes: [(&str, Route); 10] = [
             ("replaced by another flow", |a| {
                 a.open_dialog(ActiveDialog::Help);
             }),
@@ -11708,6 +11756,9 @@ mod tests {
             ("Exchange → Send", |a| {
                 apply_topbar_action(a, TopbarAction::Send);
             }),
+            ("Exchange → Get", |a| {
+                apply_topbar_action(a, TopbarAction::Get);
+            }),
             ("Exchange → Contacts", |a| {
                 apply_topbar_action(a, TopbarAction::Identity(crate::app::IdentityTab::Contacts));
             }),
@@ -11715,9 +11766,7 @@ mod tests {
                 apply_topbar_action(a, TopbarAction::AddContact);
             }),
             ("closed", crate::app::App::close_dialog),
-            // The other trigger's window. Never Exchange → Get for this: Get
-            // opens the native file picker, which returns at once off Windows
-            // and on a Windows runner waits for a click that never comes.
+            // The other trigger's window.
             ("another trigger", |a| {
                 let other = match a.active_dialog.flow().map(crate::app::WindowFlow::family) {
                     Some(crate::app::WindowFamily::Exchange) => TopbarAction::Settings,
@@ -12456,16 +12505,17 @@ mod tests {
             "msg" | "e.to_string()" | "core_message(&e)" | "refused.to_string()" | "status" => {
                 Vec::new()
             }
+            // `BUG-27`: why the save at the end of a Windows session failed —
+            // the message that save had put on the status line itself, whose
+            // callers are enumerated.
+            "why" => Vec::new(),
             // `BUG-17`: a failed backup reported on the status line; the
             // error itself is an operating-system one, exempt as `msg` is.
             "backup_failed" => vec![fixed_part(crate::i18n::t().backup_error)],
-            "save_exchange_file(&path, &bytes, &contact.name)" => vec![
-                fixed_part("Sent to {contact_name} \u{2014} file saved."),
-                fixed_part("Failed to save: {e}"),
-                fixed_part(
-                    "Failed to save: {e} Nothing was written \u{2014} any file already \
-                     at that path is unchanged.",
-                ),
+            "identity_dialog::save_exchange_file(&path, &file, &contact)" => vec![
+                fixed_part(t().send_sent),
+                fixed_part(t().send_failed_save),
+                fixed_part(t().send_failed_nothing_written),
             ],
             _ => return None,
         })

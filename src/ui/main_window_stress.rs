@@ -279,9 +279,9 @@ type ReplacingControl = (&'static str, fn(&mut crate::app::App), ActiveDialog);
 /// Backup and Restore are no longer top-bar items at all — they are Security
 /// panel rows and keyboard shortcuts — so neither is in the table. The backup
 /// flow is still checked, after the loop, through the function both of its
-/// routes call; the restore flow opens a native file picker before it touches
-/// any state and `rfd` cannot run headless, so its dialog is opened by
-/// `begin_restore_from`, which goes through the same `App::open_dialog`.
+/// routes call; the restore flow opens its dialog only once a file has been
+/// chosen, in `begin_restore_from`, which goes through the same
+/// `App::open_dialog`.
 ///
 /// Four of the eight used to be Security *menu* items and are now rows of the
 /// Settings, which the trigger opens directly. They are driven here
@@ -527,49 +527,11 @@ fn every_spawn_site_checks_for_a_job_out() {
     );
 }
 
-/// G-03: the check that refuses a backup while a job is out sits **in front of**
-/// `start_backup`'s file picker.
-///
-/// Read off the function's own source, line by line, because the order is the
-/// point and no headless test can reach the picker to observe it: `rfd` needs a
-/// desktop. Behind the picker, the guard would refuse a backup only after the
-/// user had chosen a destination for it.
-#[test]
-fn the_backup_guard_sits_in_front_of_the_file_picker() {
-    let lines = production_lines(include_str!("main_window.rs"));
-    let start = lines
-        .iter()
-        .position(|l| l.starts_with("fn start_backup("))
-        .expect("start_backup is not a top-level fn any more");
-    let body = &lines[start..];
-    let end = body
-        .iter()
-        .position(|l| *l == "}")
-        .expect("start_backup has no closing brace");
-    let line_of = |needle: &str| {
-        body[..end]
-            .iter()
-            .position(|l| l.contains(needle))
-            .unwrap_or_else(|| panic!("start_backup no longer contains {needle:?}"))
-    };
-    assert!(
-        line_of("app.pending.is_some()") < line_of("rfd::FileDialog"),
-        "G-03: the job-out check is behind the file picker, so a refused backup \
-         still costs the user a destination"
-    );
-}
-
 /// G-03: a backup attempted while a real password change is running is refused,
 /// and the change keeps its outcome.
 ///
-/// **Restated for the guard's new position.** This pin used to replicate the
-/// spawn statement that follows `start_backup`'s file picker, because `rfd`
-/// cannot run headless and the guard, had there been one, would have sat behind
-/// it. The guard is now in front of the picker, so the real path can be driven
-/// end to end: `apply_backup_password` with a valid password calls the real
-/// `start_backup`, which refuses and returns before `rfd` is reached. Nothing is
-/// replicated here any more. The picker's position is pinned separately, by
-/// `the_backup_guard_sits_in_front_of_the_file_picker`.
+/// Refused **before** Windows is asked for a file: behind that window, the guard
+/// would refuse a backup only after the user had chosen a destination for it.
 ///
 /// Both ways in are checked: `cmd_backup`, which both routes that reach the flow
 /// run — Settings → [Backup vault] and Ctrl+Shift+B — and which turns the
@@ -615,6 +577,10 @@ fn a_backup_over_a_running_job_is_refused_and_that_job_keeps_its_outcome() {
             &[("error", &crate::i18n::t().err_backup_job_out)]
         ),
         "G-03: the refusal is not in the dialog the user is looking at"
+    );
+    assert!(
+        crate::ui::file_window::asked_for(&app).is_none(),
+        "G-03: a refused backup still costs the user a destination"
     );
     assert_eq!(
         app.busy(),
@@ -805,12 +771,13 @@ fn a_backup_over_any_running_job_is_refused_and_that_job_still_reports() {
 /// password policy — are what refuse, in their own words, with no mention of
 /// another operation.
 ///
-/// It deliberately stops short of a password that passes both: that is the one
-/// path that reaches `rfd::FileDialog`, which cannot run headless. Everything
-/// past the picker is `finish_backup`'s, which `main_window`'s own tests cover
-/// and which this change does not touch.
+/// A password that passes both asks where the backup goes. Closing that window
+/// leaves the dialog as it was; a file chosen in it stages the backup for that
+/// file and shows its recovery code.
 #[test]
 fn a_backup_with_no_job_out_is_refused_by_nothing_but_its_own_checks() {
+    use crate::ui::file_window::{answer_for_test, asked_for};
+
     let dir = crate::platform::redirect_vault_dir("s3_backup_no_job");
     let ctx = crate::app::test_context();
     let mut app = crate::app::App::with_context(&ctx, None);
@@ -835,6 +802,29 @@ fn a_backup_with_no_job_out_is_refused_by_nothing_but_its_own_checks() {
         app.backup_pw_error
     );
     assert!(app.pending.is_none(), "a job was started");
+    assert!(asked_for(&app).is_none(), "a refused password asks nothing");
+
+    app.backup_pw_error.clear();
+    let submit = |app: &mut crate::app::App| {
+        apply_backup_password(app, Ok((BACKUP_PW.to_string(), BACKUP_PW.to_string())));
+        assert!(matches!(asked_for(app), Some(Purpose::Backup { .. })));
+        assert_eq!(app.active_dialog, ActiveDialog::BackupPassword);
+    };
+    submit(&mut app);
+    answer_for_test(&mut app, None);
+    assert_eq!(app.active_dialog, ActiveDialog::BackupPassword);
+    assert_eq!(app.backup_pw_error, "");
+    assert!(app.backup_staged.is_none());
+
+    submit(&mut app);
+    let dest = dir.join("elsewhere.agamemlock");
+    answer_for_test(&mut app, Some(&dest));
+    assert_eq!(app.active_dialog, ActiveDialog::BackupRecoveryCode);
+    assert!(app.backup_recovery_code.is_some() && !app.backup_code_saved);
+    let staged = app.backup_staged.as_ref().expect("nothing was staged");
+    assert_eq!(staged.dest, dest);
+    assert_eq!(staged.password.as_str(), BACKUP_PW);
+    assert!(!dest.exists(), "a backup nobody has seen the code of");
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
@@ -1745,4 +1735,224 @@ fn a_capture_setting_that_cannot_be_saved_is_left_unchanged() {
     assert_eq!(app.capture_dialog_error, crate::i18n::t().capture_not_saved);
 
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+// ── `BUG-27`, `BUG-35`: the saves made with nobody there ─────────────────────
+
+/// One pass of `App::logic` as eframe runs it, and what it asked of the window.
+///
+/// `logic` is the half of a frame that also runs on a minimised window, and the
+/// half the hook on the window procedure runs when Windows reports something
+/// about the session.
+fn logic_pass(ctx: &egui::Context, app: &mut crate::app::App) -> Vec<egui::ViewportCommand> {
+    let mut frame = eframe::Frame::_new_kittest();
+    let output = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+        eframe::App::logic(app, ui.ctx(), &mut frame);
+    }));
+    output
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|v| v.commands.clone())
+        .unwrap_or_default()
+}
+
+/// The title and the text of the first note in the vault on disk, read under
+/// `password`.
+fn note_on_disk(dir: &std::path::Path, password: &[u8]) -> (String, String) {
+    let bytes = std::fs::read(dir.join(VAULT_FILE)).unwrap();
+    let Ok(crate::vault::storage::UnlockResult::Real { payload, .. }) =
+        decode_for_stress(password, &bytes)
+    else {
+        panic!("the vault on disk did not open")
+    };
+    (
+        payload.notes[0].title.clone(),
+        payload.notes[0].content.clone(),
+    )
+}
+
+/// Opens the first note in the editor and types `text` over its content.
+fn edit_the_first_note(app: &mut crate::app::App, text: &str) {
+    let id = app.vault.as_ref().unwrap().notes[0].id;
+    select_note_now(app, id);
+    cmd_edit(app);
+    text.clone_into(&mut app.edit_buffer);
+    assert!(app.has_unsaved_changes());
+}
+
+/// `BUG-27`: a shutdown, a restart or a sign-out with an edit in the editor
+/// writes the edit, seals the vault and closes the window — in the one frame
+/// Windows is waiting for.
+#[test]
+fn the_end_of_the_windows_session_saves_the_edit_and_closes() {
+    let (ctx, mut app, dir) = unlocked("session_end_saves");
+    edit_the_first_note(&mut app, "typed and not saved");
+    assert!(
+        logic_pass(&ctx, &mut app).is_empty() && app.vault.is_some(),
+        "the session ended with nobody saying so"
+    );
+
+    crate::security::session_lock::signal_session_end_for_test();
+    let commands = logic_pass(&ctx, &mut app);
+    assert_eq!(note_on_disk(&dir, PASS).1, "typed and not saved");
+    assert!(app.vault.is_none(), "the vault was left open");
+    assert_eq!(app.screen, crate::app::AppScreen::Lock);
+    assert!(
+        commands.contains(&egui::ViewportCommand::Close),
+        "the window was not closed: {commands:?}"
+    );
+
+    // Once: a session that did not end after all goes on being usable.
+    assert!(!logic_pass(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …with nothing open there is nothing to save, and the window still closes:
+/// Windows asks an application it is updating to go away.
+#[test]
+fn the_end_of_the_windows_session_closes_a_locked_window() {
+    let _dir = crate::platform::redirect_vault_dir("session_end_locked");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    crate::security::session_lock::signal_session_end_for_test();
+    assert!(logic_pass(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
+}
+
+/// …with a password change on the worker, the change lands first and the edit is
+/// written after it, under the new password: the job holds the vault until it
+/// reports, and no later frame is coming to hear it.
+#[test]
+fn the_end_of_the_windows_session_waits_for_the_job_and_then_saves() {
+    let (ctx, mut app, dir) = unlocked("session_end_with_a_job");
+    edit_the_first_note(&mut app, "typed during the change");
+    pass_str().clone_into(&mut app.change_pwd_current);
+    OTHER.clone_into(&mut app.change_pwd_new);
+    OTHER.clone_into(&mut app.change_pwd_confirm);
+    apply_password_change(&ctx, &mut app).expect("the change is submitted");
+    assert!(app.pending.is_some(), "the real job is out");
+
+    crate::security::session_lock::signal_session_end_for_test();
+    let commands = logic_pass(&ctx, &mut app);
+    if app.pending.is_some() {
+        // A machine slow enough to outlast the bounded wait: the lock is still
+        // asked for, and completes when the job reports. Nothing was closed over
+        // a write in flight.
+        assert_eq!(app.screen, crate::app::AppScreen::Locking);
+        assert!(!commands.contains(&egui::ViewportCommand::Close));
+        app.settle_pending_job(&ctx);
+    } else {
+        assert!(commands.contains(&egui::ViewportCommand::Close));
+    }
+    assert!(app.vault.is_none());
+    assert_eq!(
+        note_on_disk(&dir, OTHER.as_bytes()).1,
+        "typed during the change"
+    );
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and when the edit cannot be written, nothing is torn down and nothing is
+/// closed: the same message closes one application for an update, with the user
+/// still there to be told.
+#[test]
+fn the_end_of_the_windows_session_keeps_an_edit_it_cannot_write() {
+    let (ctx, mut app, dir) = unlocked("session_end_unwritable");
+    edit_the_first_note(&mut app, "nowhere to go");
+    // The session's file lock first, as in the tests above.
+    drop(app.take_vault_file_lock());
+    std::fs::remove_file(dir.join(VAULT_FILE)).unwrap();
+
+    crate::security::session_lock::signal_session_end_for_test();
+    let commands = logic_pass(&ctx, &mut app);
+    assert!(
+        !commands.contains(&egui::ViewportCommand::Close),
+        "the window was closed over an edit that is nowhere else"
+    );
+    assert!(app.vault.is_some());
+    assert_eq!(app.edit_buffer, "nowhere to go");
+    assert!(
+        !app.status_message.is_empty(),
+        "and nothing said why it is still open"
+    );
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-26`: a window that ends without anybody closing it — eframe gives it up
+/// when no graphics device can be had — leaves the edit in the vault.
+#[test]
+fn a_window_that_ends_on_its_own_saves_the_edit() {
+    let (_ctx, mut app, dir) = unlocked("window_gone");
+    edit_the_first_note(&mut app, "typed when the display went");
+    eframe::App::on_exit(&mut app);
+    assert_eq!(note_on_disk(&dir, PASS).1, "typed when the display went");
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and one the user has left on purpose, told about the edit and pressing
+/// Ctrl+Q again, does not write what they chose to leave behind.
+#[test]
+fn a_confirmed_quit_does_not_save_the_edit() {
+    let (ctx, mut app, dir) = unlocked("quit_confirmed");
+    let before = note_on_disk(&dir, PASS);
+    edit_the_first_note(&mut app, "thrown away on purpose");
+    cmd_quit(&ctx, &mut app);
+    assert!(!app.quit_confirmed, "one press is only the question");
+    cmd_quit(&ctx, &mut app);
+    eframe::App::on_exit(&mut app);
+    assert_eq!(note_on_disk(&dir, PASS), before);
+
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-35`: a title the vault refuses — an empty box, or the name of another
+/// note — does not take the text with it when the vault locks itself. The note
+/// keeps the title it had, and the lock screen says so.
+#[test]
+fn a_title_that_cannot_be_used_does_not_cost_the_text_at_a_lock() {
+    for (what, title, why) in [
+        (
+            "an empty title",
+            "   ",
+            crate::notes::model::NoteError::TitleEmpty,
+        ),
+        (
+            "another note's title",
+            "second",
+            crate::notes::model::NoteError::DuplicateTitle,
+        ),
+    ] {
+        let (ctx, mut app, dir) = unlocked("lock_with_a_refused_title");
+        app.vault
+            .as_mut()
+            .unwrap()
+            .add_note([0xB2; 16], "Second", "x", 1)
+            .unwrap();
+        edit_the_first_note(&mut app, "an hour of typing");
+        title.clone_into(&mut app.edit_title_buffer);
+
+        // [Save] still stops: the user is there to correct the title.
+        cmd_save(&mut app);
+        assert!(app.edit_mode, "{what}: [Save] went through");
+        assert_eq!(app.edit_title_buffer, title, "{what}: [Save] changed it");
+
+        crate::security::session_lock::signal_session_lock_for_test();
+        let _ = logic_pass(&ctx, &mut app);
+        assert!(app.vault.is_none(), "{what}: the vault did not lock");
+        assert_eq!(
+            note_on_disk(&dir, PASS),
+            ("Fixture A".to_owned(), "an hour of typing".to_owned()),
+            "{what}: the text went with the title"
+        );
+        assert_eq!(
+            app.lock_error,
+            crate::i18n::fill(crate::i18n::t().lock_title_not_saved, &[("reason", &why)]),
+            "{what}: nothing said what became of the title"
+        );
+
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
 }

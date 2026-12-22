@@ -920,6 +920,21 @@ impl Renderer {
         paint_jobs: &[epaint::ClippedPrimitive],
         screen_descriptor: &ScreenDescriptor,
     ) -> Vec<wgpu::CommandBuffer> {
+        self.try_update_buffers(device, queue, encoder, paint_jobs, screen_descriptor)
+            .expect("Failed to create a staging buffer for the vertex or index data")
+    }
+
+    /// AgamemLock patch (BUG-26): [`Self::update_buffers`] that returns `None`
+    /// where upstream panics, which is what a lost device leads to: no staging
+    /// buffer can be made for it. [`Self::render`] must not be called then.
+    pub fn try_update_buffers(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        paint_jobs: &[epaint::ClippedPrimitive],
+        screen_descriptor: &ScreenDescriptor,
+    ) -> Option<Vec<wgpu::CommandBuffer>> {
         profiling::function_scope!();
 
         let screen_size_in_points = screen_descriptor.screen_size_in_points();
@@ -981,11 +996,12 @@ impl Renderer {
             );
 
             let Some(mut index_buffer_staging) = index_buffer_staging else {
-                panic!(
+                log::error!(
                     "Failed to create staging buffer for index data. Index count: {index_count}. Required index buffer size: {required_index_buffer_size}. Actual size {} and capacity: {} (bytes)",
                     self.index_buffer.buffer.size(),
                     self.index_buffer.capacity
                 );
+                return None;
             };
 
             let mut index_offset = 0;
@@ -1027,11 +1043,12 @@ impl Renderer {
             );
 
             let Some(mut vertex_buffer_staging) = vertex_buffer_staging else {
-                panic!(
+                log::error!(
                     "Failed to create staging buffer for vertex data. Vertex count: {vertex_count}. Required vertex buffer size: {required_vertex_buffer_size}. Actual size {} and capacity: {} (bytes)",
                     self.vertex_buffer.buffer.size(),
                     self.vertex_buffer.capacity
                 );
+                return None;
             };
 
             let mut vertex_offset = 0;
@@ -1076,7 +1093,7 @@ impl Renderer {
             }
         }
 
-        user_cmd_bufs
+        Some(user_cmd_bufs)
     }
 }
 

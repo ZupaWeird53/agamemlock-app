@@ -74,13 +74,16 @@ use std::fmt;
 #[derive(Debug)]
 #[allow(dead_code)] // variants constructed only in Windows cfg blocks
 pub enum TpmError {
-    /// TPM 2.0 Platform Crypto Provider is not available on this machine.
+    /// The TPM cannot be used: this machine has none, it is switched off, it is
+    /// refusing work for the moment, or a Windows service in front of it is not
+    /// running. Says nothing about any key — see [`the_tpm_is_unusable`].
     NotAvailable,
     /// The NCrypt key with the given name was not found.
     KeyNotFound,
     /// Seal (encrypt) operation failed.
     SealFailed(String),
-    /// Unseal (decrypt) operation failed (wrong machine / TPM cleared).
+    /// Unseal (decrypt) operation failed on a TPM that works (wrong machine /
+    /// TPM cleared).
     UnsealFailed(String),
     /// Delete key operation failed.
     DeleteFailed(String),
@@ -113,6 +116,47 @@ impl fmt::Display for TpmError {
 }
 
 impl std::error::Error for TpmError {}
+
+/// Whether an NCrypt status says that the TPM, or a service in front of it,
+/// cannot be used — as opposed to saying something about the key or the blob.
+///
+/// `BUG-32`. A TPM switched off by a firmware update, one in its time-out after
+/// wrong PINs elsewhere, one still testing itself, and a stopped TPM Base Services
+/// were all reported as "bound to a different machine", or as a key that is gone
+/// so that "this vault cannot be recovered". Both read as an instruction to give
+/// up a vault that opens again as soon as the TPM does. Only a status that is
+/// about the key may say that.
+///
+/// The codes are the ones `winerror.h` names for exactly these states ("COM Error
+/// Codes (TPM, PLA, FVE)" on learn.microsoft.com, and the `NTE_*` codes of the
+/// NCrypt functions). A code that is not listed is reported as it always was.
+#[allow(dead_code)] // called from Windows-only cfg blocks and tests
+fn the_tpm_is_unusable(status: i32) -> bool {
+    matches!(
+        status.cast_unsigned(),
+        // NTE_NO_MEMORY, NTE_DEVICE_NOT_READY, NTE_DEVICE_NOT_FOUND
+        0x8009_000E | 0x8009_0030 | 0x8009_0035
+        // TPM_E_DEACTIVATED, _DISABLED, _FAILEDSELFTEST, _IOERROR
+        | 0x8028_0006 | 0x8028_0007 | 0x8028_001C | 0x8028_001F
+        // TPM_20_E_INITIALIZE, _FAILURE, _DISABLED, _REBOOT, _NEEDS_TEST
+        | 0x8028_0100 | 0x8028_0101 | 0x8028_0120 | 0x8028_0130 | 0x8028_0153
+        // TPM_E_COMMAND_BLOCKED; TPM_E_RETRY, _NEEDS_SELFTEST, _DOING_SELFTEST,
+        // _DEFEND_LOCK_RUNNING
+        | 0x8028_0400 | 0x8028_0800..=0x8028_0803
+        // The TPM 2.0 "warnings": out of room, testing, retry, TPM_20_E_LOCKOUT
+        | 0x8028_0901..=0x8028_0923
+        // Every TBS_E_*: TPM Base Services stopped, disabled, or finding no TPM
+        | 0x8028_4001..=0x8028_4016
+        // TPM_E_PCP_DEVICE_NOT_READY, TPM_E_PCP_AUTHENTICATION_IGNORED,
+        // TPM_E_LOCKED_OUT, TPM_E_PCP_KEY_HANDLE_INVALIDATED,
+        // TPM_E_PROVISIONING_INCOMPLETE
+        | 0x8029_0401 | 0x8029_0409 | 0x8029_041B | 0x8029_0422 | 0x8029_0600
+        // E_OUTOFMEMORY; the key isolation service disabled, gone or too busy to
+        // answer: ERROR_SERVICE_DISABLED, RPC_S_SERVER_UNAVAILABLE,
+        // RPC_S_SERVER_TOO_BUSY, RPC_S_CALL_FAILED, RPC_S_CALL_FAILED_DNE
+        | 0x8007_000E | 0x8007_0422 | 0x8007_06BA | 0x8007_06BB | 0x8007_06BE | 0x8007_06BF
+    )
+}
 
 /// Returns `true` when `id` has the shape of a UUID v4 string (8-4-4-4-12
 /// lower-hex groups). This is the only format AgamemLock writes into the vault
@@ -293,12 +337,12 @@ pub fn seal_supplement(vault_key_id: &str, supplement: &[u8; 32]) -> Result<Vec<
         )
     };
 
-    if create_result.is_err() {
+    if let Err(e) = create_result {
         unsafe {
             let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
         }
         return Err(TpmError::SealFailed(format!(
-            "NCryptCreatePersistedKey: {create_result:?}"
+            "NCryptCreatePersistedKey: {e}"
         )));
     }
 
@@ -312,25 +356,23 @@ pub fn seal_supplement(vault_key_id: &str, supplement: &[u8; 32]) -> Result<Vec<
             NCRYPT_FLAGS(0),
         )
     };
-    if set_result.is_err() {
+    if let Err(e) = set_result {
         unsafe {
             let _ = NCryptFreeObject(NCRYPT_HANDLE(key.0));
             let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
         }
         return Err(TpmError::SealFailed(format!(
-            "NCryptSetProperty(length): {set_result:?}"
+            "NCryptSetProperty(length): {e}"
         )));
     }
 
     let finalize_result = unsafe { NCryptFinalizeKey(key, NCRYPT_FLAGS(0)) };
-    if finalize_result.is_err() {
+    if let Err(e) = finalize_result {
         unsafe {
             let _ = NCryptFreeObject(NCRYPT_HANDLE(key.0));
             let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
         }
-        return Err(TpmError::SealFailed(format!(
-            "NCryptFinalizeKey: {finalize_result:?}"
-        )));
+        return Err(TpmError::SealFailed(format!("NCryptFinalizeKey: {e}")));
     }
 
     // Nothing is tagged here. The key's own name carries the ownership proof,
@@ -357,13 +399,13 @@ pub fn seal_supplement(vault_key_id: &str, supplement: &[u8; 32]) -> Result<Vec<
             NCRYPT_PAD_OAEP_FLAG,
         )
     };
-    if size_result.is_err() {
+    if let Err(e) = size_result {
         unsafe {
             let _ = NCryptFreeObject(NCRYPT_HANDLE(key.0));
             let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
         }
         return Err(TpmError::SealFailed(format!(
-            "NCryptEncrypt (size query): {size_result:?}"
+            "NCryptEncrypt (size query): {e}"
         )));
     }
 
@@ -415,22 +457,26 @@ pub fn seal_supplement(_vault_key_id: &str, _supplement: &[u8; 32]) -> Result<Ve
 /// miss it and report the vault as hardware-bound to another machine. Since
 /// that vault cannot be decrypted without its key, falling back to the machine
 /// store is the difference between opening it and losing it. Reading a machine
-/// key needs no administrator rights; if the key is genuinely absent both
-/// opens fail and the caller reports `KeyNotFound` exactly as before.
+/// key needs no administrator rights.
 ///
-/// Returns `None` when the key is in neither store. The caller owns the
-/// returned handle and must free it.
+/// The caller owns the returned handle and must free it.
+///
+/// # Errors
+/// [`TpmError::KeyNotFound`] when the key is in neither store, and
+/// [`TpmError::NotAvailable`] when a store could not be asked (`BUG-32`): a key
+/// that was not looked for is not a key that is gone.
 #[cfg(target_os = "windows")]
 fn open_persisted_key(
     prov: windows::Win32::Security::Cryptography::NCRYPT_PROV_HANDLE,
     key_name: &str,
-) -> Option<windows::Win32::Security::Cryptography::NCRYPT_KEY_HANDLE> {
+) -> Result<windows::Win32::Security::Cryptography::NCRYPT_KEY_HANDLE, TpmError> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Security::Cryptography::{
         NCryptOpenKey, CERT_KEY_SPEC, NCRYPT_FLAGS, NCRYPT_KEY_HANDLE, NCRYPT_MACHINE_KEY_FLAG,
     };
 
     let key_name_w = HSTRING::from(key_name);
+    let mut why = TpmError::KeyNotFound;
 
     for flags in [NCRYPT_FLAGS(0), NCRYPT_FLAGS(NCRYPT_MACHINE_KEY_FLAG.0)] {
         let mut key = NCRYPT_KEY_HANDLE::default();
@@ -443,17 +489,23 @@ fn open_persisted_key(
                 flags,
             )
         };
-        if result.is_ok() {
-            return Some(key);
+        match result {
+            Ok(()) => return Ok(key),
+            Err(e) if the_tpm_is_unusable(e.code().0) => {
+                eprintln!("[debug] the TPM key store cannot be asked: {e}");
+                why = TpmError::NotAvailable;
+            }
+            Err(_) => {}
         }
     }
-    None
+    Err(why)
 }
 
 /// Opens the TPM key `vault_key_id` names, decrypts `blob`, returns the 32-byte
 /// supplement. Returns `TpmError::KeyNotFound` if the key does not exist.
 /// Returns `TpmError::UnsealFailed` if decryption fails (wrong machine / TPM
-/// cleared).
+/// cleared). Returns `TpmError::NotAvailable` when it is the TPM that failed and
+/// not the key — [`the_tpm_is_unusable`], or no provider to open at all.
 ///
 /// COMPATIBILITY — **two names are tried, in this order:**
 ///
@@ -481,19 +533,27 @@ pub fn unseal_supplement(vault_key_id: &str, blob: &[u8]) -> Result<[u8; 32], Tp
     use zeroize::Zeroize;
 
     let mut prov = NCRYPT_PROV_HANDLE::default();
-    unsafe { NCryptOpenStorageProvider(&raw mut prov, MS_PLATFORM_CRYPTO_PROVIDER, 0) }
-        .map_err(|e| TpmError::UnsealFailed(format!("NCryptOpenStorageProvider: {e}")))?;
+    if let Err(e) =
+        unsafe { NCryptOpenStorageProvider(&raw mut prov, MS_PLATFORM_CRYPTO_PROVIDER, 0) }
+    {
+        eprintln!("[debug] the TPM provider cannot be opened: {e}");
+        return Err(TpmError::NotAvailable);
+    }
 
     // The store name first, the bare id second — see the doc comment above for
     // why the legacy name is still tried and why only this function tries it.
-    let key = open_persisted_key(prov, &store_name(vault_key_id))
-        .or_else(|| open_persisted_key(prov, vault_key_id));
-
-    let Some(key) = key else {
-        unsafe {
-            let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
+    let opened = match open_persisted_key(prov, &store_name(vault_key_id)) {
+        Err(TpmError::KeyNotFound) => open_persisted_key(prov, vault_key_id),
+        opened => opened,
+    };
+    let key = match opened {
+        Ok(key) => key,
+        Err(e) => {
+            unsafe {
+                let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
+            }
+            return Err(e);
         }
-        return Err(TpmError::KeyNotFound);
     };
 
     let oaep_padding = BCRYPT_OAEP_PADDING_INFO {
@@ -524,8 +584,12 @@ pub fn unseal_supplement(vault_key_id: &str, blob: &[u8]) -> Result<[u8; 32], Tp
     // SECURITY: `plaintext` is the TPM-sealed supplement — half of the vault's
     // encryption key. Both error paths below used to drop the buffer with its
     // bytes intact; every success path already zeroizes it in the caller.
-    if dec_result.is_err() {
+    if let Err(e) = dec_result {
         plaintext.zeroize();
+        eprintln!("[debug] the TPM did not unseal: {e}");
+        if the_tpm_is_unusable(e.code().0) {
+            return Err(TpmError::NotAvailable);
+        }
         return Err(TpmError::UnsealFailed(
             "Decryption failed — wrong machine or TPM cleared".to_string(),
         ));
@@ -633,20 +697,21 @@ pub fn delete_tpm_key(vault_key_id: &str) -> Result<(), TpmError> {
         let _ = NCryptFreeObject(NCRYPT_HANDLE(prov.0));
     }
 
-    let Some(key) = key else {
+    let key = match key {
+        Ok(key) => key,
         // Key already gone — idempotent
-        return Ok(());
+        Err(TpmError::KeyNotFound) => return Ok(()),
+        // Not looked for is not gone: the key is still there (`BUG-32`).
+        Err(e) => return Err(TpmError::DeleteFailed(format!("NCryptOpenKey: {e}"))),
     };
 
     // NCryptDeleteKey frees the key handle on success
     let del_result = unsafe { NCryptDeleteKey(key, 0) };
-    if del_result.is_err() {
+    if let Err(e) = del_result {
         unsafe {
             let _ = NCryptFreeObject(NCRYPT_HANDLE(key.0));
         }
-        return Err(TpmError::DeleteFailed(format!(
-            "NCryptDeleteKey: {del_result:?}"
-        )));
+        return Err(TpmError::DeleteFailed(format!("NCryptDeleteKey: {e}")));
     }
 
     Ok(())
@@ -812,6 +877,19 @@ pub enum KeepSet {
 }
 
 impl KeepSet {
+    /// The keep-set of two folders: a key either of them names is needed, and
+    /// when either could not be accounted for, neither can the two together.
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Surveyed(mut names), Self::Surveyed(more)) => {
+                names.extend(more);
+                Self::Surveyed(names)
+            }
+            (Self::Incomplete(why), _) | (_, Self::Incomplete(why)) => Self::Incomplete(why),
+        }
+    }
+
     /// Whether the key `vault_key_id` names must survive the sweep.
     ///
     /// Takes a **vault key id**, never a store name. A store name passed here
@@ -888,20 +966,21 @@ fn sweep_unreferenced_keys(keep: &KeepSet) -> (usize, Vec<String>) {
             continue;
         }
         match open_persisted_key(prov, &store_name(&vault_key_id)) {
-            None => {
+            Err(TpmError::KeyNotFound) => {
                 // Key already gone — count as deleted
                 deleted += 1;
             }
-            Some(key) => {
+            Err(e) => errors.push(format!("Failed to open an orphan key: {e}")),
+            Ok(key) => {
                 // NCryptDeleteKey frees the handle on success
                 let del_result = unsafe { NCryptDeleteKey(key, 0) };
-                if del_result.is_err() {
+                if let Err(e) = del_result {
                     unsafe {
                         let _ = NCryptFreeObject(NCRYPT_HANDLE(key.0));
                     }
                     // The key name is deliberately absent — see the SECURITY
                     // note on this function.
-                    errors.push(format!("Failed to delete an orphan key: {del_result:?}"));
+                    errors.push(format!("Failed to delete an orphan key: {e}"));
                 } else {
                     deleted += 1;
                 }
@@ -962,6 +1041,124 @@ mod tests {
         assert!(TpmError::DeleteFailed("z".into())
             .to_string()
             .contains("deletion failed"));
+    }
+
+    /// `BUG-32`: a TPM that is off, busy, locked out or behind a stopped service
+    /// is told apart from a key that is gone or a blob another TPM sealed — and
+    /// only the second kind may tell the owner that the vault belongs to another
+    /// machine or cannot be recovered.
+    #[test]
+    fn a_tpm_that_cannot_be_used_is_not_a_missing_or_foreign_key() {
+        for unusable in [
+            0x8009_0030_u32, // NTE_DEVICE_NOT_READY
+            0x8009_0035,     // NTE_DEVICE_NOT_FOUND
+            0x8028_0007,     // TPM_E_DISABLED
+            0x8028_0803,     // TPM_E_DEFEND_LOCK_RUNNING
+            0x8028_090A,     // TPM_20_E_TESTING
+            0x8028_0921,     // TPM_20_E_LOCKOUT
+            0x8028_0922,     // TPM_20_E_RETRY
+            0x8028_4008,     // TBS_E_SERVICE_NOT_RUNNING
+            0x8028_400F,     // TBS_E_TPM_NOT_FOUND
+            0x8028_4010,     // TBS_E_SERVICE_DISABLED
+            0x8029_0401,     // TPM_E_PCP_DEVICE_NOT_READY
+            0x8029_041B,     // TPM_E_LOCKED_OUT
+            0x8007_06BA,     // RPC_S_SERVER_UNAVAILABLE
+        ] {
+            assert!(
+                the_tpm_is_unusable(unusable.cast_signed()),
+                "{unusable:#010X} is about the TPM"
+            );
+        }
+        for about_the_key in [
+            0x8009_0016_u32, // NTE_BAD_KEYSET: no such key
+            0x8009_0011,     // NTE_NOT_FOUND
+            0x8009_0010,     // NTE_PERM
+            0x8009_0029,     // NTE_NOT_SUPPORTED
+            0x8009_002C,     // NTE_DECRYPTION_FAILURE
+            0x8028_0013,     // TPM_E_NOTSEALED_BLOB
+            0x8028_0095,     // TPM_20_E_SIZE
+            0x8028_009F,     // TPM_20_E_INTEGRITY: sealed by another TPM
+            0x8029_040E,     // TPM_E_PCP_WRONG_PARENT: the TPM was cleared
+            0,
+        ] {
+            assert!(
+                !the_tpm_is_unusable(about_the_key.cast_signed()),
+                "{about_the_key:#010X} is not about the TPM"
+            );
+        }
+        // What the user is then told, through the category the lock screen shows.
+        let shown = crate::vault::error::HardwareFailure::from(TpmError::NotAvailable).to_string();
+        assert_eq!(shown, "TPM 2.0 is not available on this machine");
+    }
+
+    /// The numbers above are the ones `winerror.h` gives those names, read off the
+    /// `windows` crate, which is generated from it.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_unusable_codes_are_the_named_ones() {
+        use windows::Win32::Foundation as named;
+
+        for (code, name) in [
+            (named::NTE_NO_MEMORY, "NTE_NO_MEMORY"),
+            (named::NTE_DEVICE_NOT_READY, "NTE_DEVICE_NOT_READY"),
+            (named::NTE_DEVICE_NOT_FOUND, "NTE_DEVICE_NOT_FOUND"),
+            (named::TPM_E_DEACTIVATED, "TPM_E_DEACTIVATED"),
+            (named::TPM_E_DISABLED, "TPM_E_DISABLED"),
+            (named::TPM_E_FAILEDSELFTEST, "TPM_E_FAILEDSELFTEST"),
+            (named::TPM_E_IOERROR, "TPM_E_IOERROR"),
+            (named::TPM_20_E_INITIALIZE, "TPM_20_E_INITIALIZE"),
+            (named::TPM_20_E_FAILURE, "TPM_20_E_FAILURE"),
+            (named::TPM_20_E_DISABLED, "TPM_20_E_DISABLED"),
+            (named::TPM_20_E_REBOOT, "TPM_20_E_REBOOT"),
+            (named::TPM_20_E_NEEDS_TEST, "TPM_20_E_NEEDS_TEST"),
+            (named::TPM_E_COMMAND_BLOCKED, "TPM_E_COMMAND_BLOCKED"),
+            (named::TPM_E_RETRY, "TPM_E_RETRY"),
+            (
+                named::TPM_E_DEFEND_LOCK_RUNNING,
+                "TPM_E_DEFEND_LOCK_RUNNING",
+            ),
+            (named::TPM_20_E_CONTEXT_GAP, "TPM_20_E_CONTEXT_GAP"),
+            (named::TPM_20_E_LOCKOUT, "TPM_20_E_LOCKOUT"),
+            (named::TPM_20_E_NV_UNAVAILABLE, "TPM_20_E_NV_UNAVAILABLE"),
+            (named::TBS_E_INTERNAL_ERROR, "TBS_E_INTERNAL_ERROR"),
+            (
+                named::TBS_E_PROVISIONING_INCOMPLETE,
+                "TBS_E_PROVISIONING_INCOMPLETE",
+            ),
+            (
+                named::TPM_E_PCP_DEVICE_NOT_READY,
+                "TPM_E_PCP_DEVICE_NOT_READY",
+            ),
+            (
+                named::TPM_E_PCP_AUTHENTICATION_IGNORED,
+                "TPM_E_PCP_AUTHENTICATION_IGNORED",
+            ),
+            (named::TPM_E_LOCKED_OUT, "TPM_E_LOCKED_OUT"),
+            (
+                named::TPM_E_PCP_KEY_HANDLE_INVALIDATED,
+                "TPM_E_PCP_KEY_HANDLE_INVALIDATED",
+            ),
+            (
+                named::TPM_E_PROVISIONING_INCOMPLETE,
+                "TPM_E_PROVISIONING_INCOMPLETE",
+            ),
+            (named::E_OUTOFMEMORY, "E_OUTOFMEMORY"),
+            (
+                named::ERROR_SERVICE_DISABLED.to_hresult(),
+                "ERROR_SERVICE_DISABLED",
+            ),
+        ] {
+            assert!(the_tpm_is_unusable(code.0), "{name} = {:#010X}", code.0);
+        }
+        for (code, name) in [
+            (named::NTE_BAD_KEYSET, "NTE_BAD_KEYSET"),
+            (named::NTE_DECRYPTION_FAILURE, "NTE_DECRYPTION_FAILURE"),
+            (named::TPM_E_NOTSEALED_BLOB, "TPM_E_NOTSEALED_BLOB"),
+            (named::TPM_20_E_INTEGRITY, "TPM_20_E_INTEGRITY"),
+            (named::TPM_E_PCP_WRONG_PARENT, "TPM_E_PCP_WRONG_PARENT"),
+        ] {
+            assert!(!the_tpm_is_unusable(code.0), "{name} = {:#010X}", code.0);
+        }
     }
 
     #[test]
@@ -1429,7 +1626,10 @@ mod tests {
         // The precondition: nothing exists under the name `delete_tpm_key`
         // would build, so whatever it does below cannot be about that key.
         assert!(
-            open_persisted_key(prov, &store_name(&vault_key_id)).is_none(),
+            matches!(
+                open_persisted_key(prov, &store_name(&vault_key_id)),
+                Err(TpmError::KeyNotFound)
+            ),
             "the fixture must not have a store-named key, or this proves nothing"
         );
         // The pure gate still refuses the bare name — the layer `NotOwned`
@@ -1555,7 +1755,10 @@ mod tests {
         // No key exists under the store name, so this can only have come back
         // through the legacy fallback.
         assert!(
-            open_persisted_key(prov, &store_name(&vault_key_id)).is_none(),
+            matches!(
+                open_persisted_key(prov, &store_name(&vault_key_id)),
+                Err(TpmError::KeyNotFound)
+            ),
             "the fixture must not have a store-named key, or the fallback is untested"
         );
         let unsealed =

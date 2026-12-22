@@ -2017,11 +2017,7 @@ pub fn show_change_password_dialog(
         // the rules.
         password_recommendation(ui);
         window::text(ui, t().change_pw_warning, DANGER);
-        window::slot(ui, CHANGE_PW_ERROR_ROWS, |ui| {
-            if let Some(err) = error {
-                window::text(ui, err, DANGER);
-            }
-        });
+        window::error_slot(ui, CHANGE_PW_ERROR_ROWS, error.unwrap_or(""));
         let ready = !current_buf.is_empty()
             && password_requirements_met(new_buf)
             && !confirm_buf.is_empty();
@@ -2736,10 +2732,8 @@ pub fn show_restore_password_dialog(
         // The error line and the lockout warning share one reserved block,
         // under the fields and above the button: the last thing read before
         // the next guess is made.
-        window::slot(ui, RESTORE_PW_ERROR_ROWS + 1, |ui| {
-            if !view.error.is_empty() {
-                window::text(ui, view.error, DANGER);
-            }
+        let warned = usize::from(lockout_warning(view.failed_attempts).is_some());
+        window::error_slot_over(ui, RESTORE_PW_ERROR_ROWS + 1, view.error, warned, |ui| {
             draw_lockout_warning(ui, view.failed_attempts);
         });
         // Busy wins over the countdown, and the countdown over the name.
@@ -2836,11 +2830,7 @@ pub fn show_restore_new_password_dialog(
                 .color(TEXT)
                 .size(window::BODY_FONT),
         );
-        window::slot(ui, RESTORE_NEW_PW_ERROR_ROWS, |ui| {
-            if !error.is_empty() {
-                window::text(ui, error.as_str(), DANGER);
-            }
-        });
+        window::error_slot(ui, RESTORE_NEW_PW_ERROR_ROWS, error);
         // Gated on the checklist, like every other place a new master password
         // is chosen, and on the acknowledgement (`L4`).
         let ready = password_requirements_met(new_pw_buf) && !confirm_buf.is_empty() && *understood;
@@ -2921,11 +2911,7 @@ pub fn show_backup_password_dialog(
             error.clear();
         }
         window::text(ui, t().backup_warning, DANGER);
-        window::slot(ui, BACKUP_ERROR_ROWS, |ui| {
-            if !error.is_empty() {
-                window::text(ui, error.as_str(), DANGER);
-            }
-        });
+        window::error_slot(ui, BACKUP_ERROR_ROWS, error);
         let ready = password_requirements_met(pw_buf) && !confirm_buf.is_empty();
         let button = footer.add_enabled(
             ready,
@@ -3363,11 +3349,7 @@ fn enable_tpm_step(ui: &mut egui::Ui, step: usize, password_buf: &mut String, er
             true,
         );
         window::focus_first(ui, &resp, "enable_tpm", 1);
-        window::slot(ui, TPM_ERROR_ROWS, |ui| {
-            if let Some(err) = error {
-                window::text(ui, err, DANGER);
-            }
-        });
+        window::error_slot(ui, TPM_ERROR_ROWS, error.unwrap_or(""));
     }
 }
 
@@ -3432,11 +3414,7 @@ pub fn show_disable_tpm_dialog(
                 true,
             );
             window::focus_first(ui, &resp, "disable_tpm", 0);
-            window::slot(ui, TPM_ERROR_ROWS, |ui| {
-                if let Some(err) = error {
-                    window::text(ui, err, DANGER);
-                }
-            });
+            window::error_slot(ui, TPM_ERROR_ROWS, error.unwrap_or(""));
         }
         press = window::step_footer(
             footer,
@@ -3544,11 +3522,7 @@ pub fn show_capture_dialog(
             true,
         );
         window::focus_first(ui, &resp, id, 0);
-        window::slot(ui, TPM_ERROR_ROWS, |ui| {
-            if let Some(err) = error {
-                window::text(ui, err, DANGER);
-            }
-        });
+        window::error_slot(ui, TPM_ERROR_ROWS, error.unwrap_or(""));
         press = window::step_footer(
             footer,
             at,
