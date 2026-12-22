@@ -10,10 +10,10 @@
 //! "Saved". Ctrl+L locked the vault without it, and Ctrl+Q or another note
 //! picked in the list saw nothing unsaved to ask about.
 //!
-//! At sixty frames a second nobody types that fast. A frame that lays a long
-//! note out again, or one drawn by the processor because the graphics driver is
-//! not there, is long enough: it was found on a Windows Server without one, where
-//! the last character of a note was missing.
+//! At sixty frames a second nobody types that fast. On a busy machine, or one
+//! without a graphics driver, where the processor draws the window, a frame lasts
+//! long enough: it was found on such a Windows, where the last character of a note
+//! was missing.
 //!
 //! So a frame holds typing, or something that acts on what was typed, and never
 //! one after the other. At the first change from one to the other the input is
@@ -51,8 +51,9 @@ enum Part {
 fn part(event: &Event) -> Part {
     match event {
         // Both halves of a click: a button acts when it is let go.
-        Event::PointerButton { .. } | Event::AccessKitActionRequest(_) => Part::Acts,
-        Event::Key {
+        Event::PointerButton { .. }
+        | Event::AccessKitActionRequest(_)
+        | Event::Key {
             key: Key::Escape | Key::Tab,
             pressed: true,
             ..

@@ -2690,9 +2690,9 @@ since the last one, and the shortcuts are dispatched before the editor is drawn.
 So a letter and the `Ctrl+S` after it, come in one frame, saved the note without
 the letter, closed the editor over it and said "Saved"; `Ctrl+L`, a click on
 [Save], `Ctrl+Q` and another note picked in the list missed it in the same way.
-It takes a frame that lasts longer than the typing does — a long note laid out
-again, or a window drawn without a graphics driver — and it was found on such a
-Windows, where the last character of a note was missing. A frame now holds
+It takes a frame that lasts longer than the typing does, as on a busy machine or
+one without a graphics driver, and it was found on such a Windows, where the last
+character of a note was missing. A frame now holds
 typing, or something that acts on what was typed (a shortcut, a click, `Escape`,
 `Tab`), and never one after the other: at the first change the input is cut, and
 the rest waits for the next frame, which is asked for at once. The order is kept
