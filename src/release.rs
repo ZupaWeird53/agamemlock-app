@@ -561,6 +561,7 @@ fn the_painter_keeps_its_two_local_patches() {
                 "keep_texture(&mut self.textures, id, image_delta);",
                 "for (id, texture) in &self.textures {",
                 "if let Some(why) = self.failure() {\n            self.start_over(why);",
+                "if render_state.failure.get().is_some() || surface_state.configured.is_none() {",
             ][..],
         ),
         ("renderer.rs", &["pub fn try_update_buffers("][..]),

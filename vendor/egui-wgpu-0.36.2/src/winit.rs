@@ -839,8 +839,9 @@ impl Painter {
 
         // AgamemLock patch (BUG-26): a surface whose device failed before the
         // surface could be configured has no image to give, and wgpu panics when
-        // it is asked for one.
-        if render_state.failure.get().is_some() {
+        // it is asked for one. The same goes for a window that had no size when
+        // its device was replaced: its surface is configured when it gets one.
+        if render_state.failure.get().is_some() || surface_state.configured.is_none() {
             return vsync_sec;
         }
 

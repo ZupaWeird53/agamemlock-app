@@ -48,6 +48,9 @@ struct Record {
 
 struct Probe {
     record: Arc<Mutex<Record>>,
+    /// How often a device was asked for, and how often there was none.
+    asked: Arc<AtomicUsize>,
+    refusals: usize,
     state: Option<RenderState>,
     texture: egui::TextureHandle,
     frame: u32,
@@ -56,16 +59,25 @@ struct Probe {
     ready_at: Option<u32>,
     asked_at: Option<Instant>,
     lost_at: Option<u32>,
+    /// The size the window gets back once it has another device.
+    size: Option<[i32; 2]>,
     deadline: Instant,
 }
 
 impl Probe {
-    fn new(cc: &eframe::CreationContext<'_>, record: Arc<Mutex<Record>>) -> Self {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        record: Arc<Mutex<Record>>,
+        asked: Arc<AtomicUsize>,
+        refusals: usize,
+    ) -> Self {
         let checks: Vec<u8> = (0..32 * 32)
             .map(|i| u8::from((i + i / 32) % 2 == 0) * 200)
             .collect();
         Self {
             record,
+            asked,
+            refusals,
             state: cc.wgpu_render_state.clone(),
             texture: cc.egui_ctx.load_texture(
                 "checks",
@@ -77,6 +89,7 @@ impl Probe {
             ready_at: None,
             asked_at: None,
             lost_at: None,
+            size: None,
             deadline: Instant::now() + Duration::from_secs(90),
         }
     }
@@ -138,6 +151,11 @@ impl eframe::App for Probe {
             self.asked_at = None;
             self.record.lock().unwrap().pictures.extend(arrived);
             if let Some(state) = self.state.take() {
+                // The second time by a window without a client area, so that it gets
+                // the new device before it has anything to draw on.
+                if self.refusals > 0 {
+                    self.size = Some(Window::of(frame).resize([0, 0]));
+                }
                 lose(&state.device);
                 self.lost_at = Some(self.frame);
             } else {
@@ -146,6 +164,15 @@ impl eframe::App for Probe {
         }
         if let Some(lost_at) = self.lost_at {
             self.record.lock().unwrap().frames_after_the_loss = self.frame - lost_at;
+        }
+        // The first device, the refusals, and now the second device.
+        if self.asked.load(Ordering::Relaxed) == self.refusals + 2 {
+            if let Some(size) = self.size.take() {
+                let window = Window::of(frame);
+                assert!(window.inside().contains(&0), "{:?}", window.inside());
+                window.resize(size);
+                self.lost_at = Some(self.frame);
+            }
         }
 
         let since_the_loss = self.lost_at.map(|at| self.frame - at);
@@ -163,17 +190,79 @@ impl eframe::App for Probe {
     }
 }
 
-/// The window of `frame`, as a number: a thread may be handed it.
-#[cfg(target_os = "windows")]
-fn window_of(frame: &eframe::Frame) -> isize {
-    use eframe::wgpu::rwh::{HasWindowHandle as _, RawWindowHandle};
+/// Elsewhere than on Windows the window of this test keeps its size.
+#[cfg(not(target_os = "windows"))]
+#[derive(Clone, Copy)]
+struct Window([i32; 2]);
 
-    let handle = frame.window_handle().expect("the window has a handle");
-    let RawWindowHandle::Win32(window) = handle.as_raw() else {
-        panic!("not a Win32 window: {handle:?}");
-    };
-    window.hwnd.get()
+#[cfg(not(target_os = "windows"))]
+impl Window {
+    fn of(_: &eframe::Frame) -> Self {
+        Self([0, 0])
+    }
+
+    fn inside(self) -> [i32; 2] {
+        self.0
+    }
+
+    fn resize(self, _: [i32; 2]) -> [i32; 2] {
+        self.0
+    }
 }
+
+/// The window of this test, as a number: a thread may be handed it.
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy)]
+struct Window(isize);
+
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+impl Window {
+    fn of(frame: &eframe::Frame) -> Self {
+        use eframe::wgpu::rwh::{HasWindowHandle as _, RawWindowHandle};
+
+        let handle = frame.window_handle().expect("the window has a handle");
+        let RawWindowHandle::Win32(window) = handle.as_raw() else {
+            panic!("not a Win32 window: {handle:?}");
+        };
+        Self(window.hwnd.get())
+    }
+
+    /// The size of its client area.
+    fn inside(self) -> [i32; 2] {
+        let mut area = NOWHERE;
+        // SAFETY: the window exists, and so does `area`.
+        let asked = unsafe { winapi::um::winuser::GetClientRect(self.0 as _, &raw mut area) };
+        assert_ne!(asked, 0, "no client area");
+        [area.right, area.bottom]
+    }
+
+    /// Gives it another size, borders included, and returns the one it had. It never
+    /// gets smaller than its title bar, and then has no client area.
+    fn resize(self, [width, height]: [i32; 2]) -> [i32; 2] {
+        use winapi::um::winuser::{
+            GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+        };
+
+        let mut place = NOWHERE;
+        let keep = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+        // SAFETY: the window exists, and so does `place`.
+        let done = unsafe {
+            GetWindowRect(self.0 as _, &raw mut place) != 0
+                && SetWindowPos(self.0 as _, std::ptr::null_mut(), 0, 0, width, height, keep) != 0
+        };
+        assert!(done, "the window has no size, or keeps the one it has");
+        [place.right - place.left, place.bottom - place.top]
+    }
+}
+
+#[cfg(target_os = "windows")]
+const NOWHERE: winapi::shared::windef::RECT = winapi::shared::windef::RECT {
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+};
 
 /// What Windows 11 sends a window that comes back after it was minimized while the
 /// scale of the screen changed: the new scale first, while the window has no client
@@ -186,43 +275,42 @@ fn window_of(frame: &eframe::Frame) -> isize {
 fn change_the_scale_of_an_empty_window(frame: &eframe::Frame) -> JoinHandle<Vec<[i32; 2]>> {
     use winapi::shared::windef::RECT;
     use winapi::um::winuser::{
-        GetClientRect, GetDpiForWindow, GetWindowRect, SendMessageW, SetWindowPos, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOZORDER, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
+        GetDpiForWindow, SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
     };
 
-    let window = window_of(frame);
+    let window = Window::of(frame);
     std::thread::spawn(move || {
-        let window = window as _;
-        let nothing = RECT {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
+        // Where Windows would like to have it. winit takes only the place from this.
+        let place = RECT {
+            left: 100,
+            top: 100,
+            right: 900,
+            bottom: 700,
         };
-        let client_area = || {
-            let mut area = nothing;
-            // SAFETY: the window exists until this thread is over, and `area` lives.
-            assert_ne!(unsafe { GetClientRect(window, &raw mut area) }, 0);
-            [area.right, area.bottom]
-        };
-        // SAFETY: as above.
-        let dpi = unsafe { GetDpiForWindow(window) };
-        [dpi * 3 / 2, dpi]
-            .map(|dpi| {
-                let mut place = nothing;
-                // SAFETY: as above; `place` outlives the message that points to it,
-                // because `SendMessageW` returns when it has been answered.
-                unsafe {
-                    GetWindowRect(window, &raw mut place);
-                    let keep = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
-                    SetWindowPos(window, std::ptr::null_mut(), 0, 0, 0, 0, keep);
-                    assert!(client_area().contains(&0), "{:?}", client_area());
-                    let both = dpi as usize * 0x1_0001;
-                    SendMessageW(window, WM_DPICHANGED, both, &raw const place as isize);
-                }
-                client_area().map(|side| side * USER_DEFAULT_SCREEN_DPI / dpi.cast_signed())
-            })
-            .to_vec()
+        // SAFETY: the window exists until this thread is over.
+        let dpi = unsafe { GetDpiForWindow(window.0 as _) };
+        let mut sizes = Vec::new();
+        for dpi in [dpi * 3 / 2, dpi] {
+            window.resize([0, 0]);
+            assert!(window.inside().contains(&0), "{:?}", window.inside());
+            let both = dpi as usize * 0x1_0001;
+            // SAFETY: as above, and `place` outlives the message that points to it:
+            // this returns when the message has been answered.
+            unsafe {
+                SendMessageW(
+                    window.0 as _,
+                    WM_DPICHANGED,
+                    both,
+                    &raw const place as isize,
+                )
+            };
+            sizes.push(
+                window
+                    .inside()
+                    .map(|side| side * USER_DEFAULT_SCREEN_DPI / dpi.cast_signed()),
+            );
+        }
+        sizes
     })
 }
 
@@ -241,7 +329,7 @@ fn leave_come_back_and_click(frame: &eframe::Frame) {
         PostMessageW, MK_LBUTTON, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
     };
 
-    let window = window_of(frame);
+    let window = Window::of(frame);
     // The lower right corner, where nothing is drawn: 300 and 190 pixels in.
     let place = 190 * 0x1_0000 + 300;
     for (message, buttons) in [
@@ -253,7 +341,7 @@ fn leave_come_back_and_click(frame: &eframe::Frame) {
     ] {
         // SAFETY: the window is this thread's own and exists; the messages carry
         // numbers only.
-        let posted = unsafe { PostMessageW(window as _, message, buttons, place) };
+        let posted = unsafe { PostMessageW(window.0 as _, message, buttons, place) };
         assert_ne!(posted, 0, "message {message:#x} was refused");
     }
 }
@@ -324,12 +412,13 @@ fn lose(device: &wgpu::Device) {
 /// Opens the window and runs it to its end. `refusals` is how many times no device
 /// can be made once the first has been.
 fn run(refusals: usize) -> (eframe::Result<()>, Record) {
+    let asked = Arc::new(AtomicUsize::new(0));
     let mut wgpu_options = crate::wgpu_options();
     if let WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
         if !cfg!(target_os = "windows") {
             setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
         }
-        let asked = AtomicUsize::new(0);
+        let asked = Arc::clone(&asked);
         setup.native_adapter_selector = Some(Arc::new(move |adapters, surface| {
             let asked = asked.fetch_add(1, Ordering::Relaxed);
             if (1..=refusals).contains(&asked) {
@@ -361,7 +450,7 @@ fn run(refusals: usize) -> (eframe::Result<()>, Record) {
         },
         Box::new({
             let record = Arc::clone(&record);
-            move |cc| Ok(Box::new(Probe::new(cc, record)))
+            move |cc| Ok(Box::new(Probe::new(cc, record, asked, refusals)))
         }),
     );
     let record = std::mem::take(&mut *record.lock().unwrap());
