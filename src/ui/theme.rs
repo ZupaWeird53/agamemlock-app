@@ -27,6 +27,12 @@ pub const FONT_MEDIUM: &str = "PlexMedium";
 /// as it is.
 pub const ANIMATION_TIME: f32 = 0.0;
 
+/// How long a caret goes on blinking once nobody types or clicks, in seconds
+/// (`BUG-48`, `App::rest_the_caret`). What Windows does with its own:
+/// `SPI_GETCARETTIMEOUT`, "the duration after which the text caret will stop
+/// flashing to conserve power", is five seconds.
+pub const CARET_BLINKS_FOR: f64 = 5.0;
+
 /// The header of every in-scope window — its title bar, its navigation row and
 /// its tab strip (`ui::window`). Used only through that one implementation.
 pub const WINDOW_HEADER_BG: Color32 = Color32::from_rgb(0xE4, 0xE4, 0xE4);

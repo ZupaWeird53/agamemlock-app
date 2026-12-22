@@ -578,6 +578,9 @@ pub struct App {
     /// `BUG-47`: input that came too close behind other input to share its frame.
     /// See [`crate::ui::input_order`].
     waiting_input: crate::ui::input_order::WaitingInput,
+    /// `BUG-48`: when a field was last typed in or clicked, on egui's clock.
+    /// See [`App::rest_the_caret`].
+    caret_used_at: f64,
     /// Whether the deferred lock should save unsaved edits before it tears the
     /// session down — set by [`App::request_lock`], read once when it completes.
     pub(crate) lock_saves_edits: bool,
@@ -1682,6 +1685,7 @@ impl App {
             pending: None,
             file_window: None,
             waiting_input: crate::ui::input_order::WaitingInput::default(),
+            caret_used_at: 0.0,
             vault: None,
             session_key: None,
             vault_uuid: None,
@@ -3729,6 +3733,41 @@ impl App {
             take_over_text_copies(ctx);
         }
     }
+
+    /// Lets a caret that nobody types at stand still (`BUG-48`).
+    ///
+    /// egui blinks the caret for as long as its field has the focus, and each
+    /// blink is a few frames of the whole window. A note left open in the editor
+    /// kept the window drawing until the auto-lock, and on a Windows without a
+    /// graphics driver, where the processor draws, that was most of the computer.
+    /// A field that is used again blinks again.
+    ///
+    /// Both theme styles are written only when the answer changes: writing them
+    /// copies them (see the note in [`App::with_context`]).
+    fn rest_the_caret(&mut self, ctx: &egui::Context, input: &egui::RawInput) {
+        use egui::Event;
+
+        let now = input.time.unwrap_or(0.0);
+        if input.events.iter().any(|event| {
+            matches!(
+                event,
+                Event::Key { pressed: true, .. }
+                    | Event::PointerButton { pressed: true, .. }
+                    | Event::Text(_)
+                    | Event::Paste(_)
+                    | Event::Cut
+                    | Event::Ime(_)
+                    | Event::AccessKitActionRequest(_)
+                    | Event::WindowFocused(true)
+            )
+        }) {
+            self.caret_used_at = now;
+        }
+        let blinks = now - self.caret_used_at < crate::ui::theme::CARET_BLINKS_FOR;
+        if ctx.global_style().visuals.text_cursor.blink != blinks {
+            ctx.all_styles_mut(|style| style.visuals.text_cursor.blink = blinks);
+        }
+    }
 }
 
 /// How long the end of a Windows session waits for a job in flight.
@@ -3873,7 +3912,8 @@ impl eframe::App for App {
         // `Options::dark_style`/`light_style` between passes, the root `Ui` is
         // built from `Context::global_style()`, and every panel, `Window` and
         // popup inherits from there. See the note on that call for what the
-        // per-frame rebuild this replaced actually cost.
+        // per-frame rebuild this replaced actually cost. (Whether a caret blinks
+        // is the one thing that changes: `App::rest_the_caret`.)
 
         self.waiting_input.drawn(ui.ctx());
 
@@ -3938,13 +3978,14 @@ impl eframe::App for App {
     /// `SEC-03`: while a file window is open, the application behind it takes no
     /// keyboard and no mouse. `BUG-47`: and never a letter and the shortcut after
     /// it in one frame. Runs before `logic` and before `ui`.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let _turn = crate::security::crash_guard::turn(self);
         self.waiting_input.put_back(raw_input);
         if self.file_window.is_some() {
             crate::ui::file_window::drop_input(raw_input);
         }
         self.waiting_input.hold_the_rest(raw_input);
+        self.rest_the_caret(ctx, raw_input);
     }
 
     /// The colour the render target is cleared to before egui's geometry is

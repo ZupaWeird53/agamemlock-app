@@ -1962,6 +1962,9 @@ fn a_title_that_cannot_be_used_does_not_cost_the_text_at_a_lock() {
 /// Hands `events` to the application at once, as a frame that took too long
 /// finds them, and draws for as long as it asks for another frame straight away.
 /// Returns what it asked of the window.
+///
+/// On Windows an open vault asks for the frames after which it says that its
+/// window is not protected from capture (`BUG-36`): a test has no window.
 fn all_at_once(
     ctx: &egui::Context,
     app: &mut crate::app::App,
@@ -1969,7 +1972,7 @@ fn all_at_once(
 ) -> Vec<egui::ViewportCommand> {
     let mut events = Some(events);
     let mut commands = Vec::new();
-    for _ in 0..20 {
+    for _ in 0..crate::security::screenshot::FRAMES_BEFORE_WARNING + 20 {
         let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -2137,5 +2140,81 @@ fn what_is_typed_right_after_goes_to_the_next_field() {
     );
     assert_eq!(app.vault_name_input, "Home");
     assert_eq!(app.password_input, "Correct-Horse-9!");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-48`: a caret stands still, on the screen, five seconds after the last key
+/// or click, and the window asks for nothing more. Another key, and it blinks.
+#[test]
+fn a_caret_nobody_types_at_comes_to_rest() {
+    /// Draws the frames the application asks for from `from` on, on a screen of
+    /// 60 Hz, until it wants none for a minute's countdown or longer. Returns how
+    /// many there were and when the last one was.
+    fn until_rest(
+        ctx: &egui::Context,
+        app: &mut crate::app::App,
+        from: f64,
+        events: Vec<egui::Event>,
+    ) -> (u32, f64) {
+        let mut events = Some(events);
+        let mut now = from;
+        for drawn in 1..1000 {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::Vec2::new(599.0, 414.0),
+                )),
+                focused: true,
+                time: Some(now),
+                events: events.take().unwrap_or_default(),
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(app, ctx, &mut input);
+            let mut frame = eframe::Frame::_new_kittest();
+            let output = crate::app::settled(ctx.run_ui(input, |ui| {
+                eframe::App::logic(app, ui.ctx(), &mut frame);
+                eframe::App::ui(app, ui, &mut frame);
+            }));
+            let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            if delay.as_secs_f64() > 1.0 {
+                return (drawn, now);
+            }
+            now += delay.as_secs_f64().max(1.0 / 60.0);
+        }
+        panic!("the window never came to rest");
+    }
+    let blinks = |ctx: &egui::Context| ctx.global_style().visuals.text_cursor.blink;
+    let rests = crate::ui::theme::CARET_BLINKS_FOR;
+
+    // The text of a note.
+    let (ctx, mut app, dir) = at_the_end_of_the_note("caret_comes_to_rest");
+    for start in [100.0, 200.0] {
+        let (frames, last) = until_rest(&ctx, &mut app, start, vec![text("a")]);
+        assert!(!blinks(&ctx), "it rests in the half second it is not drawn");
+        assert!(
+            (start + rests..start + rests + 0.6).contains(&last),
+            "the caret came to rest after {} seconds",
+            last - start
+        );
+        assert!(
+            (10..60).contains(&frames),
+            "{frames} frames in five seconds of blinking"
+        );
+    }
+    // Moving the pointer is not using the field.
+    let moved = vec![egui::Event::PointerMoved(egui::Pos2::from(IN_THE_TEXT))];
+    let (frames, _) = until_rest(&ctx, &mut app, 300.0, moved);
+    assert!(frames < 5 && !blinks(&ctx), "{frames} frames for one move");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+    // Any other field: the name of a vault, on the screen a first start shows.
+    let dir = crate::platform::redirect_vault_dir("caret_in_another_field");
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    all_at_once(&ctx, &mut app, Vec::new());
+    let (_, last) = until_rest(&ctx, &mut app, 100.0, click((280.0, 100.0)).into());
+    assert!(!blinks(&ctx) && last >= 100.0 + rests);
+    until_rest(&ctx, &mut app, 200.0, vec![text("Home")]);
+    assert_eq!(app.vault_name_input, "Home");
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
