@@ -44,7 +44,7 @@ exists.
 
 Official builds are published only through the Microsoft Store:
 <https://apps.microsoft.com/detail/9N5JRJKPNG9W>. It needs Windows 10 version
-2004 or later, on an x64 or ARM64 computer.
+2004 or later.
 
 **Uninstalling the app deletes the vault with it.** Make a backup first.
 
