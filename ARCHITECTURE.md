@@ -3783,7 +3783,7 @@ reading too much. The convention is `str::lines()`, or normalising `\r\n` first
 
 ### Measured baseline on this platform
 
-Linux container, debug profile, pinned 1.95.0 toolchain, run from the repository
+Linux container, debug profile, pinned 1.97.1 toolchain, run from the repository
 root (one test reads `.cargo/audit.toml` and one reads
 `src/ui/identity_dialog.rs` by relative path), 2026-12-22:
 
@@ -3792,7 +3792,7 @@ root (one test reads `.cargo/audit.toml` and one reads
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets --frozen -- -D warnings` | pass |
 | `cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnings` | pass |
-| `cargo test --frozen --bin agamemlock` | 1632 passed, 0 failed, 26 ignored |
+| `cargo test --frozen --bin agamemlock` | 1649 passed, 0 failed, 26 ignored |
 | `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 16 passed, 0 failed |
 
 `windows-latest` runs the `cfg(target_os = "windows")` tests on top, so its
@@ -3952,6 +3952,18 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   their time behind a file window (`SEC-03`), behind the menu of the window, which
   stayed open over the lock screen, and while the window was held by its title bar
   (`SEC-05`).
+* **An operation that is still running** (§6.3, `BUG-61`, `SEC-07`): the master password
+  was being changed, which took about 1.7 seconds, and in that time the window was
+  closed, closed twice, minimised and closed from the taskbar, or closed and minimised.
+  Every time the change was made, the program then ended by itself, and the new password
+  opened the vault. The same with the desktop locked meanwhile, the window shown or
+  minimised: the vault was locked when the change was done. With `WM_ENDSESSION` in that
+  time the answer came after 0.9 seconds, with the change in the vault. A desktop locked
+  up to 0.4 seconds after the password had been entered on the lock screen left the vault
+  shut.
+* **A minimised window** cleared the clipboard after 29 seconds and locked after 52, with
+  the unsaved text in the vault. **A vault another program holds** stayed shut, with the
+  reason, and opened as soon as it was let go (`BUG-65`).
 * **The end of the session** (§6.3, `BUG-27`): an edit was in the vault before
   `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
   Windows then signed an account out for real, in a session of its own, while a note
@@ -4007,8 +4019,8 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   takes its folder with it when it is removed.
 * **A display adapter switched off and on again** under an open editor, on Server
   2025: the window went on and the edit was saved (`BUG-26`).
-* **The suite**: 1646 passed, 0 failed, 29 ignored on Windows 11 ARM64, and the same on
-  `windows-latest`; the decryptor's own, with no `--skip`: 491 passed, 0 failed, 10
+* **The suite**: 1663 passed, 0 failed, 29 ignored on Windows 11 ARM64, and the same on
+  `windows-latest`; the decryptor's own, with no `--skip`: 493 passed, 0 failed, 10
   ignored on Windows 11 ARM64.
 
 ---
