@@ -2399,6 +2399,9 @@ fn text_is_selected_however_few_frames_it_took() {
 }
 
 /// One frame of a window that was started `now` seconds ago.
+///
+/// Not the whole of `App::ui`: its last step writes a copy to the clipboard, on
+/// Windows by itself, and then it is gone from the output (`M-03`).
 fn frame_at_time(
     ctx: &egui::Context,
     app: &mut crate::app::App,
@@ -2419,7 +2422,8 @@ fn frame_at_time(
     let mut frame = eframe::Frame::_new_kittest();
     crate::app::settled(ctx.run_ui(input, |ui| {
         eframe::App::logic(app, ui.ctx(), &mut frame);
-        eframe::App::ui(app, ui, &mut frame);
+        app.waiting_input.drawn(ui.ctx());
+        app.show_current_screen(ui);
     }))
 }
 
@@ -2483,7 +2487,7 @@ fn copied_with_a_finger(
     app: &mut crate::app::App,
     from: f64,
     at: (f32, f32),
-) -> Vec<String> {
+) -> String {
     use egui::TouchPhase::{End, Start};
 
     let label = crate::i18n::t().menu_copy;
@@ -2502,15 +2506,7 @@ fn copied_with_a_finger(
 
     let _ = frame_at_time(ctx, app, from + 5.0, finger(Start, copy));
     let output = frame_at_time(ctx, app, from + 6.5, finger(End, copy));
-    let copied = output
-        .platform_output
-        .commands
-        .iter()
-        .filter_map(|command| match command {
-            egui::OutputCommand::CopyText(text) => Some(text.clone()),
-            _ => None,
-        })
-        .collect();
+    let copied = crate::app::copied_text_of(&output.platform_output);
     let output = frame_at_time(ctx, app, from + 6.6, Vec::new());
     assert!(
         where_it_says(&output, label).is_none(),
@@ -2527,7 +2523,7 @@ fn a_finger_held_down_copies_from_the_menu_of_the_text() {
     let (ctx, mut app, dir) = at_the_end_of_the_note("a_long_touch");
     assert_eq!(
         copied_with_a_finger(&ctx, &mut app, 100.0, IN_THE_TEXT),
-        ["stress fixture"]
+        "stress fixture"
     );
     // What is selected: a tap into the text, and the finger drawn over it. A second
     // time it is the whole note, since the finger of the first took the selection away.
@@ -2546,18 +2542,18 @@ fn a_finger_held_down_copies_from_the_menu_of_the_text() {
     }
     assert_eq!(
         copied_with_a_finger(&ctx, &mut app, 210.0, (215.0, 66.0)),
-        ["ixture"]
+        "ixture"
     );
     assert_eq!(
         copied_with_a_finger(&ctx, &mut app, 220.0, (215.0, 66.0)),
-        ["stress fixture"]
+        "stress fixture"
     );
 
     cmd_save(&mut app);
     assert!(!app.edit_mode);
     assert_eq!(
         copied_with_a_finger(&ctx, &mut app, 300.0, IN_THE_TEXT),
-        ["stress fixture"]
+        "stress fixture"
     );
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }

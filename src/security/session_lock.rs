@@ -1,5 +1,6 @@
 //! `M-16` — a Windows session lock seals the vault — and `BUG-27` — a Windows
-//! session that ends does not take the user's edits with it.
+//! session that ends does not take the user's edits with it. And `SEC-05`: an open
+//! menu of the window does not hold up what is due by the clock.
 //!
 //! `Win+L` used to leave an unlocked vault unlocked behind the lock screen, so
 //! anyone who knew the *Windows* password walked up to open notes without ever
@@ -45,6 +46,19 @@
 //! does so for a minimised window too. A message that arrives while a frame is
 //! already running is the one case that cannot be answered at once: `winit`
 //! keeps the request and paints as soon as that frame is over.
+//!
+//! # While Windows takes the messages itself (`SEC-05`)
+//!
+//! A click on the title bar with the right button opens the menu of the window.
+//! Until it is closed Windows hands out this thread's messages from a loop of its
+//! own, and it does the same while the window is moved, with the mouse or with
+//! [Move] in that menu. A message still arrives, so the two above were acted on.
+//! But `winit` waits for a time in its own loop alone: the countdown stood still,
+//! and the auto-lock and the clipboard clear came when somebody closed the menu.
+//!
+//! Windows says when such a loop begins and when it ends. In between the hook keeps
+//! a timer of the window, whose messages that loop hands out like all others, and
+//! has a frame run once a second.
 //!
 //! # What it hooks, and what it does not
 //!
@@ -333,8 +347,50 @@ fn signal_of(
     }
 }
 
-/// The subclassed window procedure: raises a [`Signal`], has the application
-/// run a frame on it, and chains the message.
+/// How often a frame is run while Windows takes the messages itself (`SEC-05`), in
+/// milliseconds. The countdown shows seconds in its last minute.
+#[cfg(target_os = "windows")]
+const TICK_MS: winapi::shared::minwindef::UINT = 1_000;
+
+/// The number of that timer. Each window numbers its own, and `winit` sets none.
+#[cfg(target_os = "windows")]
+const TICK: winapi::shared::basetsd::UINT_PTR = 0x4147_414D;
+
+/// Whether `msg` is a tick of the timer that runs while Windows takes the messages
+/// itself (`SEC-05`). Starts and stops it.
+///
+/// A timer Windows refuses leaves the application as it was without one.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn ticks(
+    hwnd: winapi::shared::windef::HWND,
+    msg: winapi::shared::minwindef::UINT,
+    wparam: winapi::shared::minwindef::WPARAM,
+) -> bool {
+    use winapi::um::winuser::{
+        KillTimer, SetTimer, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE,
+        WM_TIMER,
+    };
+
+    match msg {
+        WM_ENTERMENULOOP | WM_ENTERSIZEMOVE => {
+            // SAFETY: the window is the hooked one, on its own thread, and there is
+            // no callback: a tick is a message to it.
+            unsafe { SetTimer(hwnd, TICK, TICK_MS, None) };
+            false
+        }
+        WM_EXITMENULOOP | WM_EXITSIZEMOVE => {
+            // SAFETY: as above. It says no when there is no such timer.
+            unsafe { KillTimer(hwnd, TICK) };
+            false
+        }
+        WM_TIMER => wparam == TICK,
+        _ => false,
+    }
+}
+
+/// The subclassed window procedure: has the application run a frame when a
+/// [`Signal`] is raised or the timer [`ticks`], and chains the message.
 ///
 /// **It touches no application state.** It runs inside `winit`'s message pump,
 /// on the UI thread. The vault is saved and locked by the frame —
@@ -358,8 +414,11 @@ unsafe extern "system" fn hooked_wndproc(
 ) -> winapi::shared::minwindef::LRESULT {
     use winapi::um::winuser::WM_PAINT;
 
-    if let Some(signal) = signal_of(msg, wparam) {
+    let signal = signal_of(msg, wparam);
+    if let Some(signal) = signal {
         raise(signal);
+    }
+    if signal.is_some() || ticks(hwnd, msg, wparam) {
         // SAFETY: the window's own earlier procedure, given a message with no
         // parameters. Windows leaves painting outside a paint request to the
         // application: `BeginPaint` then reports an empty area, which is what
@@ -469,98 +528,19 @@ mod tests {
     /// `BUG-27`, the Win32 half: a hooked window turns the two messages into a
     /// signal and a frame **before** the message is answered, answers every
     /// message as the window itself would have, and does nothing about a
-    /// shutdown that was called off.
-    ///
-    /// The window is a real one, with a procedure that stands in for `winit`'s:
-    /// `WM_PAINT` is where `winit` runs a frame, so that is where the signal is
-    /// read here, as `App::logic` reads it. The messages are sent the way
-    /// Windows sends them. This is the one test that hooks a window — the hook's
-    /// state is process-wide.
+    /// shutdown that was called off. The messages are sent the way Windows sends
+    /// them.
     #[cfg(target_os = "windows")]
     #[test]
-    #[allow(unsafe_code, clippy::too_many_lines)]
     fn a_hooked_window_runs_a_frame_before_it_answers_that_the_session_ends() {
-        use std::cell::RefCell;
-
-        use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
-        use winapi::shared::windef::HWND;
         use winapi::um::winuser::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, SendMessageW, SetWindowLongPtrW,
-            GWLP_WNDPROC, WM_ENDSESSION, WM_PAINT, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE,
-            WS_POPUP, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+            WM_ENDSESSION, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK,
+            WTS_SESSION_UNLOCK,
         };
 
-        thread_local! {
-            static SEEN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-        }
-
-        unsafe extern "system" fn standing_in_for_winit(
-            hwnd: HWND,
-            msg: UINT,
-            wparam: WPARAM,
-            lparam: LPARAM,
-        ) -> LRESULT {
-            let what = match msg {
-                WM_PAINT => Some(format!(
-                    "frame: locked {}, ending {}",
-                    take_session_lock_signal(),
-                    take_session_end_signal()
-                )),
-                WM_WTSSESSION_CHANGE => Some(format!("session change {wparam}")),
-                WM_QUERYENDSESSION => Some("may it end?".to_owned()),
-                WM_ENDSESSION => Some(format!("it ends: {wparam}")),
-                _ => None,
-            };
-            if let Some(what) = what {
-                SEEN.with(|seen| seen.borrow_mut().push(what));
-            }
-            // SAFETY: the arguments Windows handed this procedure.
-            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
-        }
-
-        let send = |hwnd: HWND, msg: UINT, wparam: WPARAM| {
-            // SAFETY: a message with no pointers in it, to a live window of
-            // this thread.
-            let answer = unsafe { SendMessageW(hwnd, msg, wparam, 0) };
-            (answer, SEEN.with(RefCell::take))
-        };
-
-        // SAFETY: a system class, no parent, no menu and no instance; the
-        // window belongs to this thread and is destroyed below. Its procedure is
-        // replaced by one with the `WNDPROC` signature, as `hook` itself does.
-        let hwnd = unsafe {
-            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-            let hwnd = CreateWindowExW(
-                0,
-                class.as_ptr(),
-                std::ptr::null(),
-                WS_POPUP,
-                0,
-                0,
-                10,
-                10,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            );
-            assert!(!hwnd.is_null(), "no window to hook");
-            assert_ne!(
-                SetWindowLongPtrW(
-                    hwnd,
-                    GWLP_WNDPROC,
-                    standing_in_for_winit as *const () as isize
-                ),
-                0
-            );
-            hwnd
-        };
-        assert!(hook(hwnd), "the window could not be hooked");
-        assert!(hook(hwnd), "hooking is not repeatable");
-        SEEN.with(|seen| seen.borrow_mut().clear());
-
+        let window = Hooked::new();
         assert_eq!(
-            send(hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK),
+            window.send(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK),
             (
                 0,
                 vec![
@@ -570,22 +550,22 @@ mod tests {
             )
         );
         assert_eq!(
-            send(hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK),
+            window.send(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK),
             (0, vec![format!("session change {WTS_SESSION_UNLOCK}")]),
             "only the lock is acted on"
         );
         assert_eq!(
-            send(hwnd, WM_QUERYENDSESSION, 0),
+            window.send(WM_QUERYENDSESSION, 0),
             (1, vec!["may it end?".to_owned()]),
             "the application held up a shutdown"
         );
         assert_eq!(
-            send(hwnd, WM_ENDSESSION, 0),
+            window.send(WM_ENDSESSION, 0),
             (0, vec!["it ends: 0".to_owned()]),
             "a shutdown that was called off was acted on"
         );
         assert_eq!(
-            send(hwnd, WM_ENDSESSION, 1),
+            window.send(WM_ENDSESSION, 1),
             (
                 0,
                 vec![
@@ -595,8 +575,227 @@ mod tests {
             ),
             "the message was answered before the frame that saves the edits"
         );
+    }
 
-        // SAFETY: the window this test created, on its own thread.
-        unsafe { DestroyWindow(hwnd) };
+    /// `SEC-05`: frames go on, one a second, while the menu of the window is open and
+    /// while the window is moved from the keyboard, and stop when that is over. Both
+    /// loops are Windows' own.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn frames_go_on_while_windows_takes_the_messages_itself() {
+        let window = Hooked::new();
+        window.show();
+        window.goes_on_for_two_frames("menu", Hooked::open_its_menu);
+        window.goes_on_for_two_frames("move", Hooked::move_from_the_keyboard);
+    }
+
+    #[cfg(target_os = "windows")]
+    thread_local! {
+        /// What has reached the procedure behind the hook, on this thread.
+        static SEEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+        /// Whether the window of this thread is given an Escape after two frames.
+        static LEAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// A real window with the hook on it.
+    #[cfg(target_os = "windows")]
+    struct Hooked(winapi::shared::windef::HWND);
+
+    #[cfg(target_os = "windows")]
+    #[allow(unsafe_code)]
+    impl Hooked {
+        /// The hook is on one window of the process, and tests run side by side. So the
+        /// procedure behind it is the same one here for every window, and where the
+        /// hook is already on another, it is put on this one by hand.
+        fn new() -> Self {
+            use winapi::um::winuser::{
+                CreateWindowExW, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_WNDPROC, WS_CAPTION,
+                WS_POPUP, WS_SYSMENU,
+            };
+
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let hooked = hooked_wndproc as *const () as isize;
+            // SAFETY: a system class, no parent, no menu and no instance; the window
+            // belongs to this thread and is destroyed with this value. Both procedures
+            // have the `WNDPROC` signature.
+            let hwnd = unsafe {
+                let hwnd = CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    std::ptr::null(),
+                    WS_POPUP | WS_CAPTION | WS_SYSMENU,
+                    0,
+                    0,
+                    200,
+                    100,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                );
+                assert!(!hwnd.is_null(), "no window to hook");
+                let behind = standing_in_for_winit as *const () as isize;
+                assert_ne!(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, behind), 0);
+                assert!(hook(hwnd), "the window could not be hooked");
+                assert!(hook(hwnd), "hooking is not repeatable");
+                if GetWindowLongPtrW(hwnd, GWLP_WNDPROC) != hooked {
+                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hooked);
+                }
+                hwnd
+            };
+            SEEN.take();
+            Self(hwnd)
+        }
+
+        /// Sends the window a message, and returns its answer and what it saw.
+        fn send(
+            &self,
+            msg: winapi::shared::minwindef::UINT,
+            wparam: winapi::shared::minwindef::WPARAM,
+        ) -> (winapi::shared::minwindef::LRESULT, Vec<String>) {
+            // SAFETY: a message with no pointers in it, to a live window of this
+            // thread.
+            let answer = unsafe { winapi::um::winuser::SendMessageW(self.0, msg, wparam, 0) };
+            (answer, SEEN.take())
+        }
+
+        /// Windows has no menu open for a hidden window, and moves none.
+        fn show(&self) {
+            use winapi::um::winuser::{ShowWindow, SW_SHOWNOACTIVATE};
+
+            // SAFETY: a live window of this thread.
+            unsafe { ShowWindow(self.0, SW_SHOWNOACTIVATE) };
+        }
+
+        /// The menu a click on the title bar with the right button opens. Returns when
+        /// it is closed.
+        fn open_its_menu(&self) {
+            use winapi::um::winuser::{GetSystemMenu, TrackPopupMenu};
+
+            // SAFETY: the menu belongs to the window, which lives on.
+            unsafe {
+                let menu = GetSystemMenu(self.0, 0);
+                TrackPopupMenu(menu, 0, 0, 0, 0, self.0, std::ptr::null());
+            }
+        }
+
+        /// What [Move] in that menu does. Returns when the move is over.
+        fn move_from_the_keyboard(&self) {
+            use winapi::um::winuser::{SendMessageW, SC_MOVE, WM_SYSCOMMAND};
+
+            // SAFETY: a message with no pointers in it, to a live window of this
+            // thread.
+            unsafe { SendMessageW(self.0, WM_SYSCOMMAND, SC_MOVE, 0) };
+        }
+
+        /// Has Windows run a loop of its own, and leaves it after two frames, or after
+        /// half a minute without them.
+        fn goes_on_for_two_frames(&self, what: &str, enter: impl FnOnce(&Self)) {
+            use std::time::{Duration, Instant};
+
+            let started = Instant::now();
+            let (over, until) = std::sync::mpsc::channel::<()>();
+            let hwnd = self.0 as isize;
+            let guard = std::thread::spawn(move || {
+                if until.recv_timeout(Duration::from_secs(30)).is_err() {
+                    press_escape(hwnd as winapi::shared::windef::HWND);
+                }
+            });
+            SEEN.take();
+            LEAVE.set(true);
+            enter(self);
+            LEAVE.set(false);
+            over.send(()).ok();
+            guard.join().unwrap();
+            assert_eq!(
+                SEEN.take(),
+                ["frame: locked false, ending false"; 2],
+                "{what}, over after {:?}",
+                started.elapsed()
+            );
+            // One more may have been on its way.
+            let after = self.pump(Duration::from_millis(2_500));
+            assert!(after.len() < 2, "the timer outlived the {what}: {after:?}");
+        }
+
+        /// Hands out the messages of this thread for `time`, and returns what was seen.
+        fn pump(&self, time: std::time::Duration) -> Vec<String> {
+            use winapi::um::winuser::{DispatchMessageW, PeekMessageW, MSG, PM_REMOVE};
+
+            let started = std::time::Instant::now();
+            while started.elapsed() < time {
+                // SAFETY: a message is plain data, and is dispatched as it was read.
+                unsafe {
+                    let mut message: MSG = std::mem::zeroed();
+                    while PeekMessageW(&raw mut message, self.0, 0, 0, PM_REMOVE) != 0 {
+                        DispatchMessageW(&raw const message);
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            SEEN.take()
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[allow(unsafe_code)]
+    impl Drop for Hooked {
+        fn drop(&mut self) {
+            // SAFETY: the window `new` made, on the thread it was made on.
+            unsafe { winapi::um::winuser::DestroyWindow(self.0) };
+        }
+    }
+
+    /// Closes the menu of a window, or ends its move.
+    #[cfg(target_os = "windows")]
+    #[allow(unsafe_code)]
+    fn press_escape(hwnd: winapi::shared::windef::HWND) {
+        use winapi::um::winuser::{PostMessageW, VK_ESCAPE, WM_KEYDOWN};
+
+        #[allow(clippy::cast_sign_loss)]
+        // SAFETY: a message with no pointers in it.
+        unsafe {
+            PostMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE as usize, 0)
+        };
+    }
+
+    /// The procedure behind the hook. `WM_PAINT` is where `winit` runs a frame, so
+    /// that is where the signals are read here, as `App::logic` reads them. One with
+    /// something to paint is Windows' own, for a window that has just been shown.
+    #[cfg(target_os = "windows")]
+    #[allow(unsafe_code)]
+    unsafe extern "system" fn standing_in_for_winit(
+        hwnd: winapi::shared::windef::HWND,
+        msg: winapi::shared::minwindef::UINT,
+        wparam: winapi::shared::minwindef::WPARAM,
+        lparam: winapi::shared::minwindef::LPARAM,
+    ) -> winapi::shared::minwindef::LRESULT {
+        use winapi::um::winuser::{
+            DefWindowProcW, GetUpdateRect, WM_ENDSESSION, WM_PAINT, WM_QUERYENDSESSION,
+            WM_WTSSESSION_CHANGE,
+        };
+
+        // SAFETY: asks a live window whether it has anything to paint, not where.
+        let painted_by_windows =
+            msg == WM_PAINT && unsafe { GetUpdateRect(hwnd, std::ptr::null_mut(), 0) } != 0;
+        let what = match msg {
+            WM_PAINT if !painted_by_windows => Some(format!(
+                "frame: locked {}, ending {}",
+                take_session_lock_signal(),
+                take_session_end_signal()
+            )),
+            WM_WTSSESSION_CHANGE => Some(format!("session change {wparam}")),
+            WM_QUERYENDSESSION => Some("may it end?".to_owned()),
+            WM_ENDSESSION => Some(format!("it ends: {wparam}")),
+            _ => None,
+        };
+        if let Some(what) = what {
+            SEEN.with_borrow_mut(|seen| seen.push(what));
+            if LEAVE.get() && SEEN.with_borrow(Vec::len) >= 2 {
+                press_escape(hwnd);
+            }
+        }
+        // SAFETY: the arguments Windows handed this procedure.
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 }
