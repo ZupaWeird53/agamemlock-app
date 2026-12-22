@@ -247,7 +247,7 @@ fn the_packaging_scripts_read_the_version_from_cargo_toml() {
 #[test]
 fn no_workflow_references_a_signing_secret() {
     // Built by concatenation so the needle does not match this file.
-    let prefix = concat!("secret", "s.");
+    let prefixes = [concat!("SECRET", "S."), concat!("SECRET", "S[")];
     let signing = ["GPG", "PGP", "SIGN", "CERT", "PFX", "KEY", "TOKEN"];
 
     let dir = repo_root().join(".github/workflows");
@@ -269,7 +269,7 @@ fn no_workflow_references_a_signing_secret() {
                 continue;
             }
             let upper = line.to_uppercase();
-            let Some(at) = upper.find(&prefix.to_uppercase()) else {
+            let Some(at) = prefixes.iter().find_map(|prefix| upper.find(prefix)) else {
                 continue;
             };
             let reference: String = upper[at..].chars().take(48).collect();

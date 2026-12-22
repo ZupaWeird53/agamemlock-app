@@ -1104,7 +1104,7 @@ the aggregate crash statistics Partner Center shows.
 | Derived subkeys, an `.agasec` message key, dalek and Argon2 temporaries | **stack** (transient) | no | no | **no** |
 | Laid-out note text in egui's galley cache | heap (egui) | no | no | yes |
 | A text box's caret and undo state (`TextEditState`) — secret boxes keep no history; the rest are dropped on lock (`SEC-01`) | heap (egui) | no | no | yes |
-| Old buffers left behind by a `String` reallocation | freed heap | no | no | yes |
+| Old buffers left behind by a `String` reallocation, and copies that live for one frame (a title or a tag name being drawn, a text being compared) | freed heap | no | no | yes |
 
 **Rejected, and why.**
 `WerAddExcludedApplication` turns reporting off for the executable altogether
@@ -3597,7 +3597,8 @@ therefore seen on the next push, not on a schedule.
 
 **The dev build is the `ci` job's own output.** Its last step uploads the two
 release executables `Build (release)` already produced —
-`agamemlock-dev-<branch>-<run>`, kept 7 days — on every pull request and every
+`agamemlock-dev-<branch>-<run>`, with `pr-<number>-` before the branch on a pull
+request, because a fork's branch can be called `main` too; kept 7 days — on every pull request and every
 push to `main`, and only when every step before it passed. No second build is
 made for it.
 

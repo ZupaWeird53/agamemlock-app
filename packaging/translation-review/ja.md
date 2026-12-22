@@ -851,7 +851,7 @@ What you can do:
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
-What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
+What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes. Notes in Chinese, Korean, Arabic, Hebrew, Thai or Hindi are kept whole, but their letters are shown as boxes; Japanese is shown in the Japanese interface.
 
 AgamemLock has not undergone an independent security audit, and no software can be guaranteed free of vulnerabilities.
 
@@ -884,7 +884,7 @@ AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウ
 • 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock は可能な場合、コピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します（その間に別のものをコピーした場合を除きます）。
 • 緊急消去は、2 回の確認の後、保管庫とそのコピーをアプリのフォルダーから削除します。
 
-できないこと: AgamemLock はパスワード マネージャーではありません。ブラウザーの自動入力、添付ファイル、2 段階認証コードの機能はありません。
+できないこと: AgamemLock はパスワード マネージャーではありません。ブラウザーの自動入力、添付ファイル、2 段階認証コードの機能はありません。韓国語、アラビア語、ヘブライ語、タイ語、ヒンディー語のノートや、中国語の一部の文字は、そのまま保存されますが、画面では四角で表示されます。
 
 AgamemLock は独立したセキュリティ監査を受けていません。また、脆弱性がないと保証できるソフトウェアはありません。
 

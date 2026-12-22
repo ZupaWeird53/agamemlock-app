@@ -157,9 +157,12 @@ jobs:
         shell: pwsh
         env:
           DEV_BRANCH: ${{ github.head_ref || github.ref_name }}
+          DEV_PR: ${{ github.event.pull_request.number }}
         run: |
           $branch = $env:DEV_BRANCH
           $safe = $branch -replace '[/\\:*?"<>|]', '-'
+          # A fork's branch can be called main too, and its build is not one of main.
+          if ($env:DEV_PR) { $safe = "pr-$env:DEV_PR-$safe" }
           echo "name=agamemlock-dev-$safe-${{ github.run_number }}" >> $env:GITHUB_OUTPUT
 
       - name: Upload the dev build

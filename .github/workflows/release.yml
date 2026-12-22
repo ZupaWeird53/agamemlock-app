@@ -119,8 +119,9 @@ jobs:
           # runs it on every commit.
           #
           # `secret[s]` rather than `secrets` so the pattern does not match the
-          # line it is written on.
-          if grep -rnEi 'secret[s]\.[A-Z0-9_]*(GPG|PGP|SIGN|CERT|PFX|KEY)' .github/workflows/; then
+          # line it is written on. A secret can be named after a dot or in
+          # brackets, `secrets['NAME']`.
+          if grep -rnEi 'secret[s](\.|\[)[^}]*(GPG|PGP|SIGN|CERT|PFX|KEY)' .github/workflows/; then
             echo "::error::This workflow references a signing secret. The Microsoft Store signs the packages; CI signs nothing."
             exit 1
           fi

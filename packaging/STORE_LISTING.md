@@ -141,7 +141,7 @@ What you can do:
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
-What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
+What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes. Notes in Chinese, Korean, Arabic, Hebrew, Thai or Hindi are kept whole, but their letters are shown as boxes; Japanese is shown in the Japanese interface.
 
 AgamemLock has not undergone an independent security audit, and no software can be guaranteed free of vulnerabilities.
 
@@ -215,7 +215,7 @@ Qué puedes hacer:
 • La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows, cuando puede, que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda, salvo que hayas copiado otra cosa después.
 • El Borrado de pánico elimina la bóveda y sus copias de la carpeta de la app tras dos confirmaciones.
 
-Lo que no es: AgamemLock no es un gestor de contraseñas. No tiene autocompletado en el navegador, ni archivos adjuntos, ni códigos de verificación en dos pasos.
+Lo que no es: AgamemLock no es un gestor de contraseñas. No tiene autocompletado en el navegador, ni archivos adjuntos, ni códigos de verificación en dos pasos. Las notas en chino, coreano, árabe, hebreo, tailandés o hindi se guardan completas, pero sus letras se ven como recuadros; el japonés se muestra con la interfaz en japonés.
 
 AgamemLock no ha pasado ninguna auditoría de seguridad independiente, y no hay software del que pueda garantizarse que esté libre de vulnerabilidades.
 
@@ -289,7 +289,7 @@ AgamemLock — офлайн-блокнот із шифруванням для Wi
 • Сховище блокується само через заданий час після розблокування. AgamemLock, коли це можливо, просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища, якщо ви тим часом не скопіювали щось інше.
 • Екстрене знищення видаляє сховище та його копії з теки застосунку після двох підтверджень.
 
-Чим він не є: AgamemLock — не менеджер паролів. У ньому немає автозаповнення в браузері, вкладень і кодів двофакторної автентифікації.
+Чим він не є: AgamemLock — не менеджер паролів. У ньому немає автозаповнення в браузері, вкладень і кодів двофакторної автентифікації. Нотатки китайською, корейською, арабською, івритом, тайською чи гінді зберігаються повністю, але їхні літери показуються квадратиками; японський текст видно в японському інтерфейсі.
 
 AgamemLock не проходив незалежного аудиту безпеки, і для жодного програмного забезпечення не можна гарантувати відсутність вразливостей.
 
@@ -363,7 +363,7 @@ Was Sie tun können:
 • Der Tresor sperrt sich eine festgelegte Zeit nach dem Entsperren selbst. AgamemLock bittet Windows, wo möglich, kopierten Text aus dem Zwischenablageverlauf herauszuhalten, und löscht ihn nach 30 Sekunden oder beim Sperren des Tresors, sofern Sie nicht inzwischen etwas anderes kopiert haben.
 • Die Notlöschung entfernt den Tresor und seine Kopien nach zwei Bestätigungen aus dem Ordner der App.
 
-Was es nicht ist: AgamemLock ist kein Passwort-Manager. Es gibt kein automatisches Ausfüllen im Browser, keine Anhänge und keine Zwei-Faktor-Codes.
+Was es nicht ist: AgamemLock ist kein Passwort-Manager. Es gibt kein automatisches Ausfüllen im Browser, keine Anhänge und keine Zwei-Faktor-Codes. Notizen auf Chinesisch, Koreanisch, Arabisch, Hebräisch, Thai oder Hindi bleiben vollständig erhalten, ihre Zeichen erscheinen aber als Kästchen; Japanisch wird in der japanischen Oberfläche angezeigt.
 
 AgamemLock wurde keinem unabhängigen Sicherheitsaudit unterzogen, und bei keiner Software lässt sich garantieren, dass sie frei von Schwachstellen ist.
 
@@ -437,7 +437,7 @@ Cosa puoi fare:
 • La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows, quando può, di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte, a meno che nel frattempo tu non abbia copiato altro.
 • La Cancellazione d’emergenza elimina la cassaforte e le sue copie dalla cartella dell’app dopo due conferme.
 
-Cosa non è: AgamemLock non è un gestore di password. Non ha compilazione automatica nel browser, allegati né codici a due fattori.
+Cosa non è: AgamemLock non è un gestore di password. Non ha compilazione automatica nel browser, allegati né codici a due fattori. Le note in cinese, coreano, arabo, ebraico, thailandese o hindi vengono conservate per intero, ma le loro lettere appaiono come riquadri; il giapponese è visibile con l’interfaccia in giapponese.
 
 AgamemLock non è stato sottoposto a un audit di sicurezza indipendente, e nessun software può essere garantito privo di vulnerabilità.
 
@@ -511,7 +511,7 @@ AgamemLock は Windows 用のオフライン暗号化メモ帳です。クラウ
 • 保管庫はロック解除から設定した時間が経つと自動でロックされます。AgamemLock は可能な場合、コピーしたテキストをクリップボードの履歴に残さないよう Windows に求め、30 秒後または保管庫のロック時に消去します（その間に別のものをコピーした場合を除きます）。
 • 緊急消去は、2 回の確認の後、保管庫とそのコピーをアプリのフォルダーから削除します。
 
-できないこと: AgamemLock はパスワード マネージャーではありません。ブラウザーの自動入力、添付ファイル、2 段階認証コードの機能はありません。
+できないこと: AgamemLock はパスワード マネージャーではありません。ブラウザーの自動入力、添付ファイル、2 段階認証コードの機能はありません。韓国語、アラビア語、ヘブライ語、タイ語、ヒンディー語のノートや、中国語の一部の文字は、そのまま保存されますが、画面では四角で表示されます。
 
 AgamemLock は独立したセキュリティ監査を受けていません。また、脆弱性がないと保証できるソフトウェアはありません。
 

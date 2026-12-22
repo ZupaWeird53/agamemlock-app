@@ -1366,7 +1366,14 @@ fn attempt_unlock(ctx: &egui::Context, app: &mut crate::app::App) {
         Ok(b) => b,
         Err(e) => {
             app.password_input.zeroize();
-            app.lock_error = fill(t().lock_vault_not_found, &[("error", &core_message(&e))]);
+            // `BUG-65`: a file held by another program, or one this account may not
+            // read, is not a vault that is gone. Told so, a user goes on to look for a
+            // backup or to make a new vault.
+            app.lock_error = if matches!(crate::vault::storage::vault_file_exists(), Ok(false)) {
+                fill(t().lock_vault_not_found, &[("error", &core_message(&e))])
+            } else {
+                core_message(&e)
+            };
             return;
         }
     };

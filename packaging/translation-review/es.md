@@ -880,7 +880,7 @@ What you can do:
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
-What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
+What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes. Notes in Chinese, Korean, Arabic, Hebrew, Thai or Hindi are kept whole, but their letters are shown as boxes; Japanese is shown in the Japanese interface.
 
 AgamemLock has not undergone an independent security audit, and no software can be guaranteed free of vulnerabilities.
 
@@ -913,7 +913,7 @@ Qué puedes hacer:
 • La bóveda se bloquea sola un tiempo fijado después de desbloquearla. AgamemLock pide a Windows, cuando puede, que deje el texto copiado fuera del historial del portapapeles, y lo borra a los 30 segundos o al bloquearse la bóveda, salvo que hayas copiado otra cosa después.
 • El Borrado de pánico elimina la bóveda y sus copias de la carpeta de la app tras dos confirmaciones.
 
-Lo que no es: AgamemLock no es un gestor de contraseñas. No tiene autocompletado en el navegador, ni archivos adjuntos, ni códigos de verificación en dos pasos.
+Lo que no es: AgamemLock no es un gestor de contraseñas. No tiene autocompletado en el navegador, ni archivos adjuntos, ni códigos de verificación en dos pasos. Las notas en chino, coreano, árabe, hebreo, tailandés o hindi se guardan completas, pero sus letras se ven como recuadros; el japonés se muestra con la interfaz en japonés.
 
 AgamemLock no ha pasado ninguna auditoría de seguridad independiente, y no hay software del que pueda garantizarse que esté libre de vulnerabilidades.
 

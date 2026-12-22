@@ -2450,3 +2450,36 @@ fn nothing_from_the_vault_is_on_screen_while_the_confirmation_is_open() {
     drop(app);
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
+
+/// `BUG-65`: the lock screen said "Vault not found" of every vault it could not read. One
+/// that another program holds, or that this account may not open, is still there.
+#[test]
+fn a_vault_that_cannot_be_read_is_not_called_missing() {
+    let dir = crate::platform::redirect_vault_dir("unlock_unreadable");
+    let path = dir.join(VAULT_FILE);
+    let ctx = crate::app::test_context();
+    let mut app = crate::app::App::with_context(&ctx, None);
+    let missing = |app: &crate::app::App| {
+        app.lock_error.starts_with(
+            crate::i18n::t()
+                .lock_vault_not_found
+                .split('{')
+                .next()
+                .unwrap(),
+        )
+    };
+
+    // A folder in its place is a thing no account can read as a file, on any system.
+    std::fs::create_dir(&path).unwrap();
+    click_open_vault(&ctx, &mut app, pass_str());
+    assert!(
+        !app.lock_error.is_empty() && !missing(&app),
+        "{}",
+        app.lock_error
+    );
+
+    std::fs::remove_dir(&path).unwrap();
+    click_open_vault(&ctx, &mut app, pass_str());
+    assert!(missing(&app), "{}", app.lock_error);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
