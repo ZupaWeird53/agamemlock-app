@@ -654,11 +654,16 @@ fn a_window_keeps_its_size_when_the_scale_changes() {
             "{path} has lost a local patch in its answer to {message}: {needle}"
         );
     }
+    // The size it is made with, and one it is given later.
     let path = format!("{windows}/window.rs");
-    assert!(
-        read(&path).contains("self.window_state_lock().remember_inner_size(size);"),
-        "{path} has lost the BUG-57 patch"
-    );
+    let source = read(&path);
+    for window in ["win", "self"] {
+        let needle = format!(" {window}.window_state_lock().remember_inner_size(size);");
+        assert!(
+            source.contains(&needle),
+            "{path} has lost a local patch:{needle}"
+        );
+    }
 }
 
 /// `BUG-50`: the vendored `wgpu-hal` still keeps the table a shader looks its sampler

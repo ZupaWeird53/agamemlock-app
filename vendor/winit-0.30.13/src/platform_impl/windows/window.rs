@@ -1273,6 +1273,8 @@ impl InitData<'_> {
             .unwrap_or_else(|| PhysicalSize::new(f64::MAX, f64::MAX).into());
         let min_size = attributes.min_inner_size.unwrap_or_else(|| PhysicalSize::new(0, 0).into());
         let clamped_size = Size::clamp(size, min_size, max_size, win.scale_factor());
+        // AgamemLock patch (BUG-57): `clamped_size` is in whole pixels, `size` is still exact.
+        win.window_state_lock().remember_inner_size(size);
         win.request_inner_size(clamped_size);
 
         // let margins = MARGINS {
