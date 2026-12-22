@@ -1,0 +1,72 @@
+diff --git a/src/app.rs b/src/app.rs
+index 47c13a5..1c70a5a 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -3916,6 +3916,12 @@ impl eframe::App for App {
+         // is the one thing that changes: `App::rest_the_caret`.)
+ 
+         self.waiting_input.drawn(ui.ctx());
++        if std::env::var_os("AGAM_NOBLINK").is_some() {
++            ui.ctx().all_styles_mut(|s| s.visuals.text_cursor.blink = false);
++        }
++        if let Some(ms) = std::env::var("AGAM_TICK").ok().and_then(|n| n.parse().ok()) {
++            ui.ctx().request_repaint_after(std::time::Duration::from_millis(ms));
++        }
+ 
+         self.show_current_screen(ui);
+ 
+@@ -3980,12 +3986,17 @@ impl eframe::App for App {
+     /// it in one frame. Runs before `logic` and before `ui`.
+     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+         let _turn = crate::security::crash_guard::turn(self);
++        if let Some(dt) = std::env::var("AGAM_DT").ok().and_then(|n| n.parse().ok()) {
++            raw_input.predicted_dt = dt;
++        }
+         self.waiting_input.put_back(raw_input);
+         if self.file_window.is_some() {
+             crate::ui::file_window::drop_input(raw_input);
+         }
+         self.waiting_input.hold_the_rest(raw_input);
+-        self.rest_the_caret(ctx, raw_input);
++        if std::env::var_os("AGAM_REST").is_some() {
++            self.rest_the_caret(ctx, raw_input);
++        }
+     }
+ 
+     /// The colour the render target is cleared to before egui's geometry is
+diff --git a/src/main.rs b/src/main.rs
+index 9fcb5d3..6b37a94 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -345,7 +345,17 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
+     use eframe::wgpu;
+ 
+     let options = eframe::WgpuConfiguration {
+-        surface: SURFACE,
++        surface: eframe::SurfaceConfig {
++            present_mode: match std::env::var("AGAM_PRESENT").as_deref() {
++                Ok("mailbox") => wgpu::PresentMode::Mailbox,
++                Ok("immediate") => wgpu::PresentMode::Immediate,
++                _ => SURFACE.present_mode,
++            },
++            desired_maximum_frame_latency: std::env::var("AGAM_LATENCY")
++                .ok()
++                .and_then(|n| n.parse().ok())
++                .or(SURFACE.desired_maximum_frame_latency),
++        },
+         wgpu_setup: WgpuSetup::CreateNew(WgpuSetupCreateNew {
+             instance_descriptor: wgpu::InstanceDescriptor {
+                 backends: wgpu::Backends::DX12,
+@@ -354,7 +364,11 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
+                     dx12: wgpu::Dx12BackendOptions {
+                         shader_compiler: wgpu::Dx12Compiler::Fxc,
+                         presentation_system: wgpu::Dx12SwapchainKind::DxgiFromHwnd,
+-                        latency_waitable_object: wgpu::Dx12UseFrameLatencyWaitableObject::Wait,
++                        latency_waitable_object: match std::env::var("AGAM_WAITABLE").as_deref() {
++                            Ok("none") => wgpu::Dx12UseFrameLatencyWaitableObject::None,
++                            Ok("dontwait") => wgpu::Dx12UseFrameLatencyWaitableObject::DontWait,
++                            _ => wgpu::Dx12UseFrameLatencyWaitableObject::Wait,
++                        },
+                         force_shader_model: wgpu::ForceShaderModelToken::default(),
+                         agility_sdk: None,
+                     },
