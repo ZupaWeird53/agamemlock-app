@@ -1,0 +1,32 @@
+name: One-off reports
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. Where Windows Error Reporting puts the report of a crash.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  reports:
+    name: reports on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: drill
+          path: built
+          run-id: 51003987107
+          github-token: ${{ github.token }}
+      - name: Crash and look
+        shell: pwsh
+        run: .\.github\scratch\wer2.ps1 -Exe "$PWD\built\drill.exe"
