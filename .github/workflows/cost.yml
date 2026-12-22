@@ -1,0 +1,70 @@
+name: One-off cost
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. What of a frame costs the time without a graphics card.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: pwsh
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          git apply --ignore-whitespace --whitespace=nowarn .github/scratch/switches3.patch
+          if ($LASTEXITCODE) { exit 1 }
+          $target = if ('${{ matrix.arch }}' -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+          rustup target add $target
+          cargo build --release --frozen --features frame-trace --target $target --bin agamemlock
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item "target\$target\release\agamemlock.exe" "out\traced-${{ matrix.arch }}.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: traced-${{ matrix.arch }}
+          path: out
+          retention-days: 1
+
+  cost:
+    name: cost on ${{ matrix.os }} ${{ matrix.n }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        n: [1, 2]
+        include:
+          - os: windows-11-arm
+            n: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: traced-*
+          merge-multiple: true
+          path: built
+      - name: Cost
+        shell: pwsh
+        run: |
+          $arch = if ('${{ matrix.os }}' -like '*arm') { 'arm64' } else { 'x64' }
+          .\.github\scratch\cost.ps1 -Traced "$PWD\built\traced-$arch.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
