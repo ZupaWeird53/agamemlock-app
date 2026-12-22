@@ -39,12 +39,25 @@ pub fn vault_dir() -> Option<PathBuf> {
     if let Some(dir) = VAULT_DIR_OVERRIDE.with(|o| o.borrow().clone()) {
         return Some(dir);
     }
-    if let Some(family) = package_family_name() {
-        if let Some(local) = folder_in_env("LOCALAPPDATA") {
-            return Some(local.join(PACKAGES).join(family).join(LOCAL_STATE));
-        }
-    }
-    Some(folder_in_env("APPDATA")?.join(UNPACKAGED_DIR))
+    vault_dir_of(package_family_name(), folder_in_env)
+}
+
+/// [`vault_dir`] for the package `family`, or for an unpackaged process.
+///
+/// `BUG-41`: a packaged process whose environment has lost `%LOCALAPPDATA%` has
+/// no vault folder, and the lock screen says so. It used to go on with the
+/// unpackaged one, where its vault is not, and offer to create a new vault.
+fn vault_dir_of(
+    family: Option<String>,
+    folder: impl Fn(&str) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    Some(match family {
+        Some(family) => folder("LOCALAPPDATA")?
+            .join(PACKAGES)
+            .join(family)
+            .join(LOCAL_STATE),
+        None => folder("APPDATA")?.join(UNPACKAGED_DIR),
+    })
 }
 
 /// Where Windows keeps each package's data, under `%LOCALAPPDATA%`.
@@ -56,8 +69,7 @@ const UNPACKAGED_DIR: &str = "AgamemLock";
 
 /// The folder an environment variable names, or `None` when it names none.
 fn folder_in_env(name: &str) -> Option<PathBuf> {
-    std::env::var(name)
-        .ok()
+    std::env::var_os(name)
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
 }
@@ -362,6 +374,27 @@ mod tests {
             matches!(unreadable, crate::security::tpm::KeepSet::Incomplete(_)),
             "{unreadable:?}"
         );
+    }
+
+    /// `BUG-41`: inside a package only the package's own folder will do. With
+    /// its variable gone there is none, whatever `APPDATA` says.
+    #[test]
+    fn a_package_never_falls_back_to_the_unpackaged_folder() {
+        let family = || Some(String::from("Example.AgamemLock_abc"));
+        let both = |name: &str| Some(PathBuf::from(format!("/{name}")));
+        assert_eq!(
+            vault_dir_of(family(), both),
+            Some(PathBuf::from(
+                "/LOCALAPPDATA/Packages/Example.AgamemLock_abc/LocalState"
+            ))
+        );
+        assert_eq!(
+            vault_dir_of(None, both),
+            Some(PathBuf::from("/APPDATA/AgamemLock"))
+        );
+        let without_local =
+            |name: &str| (name != "LOCALAPPDATA").then(|| PathBuf::from("/roaming"));
+        assert_eq!(vault_dir_of(family(), without_local), None);
     }
 
     /// With no `APPDATA` and no package there is nowhere to put a vault, and

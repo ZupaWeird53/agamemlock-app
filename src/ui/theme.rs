@@ -3,9 +3,9 @@
 //! The palette below is the specification's; everything else in `ui/` reads
 //! from here, so no module carries a hard-coded hex value of its own and the
 //! whole application can be re-skinned from this file alone.
-//! [`build_visuals`] is applied every frame from `App::ui`, to the context *and*
-//! to that frame's root `Ui`, so nothing can leave a stale dark or default-egui
-//! palette behind — see the note there for why it takes both.
+//! [`build_visuals`] is installed once, by `App::verifying`, for the light and
+//! the dark theme alike, so there is no default egui palette left to fall back to
+//! — see the note there.
 
 use egui::Color32;
 
@@ -262,8 +262,7 @@ pub const STRENGTH_STRONG: Color32 = SUCCESS;
 /// Unfilled segment of any meter.
 pub const METER_EMPTY: Color32 = Color32::from_rgb(0xDD, 0xDD, 0xDD);
 
-/// Builds the global visuals. Call this every frame as the first line of
-/// `App::ui()` so the palette is unconditional.
+/// Builds the global visuals, which `App::verifying` installs once.
 #[must_use]
 pub fn build_visuals() -> egui::Visuals {
     let mut v = egui::Visuals::light();

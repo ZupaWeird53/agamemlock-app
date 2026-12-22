@@ -709,7 +709,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `core_err_wrong_password_or_code` | The password or the recovery code is wrong. | La password o il codice di recupero è errato. |
 | `core_tpm_key_not_found` | TPM key not found. If the TPM was cleared, this vault cannot be recovered. | Chiave TPM non trovata. Se il TPM è stato azzerato, questa cassaforte non si può recuperare. |
 | `core_hardware_bound` | This vault is hardware-bound to a different machine. | Questa cassaforte è legata all'hardware di un altro computer. |
-| `core_appdata_not_set` | APPDATA environment variable not set | variabile d'ambiente APPDATA non impostata |
+| `core_appdata_not_set` | APPDATA / LOCALAPPDATA environment variable not set | variabile d'ambiente APPDATA / LOCALAPPDATA non impostata |
 | `core_cannot_read_vault` | cannot read vault: {error} | impossibile leggere la cassaforte: {error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | Non scritto: una cancellazione d'emergenza ha distrutto questa cartella della cassaforte. |
 | `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | Non salvato: questo file è la cassaforte in uso. Scegli un altro nome o un'altra cartella. |

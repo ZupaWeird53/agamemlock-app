@@ -728,7 +728,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `core_err_wrong_password_or_code` | The password or the recovery code is wrong. | Пароль або код відновлення неправильний. |
 | `core_tpm_key_not_found` | TPM key not found. If the TPM was cleared, this vault cannot be recovered. | Ключ TPM не знайдено. Якщо TPM очищено, це сховище неможливо відновити. |
 | `core_hardware_bound` | This vault is hardware-bound to a different machine. | Це сховище апаратно прив’язане до іншого комп’ютера. |
-| `core_appdata_not_set` | APPDATA environment variable not set | змінну середовища APPDATA не задано |
+| `core_appdata_not_set` | APPDATA / LOCALAPPDATA environment variable not set | змінну середовища APPDATA / LOCALAPPDATA не задано |
 | `core_cannot_read_vault` | cannot read vault: {error} | не вдається прочитати сховище: {error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | Не записано: цю теку сховища знищено екстреним знищенням. |
 | `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | Не збережено: цей файл є вашим поточним сховищем. Виберіть іншу назву або теку. |

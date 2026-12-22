@@ -552,7 +552,7 @@ pub static IT: Catalogue = Catalogue {
     core_err_wrong_password_or_code: "La password o il codice di recupero è errato.",
     core_tpm_key_not_found: "Chiave TPM non trovata. Se il TPM è stato azzerato, questa cassaforte non si può recuperare.",
     core_hardware_bound: "Questa cassaforte è legata all'hardware di un altro computer.",
-    core_appdata_not_set: "variabile d'ambiente APPDATA non impostata",
+    core_appdata_not_set: "variabile d'ambiente APPDATA / LOCALAPPDATA non impostata",
     core_cannot_read_vault: "impossibile leggere la cassaforte: {error}",
     core_vault_destroyed: "Non scritto: una cancellazione d'emergenza ha distrutto questa cartella della cassaforte.",
     core_destination_is_vault: "Non salvato: questo file è la cassaforte in uso. Scegli un altro nome o un'altra cartella.",

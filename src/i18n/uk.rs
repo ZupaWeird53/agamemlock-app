@@ -555,7 +555,7 @@ pub static UK: Catalogue = Catalogue {
     core_err_wrong_password_or_code: "Пароль або код відновлення неправильний.",
     core_tpm_key_not_found: "Ключ TPM не знайдено. Якщо TPM очищено, це сховище неможливо відновити.",
     core_hardware_bound: "Це сховище апаратно прив’язане до іншого комп’ютера.",
-    core_appdata_not_set: "змінну середовища APPDATA не задано",
+    core_appdata_not_set: "змінну середовища APPDATA / LOCALAPPDATA не задано",
     core_cannot_read_vault: "не вдається прочитати сховище: {error}",
     core_vault_destroyed: "Не записано: цю теку сховища знищено екстреним знищенням.",
     core_destination_is_vault: "Не збережено: цей файл є вашим поточним сховищем. Виберіть іншу назву або теку.",

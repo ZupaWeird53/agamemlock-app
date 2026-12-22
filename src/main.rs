@@ -394,6 +394,20 @@ fn instance_flags() -> eframe::wgpu::InstanceFlags {
     }
 }
 
+/// `argument`, the first on the command line, as the path of an `.agasec` file:
+/// what Windows starts the application with when one is double-clicked. `None`
+/// for anything else.
+///
+/// `BUG-39`: in any case, because that is how Windows matches an extension to
+/// the application it belongs to. `NOTE.AGASEC`, as some mail and archive programs
+/// write a name, used to open AgamemLock and then nothing.
+fn exchange_file(argument: std::ffi::OsString) -> Option<std::path::PathBuf> {
+    let path = std::path::PathBuf::from(argument);
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("agasec"))
+        .then_some(path)
+}
+
 fn main() -> eframe::Result<()> {
     // `PRIV-01`: before anything that could hold a secret or crash. Asks
     // Windows Error Reporting to collect no heap for this process and, where a
@@ -402,11 +416,7 @@ fn main() -> eframe::Result<()> {
     // (`security::crash_guard`).
     security::crash_guard::install();
 
-    // Parse the first CLI argument as a path to a .agasec file (file association).
-    let pending_file: Option<std::path::PathBuf> = std::env::args_os()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("agasec"));
+    let pending_file = std::env::args_os().nth(1).and_then(exchange_file);
     #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
     let has_file = pending_file.is_some();
 
@@ -563,6 +573,24 @@ mod tests {
                 "{}: {text:?}",
                 lang.code()
             );
+        }
+    }
+
+    /// `BUG-39`: the file Windows starts the application with is taken by its
+    /// extension the way Windows chose the application by it: whatever the case.
+    #[test]
+    fn a_double_clicked_exchange_file_is_taken_in_any_case() {
+        for path in ["note.agasec", r"C:\Mail\NOTE.AGASEC", "Note.AgaSec"] {
+            assert_eq!(super::exchange_file(path.into()), Some(path.into()));
+        }
+        for other in [
+            "",
+            "agasec",
+            "note.agasec.txt",
+            "vault.agamemlock",
+            "--help",
+        ] {
+            assert_eq!(super::exchange_file(other.into()), None, "{other:?}");
         }
     }
 

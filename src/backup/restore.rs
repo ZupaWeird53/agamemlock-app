@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use chrono::{DateTime, FixedOffset, Utc};
 
 use crate::crypto::kdf;
 use crate::crypto::recovery_code::RecoveryCode;
@@ -341,10 +341,25 @@ pub const DEFAULT_BACKUP_PREFIX: &str = "agamemlock-backup-";
 /// The date stays. A user with several backups has to be able to tell them
 /// apart in a file dialog, and the date is the one thing that distinguishes
 /// them without describing their contents.
+///
+/// `BUG-40`: today's date where the user is, like every date the application
+/// shows. It used to be the date in UTC: in Japan yesterday's until nine in the
+/// morning, on the American west coast tomorrow's from late afternoon, so the
+/// next day's backup was offered the name this one already had.
 #[must_use]
 pub fn default_vault_backup_name() -> String {
-    let date = Utc::now().format("%Y-%m-%d").to_string();
-    format!("{DEFAULT_BACKUP_PREFIX}{date}.agamemlock")
+    let now = Utc::now();
+    vault_backup_name_on(
+        crate::ui::dialogs::display_time(now.timestamp()).unwrap_or_else(|| now.fixed_offset()),
+    )
+}
+
+/// [`default_vault_backup_name`] on the day `now` is where it was read.
+fn vault_backup_name_on(now: DateTime<FixedOffset>) -> String {
+    format!(
+        "{DEFAULT_BACKUP_PREFIX}{}.agamemlock",
+        now.format("%Y-%m-%d")
+    )
 }
 
 // ── Internals ────────────────────────────────────────────────────────────────
@@ -1037,6 +1052,25 @@ mod tests {
             DEFAULT_BACKUP_PREFIX.len() + "2026-01-01".len() + ".agamemlock".len(),
             "{name}"
         );
+    }
+
+    /// `BUG-40`: the date in the name is the day it is for the user, on either
+    /// side of midnight in UTC.
+    #[test]
+    fn the_default_backup_name_carries_the_local_date() {
+        for (moment, day) in [
+            // Half past eight in the morning in Tokyo.
+            ("2026-12-23T08:30:00+09:00", "2026-12-23"),
+            // Five in the afternoon in Los Angeles.
+            ("2026-12-22T17:00:00-08:00", "2026-12-22"),
+            ("2026-12-22T12:00:00+00:00", "2026-12-22"),
+        ] {
+            assert_eq!(
+                vault_backup_name_on(DateTime::parse_from_rfc3339(moment).unwrap()),
+                format!("agamemlock-backup-{day}.agamemlock"),
+                "{moment}"
+            );
+        }
     }
 
     /// The default filename says nothing about the vault it came from.

@@ -718,7 +718,7 @@ From `src/i18n/en.rs` and `src/i18n/es.rs`, in catalogue order. A plural lists e
 | `core_err_wrong_password_or_code` | The password or the recovery code is wrong. | La contraseña o el código de recuperación son incorrectos. |
 | `core_tpm_key_not_found` | TPM key not found. If the TPM was cleared, this vault cannot be recovered. | No se encontró la clave del TPM. Si el TPM se borró, esta bóveda no se puede recuperar. |
 | `core_hardware_bound` | This vault is hardware-bound to a different machine. | Esta bóveda está vinculada al hardware de otro equipo. |
-| `core_appdata_not_set` | APPDATA environment variable not set | la variable de entorno APPDATA no está definida |
+| `core_appdata_not_set` | APPDATA / LOCALAPPDATA environment variable not set | la variable de entorno APPDATA / LOCALAPPDATA no está definida |
 | `core_cannot_read_vault` | cannot read vault: {error} | no se puede leer la bóveda: {error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | No se escribió: un borrado de pánico ha destruido esta carpeta de bóveda. |
 | `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | No se guardó: este archivo es la bóveda en uso. Elige otro nombre u otra carpeta. |

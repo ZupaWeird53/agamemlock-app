@@ -689,7 +689,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `core_err_wrong_password_or_code` | The password or the recovery code is wrong. | パスワードまたは回復コードが違います。 |
 | `core_tpm_key_not_found` | TPM key not found. If the TPM was cleared, this vault cannot be recovered. | TPM の鍵が見つかりません。TPM がクリアされた場合、この保管庫は復元できません。 |
 | `core_hardware_bound` | This vault is hardware-bound to a different machine. | この保管庫は別のコンピューターのハードウェアに結び付いています。 |
-| `core_appdata_not_set` | APPDATA environment variable not set | 環境変数 APPDATA が設定されていません |
+| `core_appdata_not_set` | APPDATA / LOCALAPPDATA environment variable not set | 環境変数 APPDATA / LOCALAPPDATA が設定されていません |
 | `core_cannot_read_vault` | cannot read vault: {error} | 保管庫を読み取れません：{error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | 書き込みませんでした：緊急消去によってこの保管庫フォルダーは破壊されています。 |
 | `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | 保存しませんでした：このファイルは使用中の保管庫です。別の名前またはフォルダーを選んでください。 |

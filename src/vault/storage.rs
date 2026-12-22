@@ -131,10 +131,11 @@ pub const TMP_SUFFIX: &str = ".tmp";
 /// answer to the `Result` the rest of the storage layer reports through.
 ///
 /// # Errors
-/// Returns an error when neither location resolves — in practice, when
-/// `APPDATA` is not set in the environment.
+/// Returns an error when the location does not resolve: `APPDATA`, or
+/// `LOCALAPPDATA` inside a package, is not set in the environment.
 pub fn vault_dir() -> Result<PathBuf, String> {
-    crate::platform::vault_dir().ok_or_else(|| "APPDATA environment variable not set".to_string())
+    crate::platform::vault_dir()
+        .ok_or_else(|| "APPDATA / LOCALAPPDATA environment variable not set".to_string())
 }
 
 /// Reads and returns the raw bytes of `vault.agamemlock` from the default path.

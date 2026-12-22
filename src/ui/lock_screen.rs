@@ -2013,13 +2013,15 @@ fn post_real_unlock(app: &mut crate::app::App) {
 /// in-app Get / Import picker uses, which decides the file's kind by its magic
 /// and refuses an oversized `.agasec` on metadata before a byte of it is read
 /// (F-06: this used to be the 128 MiB vault cap and a whole-file `fs::read`).
-/// A file that cannot be read is passed over without a message, as before.
+///
+/// `BUG-39`: one that cannot be read is reported like any other that cannot be
+/// opened. It used to be passed over: the user double-clicked a file, typed the
+/// password, and nothing came of it.
 pub(crate) fn open_pending_file(app: &mut crate::app::App, path: &std::path::Path) {
-    use crate::backup::secure_exchange::{read_file_under_its_cap, ReadRefused};
+    use crate::backup::secure_exchange::read_file_under_its_cap;
 
     let bytes = match read_file_under_its_cap(path) {
         Ok(bytes) => bytes,
-        Err(ReadRefused::Io(_)) => return,
         Err(refused) => {
             app.set_status(fill(
                 t().status_cannot_open_file,

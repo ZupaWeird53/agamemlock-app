@@ -553,7 +553,7 @@ pub static DE: Catalogue = Catalogue {
     core_err_wrong_password_or_code: "Das Passwort oder der Wiederherstellungscode ist falsch.",
     core_tpm_key_not_found: "TPM-Schlüssel nicht gefunden. Wurde das TPM gelöscht, ist dieser Tresor nicht wiederherstellbar.",
     core_hardware_bound: "Dieser Tresor ist an die Hardware eines anderen Rechners gebunden.",
-    core_appdata_not_set: "Umgebungsvariable APPDATA nicht gesetzt",
+    core_appdata_not_set: "Umgebungsvariable APPDATA / LOCALAPPDATA nicht gesetzt",
     core_cannot_read_vault: "Tresor nicht lesbar: {error}",
     core_vault_destroyed: "Nicht geschrieben: Eine Notlöschung hat diesen Tresorordner vernichtet.",
     core_destination_is_vault: "Nicht gespeichert: Diese Datei ist der verwendete Tresor. Wählen Sie einen anderen Namen oder Ordner.",

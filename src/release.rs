@@ -135,17 +135,22 @@ fn no_packaging_file_hardcodes_the_version() {
 fn the_declared_file_associations_match_what_the_application_accepts() {
     /// The extensions `src/main.rs` will take `argv[1]` as.
     ///
-    /// Read off the one statement that decides it, so a second accepted
-    /// extension added to that filter is picked up whatever shape it is written
-    /// in — a `matches!` with alternatives, or a second `Some(..)` comparison.
+    /// Read off the one function that decides it, every string in its body, so
+    /// a second accepted extension added there is picked up whatever shape it is
+    /// written in — a `matches!` with alternatives, or a second comparison.
     fn accepted() -> Vec<String> {
         let source = read("src/main.rs");
-        let line = source
-            .lines()
-            .find(|line| line.contains("p.extension()"))
-            .expect("main.rs no longer filters argv[1] by extension");
+        assert!(
+            source.contains("std::env::args_os().nth(1).and_then(exchange_file)"),
+            "main.rs no longer takes argv[1] through `exchange_file`"
+        );
+        let body = source
+            .split_once("\nfn exchange_file(")
+            .and_then(|(_, after)| after.split_once("\n}\n"))
+            .expect("main.rs no longer filters argv[1] by extension")
+            .0;
         let mut out = Vec::new();
-        let mut rest = line;
+        let mut rest = body;
         while let Some(open) = rest.find('"') {
             rest = &rest[open + 1..];
             let Some(close) = rest.find('"') else { break };
@@ -154,7 +159,7 @@ fn the_declared_file_associations_match_what_the_application_accepts() {
         }
         assert!(
             !out.is_empty(),
-            "main.rs's extension filter names no extension: {line}"
+            "main.rs's extension filter names no extension: {body}"
         );
         out.sort();
         out

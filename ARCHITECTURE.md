@@ -152,9 +152,10 @@ geometry tests runnable in CI.
 ### Startup, in order (`src/main.rs`, then `src/app.rs`)
 
 1. **File-association argument.** `argv[1]` is taken as a path only when its
-   extension is exactly `agasec`, the only extension the packaging manifest
-   declares (§14). It is read first only because the error box in step 2 is
-   worded differently when a file was double-clicked.
+   extension is `agasec`, the only extension the packaging manifest declares
+   (§14), in upper or lower case, as Windows matches it (`BUG-39`). It is read
+   first only because the error box in step 2 is worded differently when a file
+   was double-clicked.
 2. **Single-instance mutex** (`security::single_instance::acquire`). Three
    answers, not two: first instance (hold the guard), already running (show an
    error box and exit 1), or *unavailable* — Windows refused to create the mutex,
@@ -387,6 +388,11 @@ All in the vault directory. Names come from constants, not literals.
 * **Unpackaged** (the plain `agamemlock.exe` run directly — a build, or the
   owner's CI artefact; there is no unpackaged installer, `REL-01`) —
   `%APPDATA%\AgamemLock`.
+
+An environment without the variable its installation needs (`LOCALAPPDATA` in a
+package, `APPDATA` outside one) leaves no vault folder: the unlock screen stays
+and an unlock says why. A package never uses the unpackaged folder instead, where
+it would find no vault and offer to create one (`BUG-41`).
 
 **These are two different folders holding two different vaults.** Settings →
 Vault Info has a **Vault folder** button that copies the folder's path (through
@@ -1536,6 +1542,7 @@ Settings → **Backup vault** (or `Ctrl+Shift+B`). Two screens (UI pass 3, D7).
    attachments. What it still discloses — AgamemLock in use, a backup, its date
    — is `B-06` (pinned by
    `backup::restore::tests::the_default_backup_filename_carries_no_vault_name`).
+   The date is the local one, like every date shown (`BUG-40`).
    A cancelled picker leaves screen 1 as it was. The picker does not hold up a
    lock (`SEC-03`, §6.3).
 4. Generate a 128-bit recovery code from `OsRng` and stage the payload, the
@@ -1639,6 +1646,8 @@ session without saving, and its safety copy holds only what was on disk.
   out the Incoming window. A vault-format file picked there — the vault, a
   backup, a safety copy — is refused with a status line that names Restore,
   before any password is asked for and without charging anything (`IMP-01`).
+  A double-clicked `.agasec` file (§3) is read by the same reader once the vault
+  is open, and one that can no longer be read is reported (`BUG-39`).
 
 ### 7.7 Password change
 

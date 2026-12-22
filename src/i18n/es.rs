@@ -551,7 +551,7 @@ pub static ES: Catalogue = Catalogue {
     core_err_wrong_password_or_code: "La contraseña o el código de recuperación son incorrectos.",
     core_tpm_key_not_found: "No se encontró la clave del TPM. Si el TPM se borró, esta bóveda no se puede recuperar.",
     core_hardware_bound: "Esta bóveda está vinculada al hardware de otro equipo.",
-    core_appdata_not_set: "la variable de entorno APPDATA no está definida",
+    core_appdata_not_set: "la variable de entorno APPDATA / LOCALAPPDATA no está definida",
     core_cannot_read_vault: "no se puede leer la bóveda: {error}",
     core_vault_destroyed: "No se escribió: un borrado de pánico ha destruido esta carpeta de bóveda.",
     core_destination_is_vault: "No se guardó: este archivo es la bóveda en uso. Elige otro nombre u otra carpeta.",

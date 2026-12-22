@@ -727,7 +727,7 @@ From `src/i18n/en.rs` and `src/i18n/de.rs`, in catalogue order. A plural lists e
 | `core_err_wrong_password_or_code` | The password or the recovery code is wrong. | Das Passwort oder der Wiederherstellungscode ist falsch. |
 | `core_tpm_key_not_found` | TPM key not found. If the TPM was cleared, this vault cannot be recovered. | TPM-Schlüssel nicht gefunden. Wurde das TPM gelöscht, ist dieser Tresor nicht wiederherstellbar. |
 | `core_hardware_bound` | This vault is hardware-bound to a different machine. | Dieser Tresor ist an die Hardware eines anderen Rechners gebunden. |
-| `core_appdata_not_set` | APPDATA environment variable not set | Umgebungsvariable APPDATA nicht gesetzt |
+| `core_appdata_not_set` | APPDATA / LOCALAPPDATA environment variable not set | Umgebungsvariable APPDATA / LOCALAPPDATA nicht gesetzt |
 | `core_cannot_read_vault` | cannot read vault: {error} | Tresor nicht lesbar: {error} |
 | `core_vault_destroyed` | Not written: a panic wipe has destroyed this vault directory. | Nicht geschrieben: Eine Notlöschung hat diesen Tresorordner vernichtet. |
 | `core_destination_is_vault` | Not saved: this file is the vault in use. Choose another name or folder. | Nicht gespeichert: Diese Datei ist der verwendete Tresor. Wählen Sie einen anderen Namen oder Ordner. |
