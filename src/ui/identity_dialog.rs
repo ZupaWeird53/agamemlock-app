@@ -633,8 +633,8 @@ fn show_add_contact_tab(ui: &mut egui::Ui, app: &mut App) {
     // it. The field still refuses anything else, but no longer silently: the
     // placeholder that names the rule is gone as soon as anything is typed, so
     // an edit that loses characters says why under the field, and the next
-    // edit that is accepted whole takes the line away (owner's decision,
-    // 2026-12-19).
+    // edit that is accepted whole takes the line away
+    // (2026-12-19).
     let rejected = sanitize_contact_name(&mut app.add_contact_name);
     if name_resp.changed() {
         app.add_contact_name_rejected = rejected;
@@ -1218,7 +1218,7 @@ pub fn show_secure_import_preview(ctx: &egui::Context, app: &mut App) -> bool {
     }
     if close {
         app.secure_import_note = None;
-        app.secure_import_sender_name = None;
+        zeroize::Zeroize::zeroize(&mut app.secure_import_sender_name);
         app.secure_import_sender_fp.clear();
         app.secure_import_is_verified = false;
         app.secure_import_timestamp = 0;
@@ -1823,7 +1823,7 @@ mod tests {
             "the rejection went unreported"
         );
         assert_eq!(name, "AnnMarieONeill42");
-        // Cyrillic is the case the owner met: every letter is dropped, and the
+        // Cyrillic is the case met in use: every letter is dropped, and the
         // field reports that it dropped them.
         let mut cyrillic = "\u{0406}\u{0432}\u{0430}\u{043d}".to_owned();
         assert!(sanitize_contact_name(&mut cyrillic));
@@ -1847,7 +1847,7 @@ mod tests {
 
     #[test]
     fn an_acceptable_contact_name_is_left_alone() {
-        for ok in ["Roman", "agent007", "A", &"z9".repeat(10)] {
+        for ok in ["Robin", "agent007", "A", &"z9".repeat(10)] {
             let mut name = ok.to_owned();
             assert!(
                 !sanitize_contact_name(&mut name),

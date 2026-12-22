@@ -8,7 +8,7 @@
 // no console to write to, and Rust drops what it prints there without an
 // error: `cargo test` in PowerShell showed nothing but `Running unittests` and
 // a result, a failing test's message and every `--nocapture` measurement
-// included (found on the owner's laptop, 2026-12-19). CI pipes its output and
+// included (found on a real laptop, 2026-12-19). CI pipes its output and
 // never saw it.
 #![cfg_attr(all(target_os = "windows", not(test)), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
@@ -282,8 +282,7 @@ fn judge(failed: &[&str], argon2id: impl FnOnce() -> crypto::kdf::KnownAnswers) 
 /// The renderer, pinned: Direct3D 12 through a DXGI flip-model swap chain on
 /// the adapter Windows drives the display with, three buffers, vsync.
 ///
-/// WHY IT IS PINNED (pre-release pass A, FLK-01 / FLK-02; ARCHITECTURE.md §12,
-/// "Frame stability"). `WgpuConfiguration::default()` does not choose Direct3D
+/// WHY IT IS PINNED (pre-release pass A, FLK-01 / FLK-02). `WgpuConfiguration::default()` does not choose Direct3D
 /// 12. Its setup (`egui_wgpu::WgpuSetupCreateNew::without_display_handle`)
 /// asks for `Backends::PRIMARY | GL` and `PowerPreference::HighPerformance`.
 /// wgpu-core's `Instance::request_adapter` lists every backend's adapters in
@@ -291,7 +290,7 @@ fn judge(failed: &[&str], argon2id: impl FnOnce() -> crypto::kdf::KnownAnswers) 
 /// first and takes the head, so wherever the GPU driver provides Vulkan — the
 /// current NVIDIA, AMD and Intel drivers do — the window was presented by the
 /// GPU vendor's Vulkan driver, not by the DXGI swap chain this documentation
-/// and ARCHITECTURE.md described, and on the discrete GPU where there is one. On a laptop whose display hangs off the integrated GPU
+/// described, and on the discrete GPU where there is one. On a laptop whose display hangs off the integrated GPU
 /// that means: every present is rendered on the discrete GPU, copied across
 /// adapters, and handed to DWM through the vendor's own Vulkan presentation
 /// layer, and the discrete GPU powers down between bursts of input and has to

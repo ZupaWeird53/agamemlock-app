@@ -467,16 +467,15 @@ catalogue! {
     /// file is written, and the only thing the user sees *after* is this notice. It
     /// is therefore a five-second notice rather than something that cannot be
     /// missed, and that is the size of the answer a `Low` finding of this shape
-    /// gets — the standing version of the same fact is ARCHITECTURE.md §7.4.
+    /// gets.
     ///
     /// "Their own password and code", not "their own secrets": a backup takes two
-    /// and §16's honest-claims list forbids describing one as defended by a password
-    /// alone, so the plural has to name what the two are.
+    /// and is never described as defended by a password alone, so the plural has to name what the two are.
     ///
     /// # One line, because that is what the bar holds
     ///
     /// This is the state the length is set by, and it is not the obvious one: an
-    /// indicator shares the status bar's one line (§12), and
+    /// indicator shares the status bar's one line, and
     /// `security::screenshot::ExclusionWatch`'s can be up for a whole session on a
     /// display that refuses the affinity — so the notice has what the indicator
     /// leaves of **one** line of `STATUS_FONT`, and `render_status_row` cuts what
@@ -485,9 +484,8 @@ catalogue! {
     ///
     /// So "on any machine" went, to pay for `B-07`'s clause in the room that
     /// exists. It is a real fact and it is not lost: it is in the enable-TPM dialog
-    /// (the one place a user is deciding anything on it), in the Restore flow, and
-    /// in ARCHITECTURE.md §5.4 and §7.4. What could not go is either secret, which
-    /// §16 forbids, or the clause this finding is about.
+    /// (the one place a user is deciding anything on it) and in the Restore flow.
+    /// What could not go is either secret, or the clause this finding is about.
     /// `the_backup_notice_says_older_backups_still_open_and_all_of_it_fits`
     /// measures it in that state rather than trusting the arithmetic.
     backup_created_notice: Text = "Backup created. It and older ones each open with their own password and code.";
@@ -513,8 +511,8 @@ catalogue! {
     /// The delete overwrote what this application controls; on an SSD or NVMe
     /// drive only full-disk encryption keeps the drive's own older copies
     /// unreadable. No "guarantee" and no "erasure": the app gives neither
-    /// (`CLM-01`, decided 2026-12-07). "(BitLocker)" was dropped by the owner's
-    /// decision of the same date, because no translation fits the one line with
+    /// (`CLM-01`, decided 2026-12-07). "(BitLocker)" was dropped on the
+    /// same date, because no translation fits the one line with
     /// it.
     note_deleted_notice: Text = "Note deleted. On SSD/NVMe, only full-disk encryption keeps old copies unreadable.";
     /// The status line for a picked file an older AgamemLock wrote — the one-line
@@ -951,7 +949,7 @@ catalogue! {
     disable_capture_title: Text = "Allow Screen Capture";
     capture_blocks: Text = "While this vault is open, Windows hides the AgamemLock window from screenshots, screen recording and screen sharing.";
     /// Honest-claims: capture exclusion is best-effort and does not stop a
-    /// camera (ARCHITECTURE.md §6.6, §16).
+    /// camera.
     capture_limits: Text = "It cannot stop a camera or a phone pointed at the screen. Some systems refuse it \u{2014} remote desktop, some virtual machines and drivers; the status bar then says so.";
     /// Where the setting lives, and the lock-screen rule (`REL-04`).
     capture_stored: Text = "The setting is kept inside the encrypted vault, so it travels with backups. With no vault open, nothing is hidden.";

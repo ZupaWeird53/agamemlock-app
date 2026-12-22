@@ -138,7 +138,7 @@ jobs:
       # The dev build: the release executables this job already built, handed
       # back as a downloadable zip on every pull request and every push to main.
       #
-      # Owner's decision, 2026-12-01: a build to try by hand has to be there
+      # A build to try by hand has to be there
       # after every CI run without anyone starting it. It costs no second build
       # — `Build (release)` above produced exactly these files on this runner.
       # This is an upload, nothing more.
@@ -205,7 +205,7 @@ jobs:
   # failing for one cause makes a red pull request harder to read, not safer.
   #
   # CLIPPY, HOWEVER, YES, and it is the one thing here that is not a duplicate.
-  # ARCHITECTURE.md §14 already makes this argument in the other direction: a
+  # The same argument holds in the other direction: a
   # host clippy run cannot see inside a `#[cfg(target_os = "windows")]` block at
   # all, so the Windows-only paths need their own run. The symmetric case was
   # simply never covered — `#[cfg(unix)]` code is invisible to every clippy run

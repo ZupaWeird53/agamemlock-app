@@ -1,6 +1,6 @@
 //! S2 — the failed-attempt counter trailers, under damage and misuse.
 //!
-//! # Invariants (`ARCHITECTURE.md` §6.1's failed-attempt throttle, and the code in
+//! # Invariants (the design document's failed-attempt throttle, and the code in
 //! `security::attempts`)
 //!
 //! * **Fail-open on counter damage, fail-closed on decryption.** A trailer that
@@ -9,14 +9,14 @@
 //!   refuses the wrong one.
 //! * **Arithmetic is total.** `count` at `u32::MAX` and `last_fail_at` anywhere
 //!   in `i64` neither panic nor wrap.
-//! * **The Restore counter cannot reach the live vault's.** §3.8: "A wrong
+//! * **The Restore counter cannot reach the live vault's.** "A wrong
 //!   backup password does not write `vault.agamemlock` … Nothing a failed
 //!   Restore does writes anything into the vault directory at all."
 //!
 //! # What the attacker controls
 //!
 //! A local user controls the trailer bytes outright — the tag is keyed by a
-//! UUID stored in the clear, which §3.8 concedes. Through the UI, the attacker
+//! UUID stored in the clear, which the design document concedes. Through the UI, the attacker
 //! controls which file the Restore picker is pointed at.
 
 use hmac::{Hmac, Mac};

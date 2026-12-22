@@ -41,8 +41,7 @@
 //! **Run 03's `H-01`–`H-05` are the open ones**, so the convention above is a
 //! live description rather than a historical note: those five pins assert
 //! defects, and inverting one is part of fixing it. None of the five costs data
-//! and four cost nothing at all, which is why they ship while the owner rules on
-//! them; run 03's Part E is the section that is still empty. No production code
+//! and four cost nothing at all, which is why they ship. No production code
 //! was touched to write any of these pins.
 
 pub(crate) mod alloc_probe;

@@ -38,8 +38,6 @@
 # asks for, THIRD-PARTY-NOTICES.txt (the same file the About page's Licences
 # view shows: src/notices) and assets\fonts\OFL.txt
 # (release::every_statement_of_the_licence_agrees).
-# It does NOT carry agamemlock-decrypt.exe: the emergency decryptor is not
-# part of the Store package (REL-01); anyone can build it from the source.
 # ============================================================
 
 param(
@@ -126,9 +124,7 @@ try {
     $Version = Get-CrateVersion -CargoToml (Join-Path $RepoRoot "Cargo.toml")
 
     # The Store version is four-part. The first three come from Cargo.toml; the
-    # fourth is 0 — see the assumptions block in AppxManifest.xml, which says
-    # plainly that this is an owner check rather than a fact this repository
-    # can vouch for.
+    # fourth is reserved for the Store and must be 0.
     $PackageVersion = "$Version.0"
 
     Write-Host ""
@@ -207,8 +203,7 @@ try {
     if (Test-Path $Layout) { Remove-Item $Layout -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $Layout | Out-Null
 
-    # The application, and nothing else from target\: the decryptor stays out
-    # of the package (owner-only, REL-01).
+    # The application, and nothing else from target\.
     $built = "target\$Triple\release\agamemlock.exe"
     if (-not (Test-Path $built)) { throw "Binary not found: $built" }
     Copy-Item $built (Join-Path $Layout "agamemlock.exe") -Force
@@ -255,12 +250,11 @@ try {
         # ----------------------------------------------------------------
         # EPHEMERAL, SELF-SIGNED, LOCAL VALIDATION ONLY.
         #
-        # Windows will not install an unsigned MSIX, so the packaged-mode pass
-        # in the owner's release checklist (kept outside this repository) needs
-        # *a* signature. This is that signature
-        # and nothing else: a certificate generated in this run, valid for a
-        # day, trusted only because the machine performing the test put it in
-        # its own root store, and removed again by the checklist's last step.
+        # Windows will not install an unsigned MSIX, so a test of the package
+        # needs *a* signature. This is that signature and nothing else: a
+        # certificate generated in this run, valid for a day, trusted only
+        # because the machine performing the test put it in its own root store.
+        # Remove it from there after the test.
         #
         # It is not release signing. The package submitted to Partner Center
         # is the UNSIGNED one built above — the Store signs it with the
@@ -279,7 +273,7 @@ try {
 
         # Every x64 signtool the SDK has, newest SDK version first — sorted by
         # version, not by name — and the first that signs is the one used.
-        # Not simply the newest: on the owner's machine (2026-12-17) the
+        # Not simply the newest: on one machine (2026-12-17) the
         # 10.0.28000.0 signtool answered "This file format cannot be signed
         # because it is not recognized" for this very package, and the
         # 10.0.26100.0 one beside it signed it at once.

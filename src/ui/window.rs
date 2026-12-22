@@ -37,7 +37,7 @@
 //!
 //! Nothing drawn here scrolls, and no body may contain a `ScrollArea` but the
 //! Licences view's (`info_screen::licences_body`, one continuous scroll over
-//! the third-party notices — the one scrolling window the owner allows):
+//! the third-party notices — the one scrolling window):
 //! `no_window_in_scope_contains_a_scroll_area` scans the sources and fails if
 //! another appears, and `every_scrolling_surface_in_the_interface_is_on_the_list`
 //! does the same for the whole interface. Content that does not fit is split into steps (password dialogs)
@@ -684,7 +684,7 @@ pub(crate) fn show_tabbed(
     // spent here. Left in the queue, the note list read it later in the same
     // pass, saw no window open by then and closed the search too — query, tag
     // filter and Content tick wiped — although an active search survives a
-    // window closed by its `✕` (§12).
+    // window closed by its `✕`.
     let escape = ctx.input_mut(|i| {
         let pressed = i.key_pressed(egui::Key::Escape);
         if pressed {
@@ -802,7 +802,7 @@ pub(crate) fn font(ui: &egui::Ui, elsewhere: f32) -> f32 {
 /// grey wash under the pointer, and two strokes — and, while `hinted`, the wash
 /// and a gold ring (I1). Returns `true` when clicked.
 ///
-/// On the left of the title since 2026-12-22 (owner's decision), in every
+/// On the left of the title since 2026-12-22, in every
 /// window that has one: the windows drawn here and the small dialogs of
 /// [`crate::ui::closable_dialog`], which call this too, so there is one `✕` in
 /// the application. `egui::Window`'s own sits at the right-hand end of its
@@ -882,7 +882,7 @@ fn back_button(ui: &mut egui::Ui) -> bool {
 /// is over it: `← Back`, and the row's own button at its right
 /// ([`Spec::nav_action`], About's **Licences**).
 ///
-/// The underline came with **Licences** (owner's decision, 2026-12-19) and was
+/// The underline came with **Licences** and was
 /// given to `← Back` as well on 2026-12-22, so text that reads as a label is
 /// seen to be clickable wherever it stands. It is a filled one-pixel row at the
 /// bottom of the text, on the pixel grid like every other rule
@@ -1626,8 +1626,7 @@ mod tests {
     /// The fit above is measured at 100 %, where epaint's rounding of each row
     /// of text to a whole device pixel does nothing. At 150 % it makes a 13 pt
     /// row 20 px rather than 19.5, and the wiki's first page came out six
-    /// points taller than its window — its last line cut off on the owner's
-    /// laptop. A whole-number scale lays out exactly as 100 % does, so the
+    /// points taller than its window — its last line cut off. A whole-number scale lays out exactly as 100 % does, so the
     /// fractional ones are the ones worth the time.
     #[test]
     fn every_window_fits_at_every_fractional_display_scale() {
@@ -1934,7 +1933,7 @@ mod tests {
         // runners — and "Enable TPM" or "Disable TPM" on one that has a chip,
         // because the Settings window asks the real hardware. Searching the
         // whole window found the block's label as a tenth row on such a
-        // machine (first seen on the owner's laptop, Intel PTT, 2026-12-17).
+        // machine (first seen on a laptop with Intel PTT, 2026-12-17).
         let vault_info = texts
             .iter()
             .find(|(t, _)| t == crate::i18n::t().vault_info_heading)
@@ -2214,7 +2213,7 @@ mod tests {
                         && t.galley.text().matches('-').count() == 5;
                     // Pre-release pass A (1.4), updated intentionally: the
                     // Features Wiki's descriptions are secondary text, which
-                    // Roman allowed down to 10.5 px to fit two pages. Only
+                    // may go down to 10.5 px to fit two pages. Only
                     // there, and only at exactly that size.
                     let wiki_description = s.label.starts_with("Help Features")
                         && (size - crate::ui::info_screen::WIKI_TEXT_FONT).abs() < 0.01;
@@ -2294,8 +2293,8 @@ mod tests {
         assert!(back_at.is_some(), "no window drew Back");
     }
 
-    /// The `✕` stands to the left of the title in every in-scope window (owner's
-    /// decision, 2026-12-22), on its line, and the two do not touch.
+    /// The `✕` stands to the left of the title in every in-scope window
+    /// (2026-12-22), on its line, and the two do not touch.
     #[test]
     fn the_cross_is_left_of_the_title_in_every_window() {
         for s in every_window_state() {
@@ -2617,14 +2616,14 @@ mod tests {
     }
 
     /// Decision 12, enforced on the source: no in-scope window contains a
-    /// `ScrollArea` — except the Licences view, the one scrolling surface the
-    /// owner's decision allows (one continuous scroll over the notices,
+    /// `ScrollArea` — except the Licences view, the one scrolling surface
+    /// allowed (one continuous scroll over the notices,
     /// replacing ~280 pages, 2026-12-07).
     ///
     /// Every production line of the files the windows live in is scanned. The
     /// only other `ScrollArea` left there belongs to the Send Note dialog,
     /// which is not in scope (decision 6) and keeps its scrolling contact list
-    /// by the owner's decision `SCR-01` (б); the note list and the editor,
+    /// by decision `SCR-01`; the note list and the editor,
     /// which keep scrolling by the same decision, are not
     /// windows and are in files of their own
     /// ([`every_scrolling_surface_in_the_interface_is_on_the_list`]). The Secure
@@ -2670,8 +2669,8 @@ mod tests {
         }
     }
 
-    /// The owner's decisions of 2026-12-07: scrolling was added to the
-    /// Licences view, and everything else stays as it was (`SCR-01` (б)): the
+    /// The decisions of 2026-12-07: scrolling was added to the
+    /// Licences view, and everything else stays as it was (`SCR-01`): the
     /// note list, the note editor and the Send Note dialog's contact list keep
     /// scrolling, and nothing else scrolls. Every production line of every
     /// interface source is scanned for a scrolling container, and each one
@@ -3611,7 +3610,7 @@ mod tests {
     /// somewhere else that moves or recolours anything in any window is seen
     /// here, and is either undone or recorded on purpose.
     ///
-    /// Recorded anew as a whole on 2026-12-22, for the owner's decisions of that
+    /// Recorded anew as a whole on 2026-12-22, for the changes of that
     /// date and nothing else: the `✕` left of the title in every window and
     /// small dialog, the wiki in two columns, and one text for the Screen
     /// Capture row whether it is on or off. Until then the recording was the one

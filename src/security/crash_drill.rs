@@ -52,7 +52,7 @@ pub(crate) const TRIGGER_TITLE: &str = "crash-drill";
 const DELAY: Duration = Duration::from_secs(3);
 
 /// How the process is made to die. Each one reaches Windows Error Reporting by
-/// a different road, and §12 asks for a dump from each.
+/// a different road, so the check takes a dump from each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     /// A Rust panic on the UI thread: the panic hook wipes on its own thread,

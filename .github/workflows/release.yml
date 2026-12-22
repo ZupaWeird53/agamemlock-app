@@ -63,7 +63,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # `DEC-10` (owner's decision, 2026-12-21): a release is built only from a
+      # `DEC-10`: a release is built only from a
       # commit that is on `main`. Every commit on `main` has been through the
       # full gate in ci.yml — per commit since `CI-03` — so this is what makes
       # "the release ran no tests" a non-issue rather than a gap: a tag on a
@@ -132,7 +132,7 @@ jobs:
   #
   # ARM64 is cross-compiled on the x64 runner: the release path it was built and
   # checked on, and a tag push is no moment to wait for a queued runner. No test
-  # runs on an ARM64 host in CI (ARCHITECTURE.md §15). The
+  # runs on an ARM64 host in CI. The
   # windows-latest image ships the MSVC ARM64 build tools; the target itself is
   # declared in rust-toolchain.toml, so the toolchain arrives with it.
   # ---------------------------------------------------------------------------
@@ -316,15 +316,15 @@ jobs:
             echo "AgamemLock ${VERSION} are distributed only through the Microsoft Store."
             echo "The two \`.msix\` files are the ones uploaded to Partner Center; the"
             echo "plain \`agamemlock-*.exe\` files are for testing outside the Store, and"
-            echo "\`agamemlock-decrypt-*.exe\` is the emergency read-only decryptor"
-            echo "(ARCHITECTURE.md §11). The source of this build is the tag \`v${VERSION}\`."
+            echo "\`agamemlock-decrypt-*.exe\` is the emergency read-only decryptor."
+            echo "The source of this build is the tag \`v${VERSION}\`."
             echo "Do not publish this release: it stays a draft."
           } > release_notes.md
           cat release_notes.md
 
       # DRAFT, always: a build record for the owner, never published.
       #
-      # `DEC-9` (owner's decision, 2026-12-21): the GitHub CLI the runner image
+      # `DEC-9`: the GitHub CLI the runner image
       # ships, not a third-party action. This is the one job with a write token,
       # and `softprops/action-gh-release@v3` was a tag its author could move to
       # other code; `gh` is GitHub's own and needs no `uses:` at all. Every file

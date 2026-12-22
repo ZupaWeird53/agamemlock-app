@@ -341,7 +341,7 @@ impl AsRef<[u8]> for DerivedKey {
 /// gigabyte is `M-01`'s own option B, declined there because it is aggressive
 /// against the per-process working-set limit and an unlock that fails for want
 /// of locked pages is a worse failure than this one. These pages are wiped and
-/// still pageable; ARCHITECTURE.md §6.4 and §9 say exactly that.
+/// still pageable; the crash and memory notes in `security::crash_guard` say the same.
 struct Argon2Arena {
     blocks: Vec<Block>,
 }
@@ -1284,7 +1284,7 @@ mod tests {
     /// `windows-latest`, where `.gitattributes` disables translation for
     /// `vendor/` and nothing else, both pins panicked instead of reading
     /// anything: `1318 passed; 2 failed` on CI run `42901921076`.
-    /// ARCHITECTURE.md §15 names that needle as the one shape that genuinely
+    /// That needle is the one shape that genuinely
     /// cannot survive CRLF; this is the file that proved it, one commit after
     /// the sentence was written. [`str::lines`] strips `\r` along with `\n`, and
     /// no needle here contains a newline.
@@ -1482,7 +1482,7 @@ mod tests {
     /// the two tests above can only reach the paths a test can provoke. What
     /// this holds is the shape that makes the rest of the paths safe without a
     /// test each: the buffer is owned by one function scope, so **leaving**
-    /// `derive_key` wipes it — a panic in release aside, which §6.4 already
+    /// `derive_key` wipes it — a panic in release aside, which the design document already
     /// concedes under `panic = "abort"`. That is what covers a derivation
     /// abandoned by a cancelled `jobs` task, whose result nobody waits for: the
     /// job thread still returns from this function.
@@ -1493,7 +1493,7 @@ mod tests {
     /// And it carries the line-ending check for [`item_body`], which both
     /// source-order pins read: a scanner that cannot read a CRLF checkout
     /// checks nothing on the one platform this product ships to, and says so by
-    /// passing. See ARCHITECTURE.md §15.
+    /// passing. See the design document.
     #[test]
     fn the_derivation_owns_its_arena_and_wipes_it_on_every_exit_path() {
         let source = include_str!("kdf.rs");
@@ -1568,12 +1568,12 @@ mod tests {
     /// Option B was ruled on 2026-11-03 *conditionally*: measure the 256 MiB
     /// `memset` on the weakest target this product ships to — a low-end Windows
     /// ARM64 tablet — and revert to option C if it is material against the
-    /// startup path `R-06` has just relieved. On 2026-12-06 the owner closed it
+    /// startup path `R-06` has just relieved. On 2026-12-06 it was closed
     /// on a bound instead: one pass of stores against three Argon2id passes,
     /// each of which writes the same memory and computes 4,096 operations per
-    /// block on top (ARCHITECTURE.md §17). Option B stays, and this
+    /// block on top. Option B stays, and this
     /// measurement stays with it, for anyone who wants the figure on a given
-    /// machine. Nothing in this repository's CI runs it: ARCHITECTURE.md §15 is
+    /// machine. Nothing in this repository's CI runs it: the design document is
     /// explicit that **no test here has ever run on an ARM64 host**, and a
     /// figure from a Linux container is a figure for a machine AgamemLock does
     /// not ship to.
@@ -1589,9 +1589,9 @@ mod tests {
     /// cargo test --release --frozen measure_derivation_memset_cost -- --ignored --nocapture
     /// ```
     ///
-    /// It prints both profiles the startup gate derives under (§6.8) and the
+    /// It prints both profiles the startup gate derives under and the
     /// architecture it ran on, so an ARM64 run is self-labelling. Recorded
-    /// figures belong in ARCHITECTURE.md §17.
+    /// figures belong in the design document.
     ///
     /// **Two caveats on the figures, so they are not over-read.** The wipe is
     /// timed on its own over an arena made dirty first, which is the state a
@@ -1621,8 +1621,7 @@ mod tests {
                 .expect("a profile in range");
             let block_count = params.block_count();
 
-            // Best of three, so one scheduling hiccup does not decide a figure
-            // the owner is going to make a decision on.
+            // Best of three, so one scheduling hiccup does not decide the figure.
             let mut best_derive = Duration::MAX;
             let mut best_wipe = Duration::MAX;
             for _ in 0..3 {
@@ -1661,7 +1660,7 @@ mod tests {
             unlock_wipe.as_secs_f64() * 1000.0,
         );
         println!(
-            "  The startup gate (§6.8) derives at both profiles: {:.1} ms, of which the wipe is \
+            "  The startup gate derives at both profiles: {:.1} ms, of which the wipe is \
              {:.1} ms.",
             total_derive.as_secs_f64() * 1000.0,
             total_wipe.as_secs_f64() * 1000.0,

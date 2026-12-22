@@ -67,7 +67,7 @@
 //! console disconnect and a remote disconnect are different notifications and
 //! are deliberately not wired: each is a separate decision about a different
 //! situation, and widening the trigger here would be answering questions the
-//! owner has not been asked. §16 records the boundary.
+//! owner has not been asked.
 //!
 //! `WM_QUERYENDSESSION`, the question before the end, is left to `winit` and
 //! `DefWindowProcW`, which answer "go ahead": this application never holds up a
@@ -78,12 +78,12 @@
 //! A registration Windows refuses, or a window that is not there yet, leaves
 //! the application exactly as it was — the vault still opens, the auto-lock
 //! countdown still runs, and `Win+L` simply does not lock. Same rule as
-//! `security::single_instance` (§6.9) and `security::screenshot` (§6.6): a
+//! `security::single_instance` and `security::screenshot`: a
 //! platform call that does not take must never become an inability to open your
 //! own notes.
 //!
 //! The Win32 half executes nowhere but on Windows, and Windows sends these
-//! messages only for a real session — §15 has what a test can and cannot reach.
+//! messages only for a real session — the design document has what a test can and cannot reach.
 
 #[cfg(any(target_os = "windows", feature = "frame-trace"))]
 use std::sync::atomic::AtomicBool;

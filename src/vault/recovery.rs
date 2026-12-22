@@ -11,7 +11,7 @@
 //!
 //! Nothing used to look at the temp file. The only documented remedy was for
 //! the user to rename it by hand — an instruction that lived in a Markdown file
-//! in a private repository, which a Store user will never see. What they saw
+//! a Store user will never see. What they saw
 //! instead was a vault that would not open and, before the failure categories
 //! existed, a message telling them to restore write access to the file.
 //!
@@ -138,7 +138,7 @@
 //! file cannot turn a charged failure into a refunded one — nor take a refund
 //! away: a live file whose header verified under the password and whose body did
 //! not is `UnlockFailure::DamagedBody` here as it is with no temp file in sight,
-//! and that attempt is not charged, whatever the temp file did (§3.4 step 10).
+//! and that attempt is not charged, whatever the temp file did.
 //!
 //! **A declined confirmation is not a guess and is not charged.** The attempt was
 //! charged before either derivation, as always; declining refunds it, by the one
@@ -229,7 +229,7 @@ pub const UNREADABLE_PREFIX: &str = "vault-unreadable-";
 /// argument, and it is the one to keep. This used to argue instead that the file
 /// "cannot be decrypted — no build can read it", which claimed more than the
 /// diagnosis establishes: what failed was the header, and a body behind a damaged
-/// header can be perfectly intact (G-09 in `STRESS_REPORT_02.md`, removed in #222,
+/// header can be perfectly intact (G-09,
 /// recorded the
 /// documents overstating this). The exclusion does not rest on that claim and is
 /// unchanged.
@@ -273,8 +273,7 @@ pub fn recover_interrupted_save() -> Option<Recovered> {
 /// again, and nothing was read in between. Another instance recovering the same
 /// interrupted save at the same moment promotes in that window — it renames the
 /// complete temp file over the live path — and the copy then preserved **the
-/// recovered vault** under a name that says the file will not open at all (G-09
-/// in `STRESS_REPORT_02.md`, removed in #222). Nothing was lost by it, and that
+/// recovered vault** under a name that says the file will not open at all (G-09). Nothing was lost by it, and that
 /// is the whole of
 /// what was right about it: someone deciding what to keep and what to delete was
 /// shown a complete, decryptable vault labelled as unreadable debris.
@@ -651,7 +650,7 @@ pub fn interrupted_save_candidate(live_bytes: &[u8]) -> Option<Vec<u8>> {
 /// path — a rename that fails replaces nothing — so the copy holds a second
 /// duplicate of a file that is still there, and the next unlock decides the same
 /// way and makes another. That is what made a held temp file cost one complete
-/// vault copy per unlock attempt (G-05 in `STRESS_REPORT_02.md`, removed in #222). The copy is
+/// vault copy per unlock attempt (G-05). The copy is
 /// kept, as it always was, when the live file is gone or no longer holds those
 /// bytes — another instance promoting between the copy and the rename — because
 /// then it is the only place those bytes are.
@@ -698,7 +697,7 @@ pub fn promote_interrupted_save(opened: &[u8]) -> Result<PathBuf, String> {
 /// second duplicate of a file that has not gone anywhere, and the next unlock
 /// finds the temp file again, decides the same way and copies it again. That is
 /// how the folder grew by one complete vault copy per unlock for as long as
-/// something held the temp file open (G-07 in `STRESS_REPORT_02.md`, removed in #222). Undoing it
+/// something held the temp file open (G-07). Undoing it
 /// needs nothing remembered between unlocks, which is why it is undone rather
 /// than skipped: there is no state to survive a restart, and the directory is
 /// simply left as it was.
@@ -744,7 +743,7 @@ fn still_the_file_that_opened(tmp: &Path, bytes: &[u8]) -> Result<(), String> {
 /// still where it was, holding what it held, and the copy is a second complete
 /// vault that buys nothing. Leaving it there is what grew the vault folder by one
 /// copy per unlock for as long as a sync client, indexer or antivirus held the
-/// temp file open (G-05 and G-07 in `STRESS_REPORT_02.md`, removed in #222).
+/// temp file open (G-05 and G-07).
 ///
 /// **It is removed only when `source` is read back and still holds exactly the
 /// copy's bytes.** That check is the whole safety of undoing: if `source` has
@@ -833,7 +832,7 @@ pub const NOTICE_PROMOTION_DECLINED: &str = "Nothing was changed: the vault in p
 /// area, once per unlock — the whole of what the user can act on. There is
 /// deliberately nothing to dismiss and nothing repeated within a session: what
 /// used to accumulate while a holder persisted was not this notice but a complete
-/// vault copy per unlock (G-07 in `STRESS_REPORT_02.md`, removed in #222), and that is what the
+/// vault copy per unlock (G-07), and that is what the
 /// undone copy removes.
 pub const NOTICE_INTERRUPTED_SAVE_LEFT: &str =
     "An interrupted save beside your vault could not be moved. Your next save replaces it.";
@@ -1153,8 +1152,7 @@ mod tests {
     /// bytes, and the error says so whenever it stays.
     ///
     /// This is what keeps the folder from growing by a complete vault copy per
-    /// unlock while something holds the temp file open (G-05 and G-07 in
-    /// `STRESS_REPORT_02.md`, removed in #222), and what keeps that undo from
+    /// unlock while something holds the temp file open (G-05 and G-07), and what keeps that undo from
     /// ever being the
     /// deletion of the last file holding those bytes.
     #[test]

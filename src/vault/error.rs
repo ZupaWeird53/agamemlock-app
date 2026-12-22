@@ -135,9 +135,9 @@ pub const ERR_DAMAGED_BODY: &str = "The password is correct; this vault's conten
 /// than at a dead end.
 ///
 /// The copies it names are the ones the application itself writes and documents:
-/// the interrupted save an unlock decides about (`vault.agamemlock.tmp`, §3.4),
+/// the interrupted save an unlock decides about (`vault.agamemlock.tmp`),
 /// the `vault-safety-<ts>.agamemlock` copies a restore and an unlock leave
-/// (§3.7) and a backup (§4.7). It does not name `agamemlock-decrypt`: that tool
+/// and a backup. It does not name `agamemlock-decrypt`: that tool
 /// is the owner's emergency tool, built by CI and never distributed to users
 /// (`REL-01`, 2026-12-06), so no user-facing text may send anyone to it.
 pub const ERR_VAULT_DAMAGED: &str = "The password is correct; this vault file's contents are \
@@ -345,7 +345,7 @@ pub enum UnlockFailure {
     /// sector and not the body's produces exactly this, and it used to be
     /// reported as [`Self::Auth`] — "Wrong password." — which charged the
     /// throttle for a correct password and sent the owner looking for another
-    /// one while the file was the problem (G-08 in `STRESS_REPORT_02.md`, removed in #222).
+    /// one while the file was the problem (G-08).
     ///
     /// Only reachable *after* the header HMAC has verified, exactly as
     /// [`Self::Hardware`] is, so it costs no attempt and cannot answer a guess.
@@ -391,8 +391,7 @@ pub enum UnlockFailure {
 /// charge that is already on disk. Three answers, not two: giving a charge back
 /// and clearing the failures counted before it are different acts.
 ///
-/// **Only a proven password clears the count** (`DEC-3`, the owner's decision
-/// of 2026-12-21). A failure that proves nothing about the password gives its
+/// **Only a proven password clears the count** (`DEC-3`, 2026-12-21). A failure that proves nothing about the password gives its
 /// own charge back and leaves the attempts counted before it standing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChargeEffect {

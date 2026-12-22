@@ -256,8 +256,7 @@ fn lock_call_sites() -> (Vec<String>, Vec<String>) {
 ///   enough: exiting does not stop a write that lands *before* the exit, and a
 ///   password change or a restore still deriving on its worker wrote a complete
 ///   vault into the window between the files being destroyed and `exit(0)` —
-///   a vault that opened under the password the user had just chosen (G-01 in
-///   `STRESS_REPORT_02.md`, removed in #222). The entry point was never the
+///   a vault that opened under the password the user had just chosen (G-01). The entry point was never the
 ///   error. Waiting is:
 ///   the wipe is the duress feature, and `request_lock` would hold it behind an
 ///   Argon2id derivation before it destroyed anything, which is worse than what

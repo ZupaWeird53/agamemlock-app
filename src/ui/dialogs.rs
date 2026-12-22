@@ -17,8 +17,8 @@
 //! **None of them scrolls**, and nothing in them is hidden past an edge. What
 //! does not fit is split into steps, and what fits is not: measured at the
 //! full-note-area window, every password screen — Change Master Password, Back
-//! up vault, Set new vault password, Restoring vault — is one screen (§12,
-//! `one_screen`), **Enable TPM Protection is exactly two steps** (every
+//! up vault, Set new vault password, Restoring vault — is one screen
+//! (`one_screen`), **Enable TPM Protection is exactly two steps** (every
 //! explanation and warning, then the password), and Disable TPM Protection,
 //! Backup recovery code, Tag Names (one tag a row), the wipe confirmations and
 //! Safety copy are one. The Settings menu's rows, Auto-lock included, are one gap
@@ -1022,9 +1022,9 @@ fn step_of(index: usize, count: usize) -> window::Step {
 
 /// Strength score for a candidate master password.
 ///
-/// Score 1 is reserved for **every** password the policy refuses (`DEC-7`, the
-/// owner's decision of 2026-12-21), so the meter never shows a bar for
-/// something that cannot be submitted — the rule §10 holds the four-segment
+/// Score 1 is reserved for **every** password the policy refuses (`DEC-7`,
+/// 2026-12-21), so the meter never shows a bar for
+/// something that cannot be submitted — the rule the design document holds the four-segment
 /// meter to as well. It used to grade on length first, so a 12-character
 /// password missing a class, or with a character three times in a row, read
 /// "Weak", "Medium" or even "Strong" over a disabled button. Above that it
@@ -1423,8 +1423,7 @@ pub fn show_settings_dialog(ctx: &egui::Context, view: SettingsView<'_>) -> Opti
         // names the protection, and its tick box says whether it is on. It used
         // to name the direction a press would take, so a vault that was protected
         // read "Allow Screen Capture" with a tick — the opposite of the truth to
-        // anybody who read the two together (`REV-07`, owner's decision,
-        // 2026-12-22). Both directions ask for the master password in a
+        // anybody who read the two together (`REV-07`, 2026-12-22). Both directions ask for the master password in a
         // sub-window, whose title does name the direction.
         if menu_row_with(ui, t().settings_enable_capture, TEXT, true, None, |ui| {
             tpm_state_box(ui, capture_enabled, true);
@@ -2128,7 +2127,7 @@ pub enum UnsavedAnswer {
 ///
 /// Returns the answer, or `None` while the dialog is still open.
 ///
-/// **Escape is Stay** (`DEC-2`, the owner's decision of 2026-12-21). It used to
+/// **Escape is Stay** (`DEC-2`, 2026-12-21). It used to
 /// be Discard, on the reasoning that Escape is the way out of a modal — but here
 /// that way out destroyed the edit, with no other route back: the dialog has no
 /// `✕`. Escape is the key someone presses to back out, and backing out of a
@@ -2985,7 +2984,7 @@ pub enum RecoveryCodeAction {
 ///
 /// # [Copy] (D8)
 ///
-/// **Owner's ruling (UI pass 3).** A Copy button, as a deliberate and narrow
+/// A Copy button, as a deliberate and narrow
 /// exception to "clipboard writes go only through egui's copy channel": the
 /// code is written by `security::clipboard::write_recovery_code`, which marks
 /// it excluded from the clipboard history and the cloud clipboard and fails
@@ -3009,7 +3008,7 @@ pub enum RecoveryCodeAction {
 /// the window stays up regardless, with `busy` set: the body disabled, the code's
 /// place left empty at its own height, the button reading the job's busy label
 /// ("Encrypting…"), and `✕`, `← Back` and Escape refused, as every window does
-/// while its own job runs (§12, decision 33). It used to close the moment the
+/// while its own job runs. It used to close the moment the
 /// job started, so nothing said a backup was being written and another window
 /// could be opened over the flow. The code is **not** kept for this view:
 /// `RecoveryCode` is deliberately not `Clone`, and a second copy for a progress
@@ -3032,7 +3031,7 @@ pub fn show_backup_recovery_code_dialog(
         window::text(ui, t().recovery_code_intro, TEXT);
         // WARN-01 / disclaimer 3 (2026-12-07): uninstalling deletes the vault,
         // so it must not be the only copy. Here rather than on the password
-        // step, which has no height left for it — the owner's decision.
+        // step, which has no height left for it.
         window::text(ui, t().backup_uninstall_warning, TEXT);
         {
             // Rendered here, used here, wiped when this scope ends. With the
@@ -3322,7 +3321,7 @@ fn enable_tpm_step(ui: &mut egui::Ui, step: usize, password_buf: &mut String, er
     if step == 0 {
         // The explanation has no field to focus, so it forgets the marker:
         // arriving at the password step again — by Next after Back — focuses
-        // the box, as a step's first field is focused everywhere else (§12).
+        // the box, as a step's first field is focused everywhere else.
         window::release_focus(ui.ctx(), "enable_tpm");
         // Seven paragraphs on one step: the rhythm between them is tighter than
         // a body's usual, so all of them fit one screen at 12 px with nothing
@@ -6642,7 +6641,7 @@ mod tests {
     }
 
     /// The `✕` stands to the left of the title in every small dialog, on its
-    /// line, and the two do not touch (owner's decision, 2026-12-22) — in every
+    /// line, and the two do not touch — in every
     /// language. The windows of `ui::window` have the same test there.
     #[test]
     fn the_cross_is_left_of_the_title_in_the_small_dialogs() {

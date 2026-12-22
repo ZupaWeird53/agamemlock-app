@@ -6,7 +6,7 @@
 //! the same thing as an adversarial run — both previous runs found ten findings
 //! each in code that already had gate tests.
 //!
-//! # Invariants (`ARCHITECTURE.md` §6.1 on the failed-attempt throttle and §6.2 on
+//! # Invariants (the failed-attempt throttle and
 //! the machine-local Restore attempt counter, and the code in
 //! `security::attempts`)
 //!
@@ -23,7 +23,7 @@
 //!   every copy of one backup resolve to one entry; the machine identifier is
 //!   what stops an entry being lifted out of one hive and replayed into
 //!   another's.
-//! * **One schedule.** §4.4: "This schedule is the only one there is" — both
+//! * **One schedule.** "This schedule is the only one there is" — both
 //!   counters run `delay_secs`.
 //! * **No file is created anywhere.** Not in the vault directory, not in
 //!   `%APPDATA%`. The vault directory is left byte-for-byte as it was.
@@ -31,7 +31,7 @@
 //! # What the attacker controls
 //!
 //! Everything about the stored blob, because it is the user's own `HKCU`
-//! (§3.8 concedes this, and §11 carries it as decided). What they do *not*
+//! (conceded, and decided). What they do *not*
 //! control is the HMAC key: the machine identifier is world-readable on the
 //! machine but belongs to *that* machine, so an entry carried from elsewhere
 //! cannot be made to verify. Through the UI, the attacker controls which file
@@ -191,10 +191,10 @@ fn now() -> i64 {
 
 // ── The layout, from outside ──────────────────────────────────────────────────
 
-/// **Forced.** The entry layout §3.8 prints is the one the code reads and
+/// **Forced.** The entry layout the design document prints is the one the code reads and
 /// writes, in both directions.
 ///
-/// §3.8 prints *one* table and says both counters use it. The field-ordering
+/// The design document prints *one* table and says both counters use it. The field-ordering
 /// test in `security::attempts` reads the bytes a charge produced; this reads
 /// bytes written by an encoder that never saw the production one, which is the
 /// half that can catch the table and the code drifting together.
@@ -226,7 +226,7 @@ fn the_documented_machine_entry_layout_is_the_one_the_code_reads() {
     assert_eq!(
         stored(&UUID),
         machine_entry(&UUID, &id, state.count, state.last_fail_at).to_vec(),
-        "the bytes a charge wrote are not the bytes §3.8 documents"
+        "the bytes a charge wrote are not the bytes the design document prints"
     );
 }
 
@@ -320,7 +320,7 @@ fn an_entry_keyed_to_another_machine_is_damage_and_costs_the_ceiling() {
 /// `vault_uuid ‖ machine_identifier`, handed straight to `Hmac::new_from_slice`
 /// — and HMAC zero-pads a key shorter than its block size (64 bytes for
 /// SHA-256) before using it. So every key from `16 + id.len()` bytes up to 64
-/// is the same key with NULs on the end, and §3.8's claim for the identifier —
+/// is the same key with NULs on the end, and the design document's claim for the identifier —
 /// it "stops an entry being lifted from one machine's registry hive and
 /// replayed into another's" — is weaker than it reads: two machines whose
 /// identifiers differed only by trailing NULs would share every entry.
@@ -406,7 +406,7 @@ fn finding_h02_trailing_nul_bytes_on_the_machine_identifier_do_not_change_the_ke
 /// count being *laundered* onto a vault that has none, and it means anyone who
 /// can write this hive can impose the ceiling on a vault that was never
 /// guessed at. The second is a denial of service against the owner's own
-/// backup, and it is the same reach §11 already concedes for deleting the
+/// backup, and it is the same reach the design document already concedes for deleting the
 /// value — see Part D of the report.
 #[test]
 fn an_entry_moved_to_another_vaults_name_is_damage() {
@@ -443,7 +443,7 @@ fn an_entry_moved_to_another_vaults_name_is_damage() {
 ///
 /// The length test in `security::attempts` walks `0`, `1`, `43`, `45` and
 /// `200` — every length *except* the right one, which is the only length an
-/// attacker who has read §3.8 would choose. All-zero, all-ones, a blob whose
+/// attacker who has read the design document would choose. All-zero, all-ones, a blob whose
 /// tag is right for a different count, and a vault trailer for the same UUID
 /// are each exactly 44 bytes and must each be refused.
 #[test]
@@ -496,7 +496,7 @@ fn a_forty_four_byte_blob_that_is_not_an_entry_is_damage() {
 /// **Forced.** The machine half runs the one schedule there is, at every tier
 /// boundary, and its arithmetic is total at the extremes.
 ///
-/// §4.4: "This schedule is the only one there is: both counters in §3.8 run it,
+/// "This schedule is the only one there is: both counters run it,
 /// through the same `delay_secs`." A verified entry is the only way to put an
 /// arbitrary count in front of it — a tampered one is pinned to the ceiling and
 /// says nothing about the tiers below.
@@ -540,7 +540,7 @@ fn the_machine_half_runs_the_one_schedule_at_every_tier() {
     //
     // `i64::MIN`, `-1` and `0` are "no usable time was recorded": the whole
     // tier is owed. `i64::MAX` is a failure in the future, which also owes the
-    // whole tier — §11's decided behaviour, kept because clamping it to "now"
+    // whole tier — the design document's decided behaviour, kept because clamping it to "now"
     // would let a clock moved backwards shorten a wait. `1` is a real failure
     // in 1970, whose tier was served decades ago and owes nothing: that is the
     // schedule working, not a bypass, and it is asserted so that a future
@@ -608,7 +608,7 @@ fn a_charge_takes_its_count_from_the_store() {
 /// **Forced.** Copies of one backup on one account are one budget, and the
 /// test shows both halves of why.
 ///
-/// This is the feature's whole claim (§4.4: "ten copies used to be ten budgets
+/// This is the feature's whole claim ("ten copies used to be ten budgets
 /// … ten copies are now one budget") and nothing exercised it end to end. The
 /// bypass and its closure are measured in the same run, with as many copies as
 /// the schedule has guesses before its ceiling (`MAX_DELAY_TIER`, sixteen since
@@ -827,7 +827,7 @@ fn the_stricter_of_the_two_halves_prices_the_guess() {
 ///
 /// Pinned as **observed**, not as desired. The charge re-reads the store rather
 /// than trusting the count it was handed, which is right — but the consequence
-/// is that a delete landing in that window is a reset, and §11 already concedes
+/// is that a delete landing in that window is a reset, and the design document already concedes
 /// that a delete is a reset because a missing value is also what a new PC looks
 /// like. What this adds is the *window*: the reset does not need the attacker to
 /// act between two launches, only between two statements, and the delay the
@@ -856,7 +856,7 @@ fn an_entry_deleted_between_the_read_and_the_charge_restarts_the_schedule() {
         MachineCharge::Persisted(state) => assert_eq!(
             state.count, 1,
             "the charge after a delete is tier one — this is the observed \
-             behaviour, and §11's decided reset"
+             behaviour, and the design document's decided reset"
         ),
         MachineCharge::Unwritable(why) => panic!("charge refused: {why}"),
     }
@@ -1206,7 +1206,7 @@ fn nothing_but_the_restore_path_and_the_wipe_reach_the_machine_local_store() {
 /// **Forced.** The machine-local half creates no file: not in the vault
 /// directory, not beside the backup.
 ///
-/// The claim is load-bearing rather than tidiness, and §3.8 and
+/// The claim is load-bearing rather than tidiness, and the design document and
 /// `platform::machine_store`'s own module docs both make it: a file beside the
 /// vault would be copied by the same `xcopy` that copies the backup — the
 /// bypass being closed — and a file anywhere else would be one more thing a
@@ -1281,7 +1281,7 @@ fn the_machine_local_half_creates_no_file_and_outlives_the_vault_directory() {
 /// **Forced.** The panic wipe's sweep removes every entry, including entries
 /// for vaults the wipe never saw a file for.
 ///
-/// §7's recoverability table answers "No" for a confirmed panic wipe, and the
+/// The recoverability table answers "No" for a confirmed panic wipe, and the
 /// machine-local store is the one place a record of a vault survives the vault
 /// — "an AgamemLock-shaped key in the Windows key store says a vault existed
 /// here" is the same argument one layer over. The sweep takes no UUID, so it
@@ -1411,7 +1411,7 @@ fn neither_counter_verifies_as_the_other_at_any_count() {
 /// **Forced.** The entry name is thirty-two lower-case hex characters for every
 /// UUID, including the ones at the ends of the range.
 ///
-/// Not cosmetic. §3.8 documents `reg query
+/// Not cosmetic. `reg query
 /// HKCU\Software\AgamemLock\RestoreAttempts /v <uuid>` as the way a user — or
 /// whoever is auditing the machine — looks at the entry, and that command is
 /// case-sensitive in its argument. A name that became upper-case, dashed, or
@@ -1438,7 +1438,7 @@ fn the_entry_name_is_thirty_two_lower_case_hex_characters_for_every_uuid() {
         assert!(
             name.chars()
                 .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
-            "{name} is not lower-case hex, so §3.8's `reg query` would not find it"
+            "{name} is not lower-case hex, so the design document's `reg query` would not find it"
         );
         assert!(!seen.contains(&name), "{name} names two different vaults");
         seen.push(name);

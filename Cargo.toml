@@ -46,7 +46,7 @@ path = "src/main.rs"
 # WHAT DETERMINES THE NUMBERS, SINCE THEY ARE NOT WRITTEN HERE (`P-02`). Both
 # counts — the whole harness and what survives the skips — are whatever those
 # five `--skip` prefixes leave, and the CI run's own output is where to read
-# them; the suite baseline for a given commit is in ARCHITECTURE.md §15. Neither
+# them. Neither
 # is written down here, and neither is to be put back.
 #
 # This comment used to carry both as literals, and both were wrong by the time
@@ -109,7 +109,7 @@ chacha20poly1305 = "0.10"
 # `vec![Block::default(); block_count]` that `hash_password_into` allocates.
 # `Block` gains a `Zeroize` impl under the feature and nothing calls it on that
 # vector, so the 256 MiB block array is still dropped with its bytes intact.
-# ARCHITECTURE.md §6.4 says so in those terms; this comment exists so the next
+# This comment exists so the next
 # reader of this line does not conclude more from the feature than it gives.
 #
 # It adds no package: `zeroize` is already a direct dependency below and
@@ -183,7 +183,7 @@ rpassword = "7"
 # `winapi`'s own `wtsapi32 = []` feature list is empty, so **no package is
 # added, Cargo.lock does not move and `vendor/` does not change by a byte** —
 # the same accounting as `dwmapi`, `securitybaseapi` and `winbase` above, and
-# §13 is why each of them is spelled out rather than assumed.
+# each of them is spelled out rather than assumed.
 #
 # `securitybaseapi` is `GetTokenInformation` and `GetLengthSid`, which is how
 # `security::single_instance` reads the SID of the account this process runs as.
@@ -235,7 +235,7 @@ strip = true
 panic = "abort"
 
 # The release profile with debug assertions on: what the hand-run frame
-# evidence (ARCHITECTURE.md §12) builds the development frame trace with, so the CPU it measures is the optimised code's (an upper bound — debug
+# evidence builds the development frame trace with, so the CPU it measures is the optimised code's (an upper bound — debug
 # assertions only add work). The trace refuses to compile without debug
 # assertions, which is why this is not simply `--release`, and why the release
 # profile itself must never turn them on

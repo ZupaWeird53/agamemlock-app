@@ -1172,7 +1172,7 @@ fn app_restoring(ctx: &egui::Context, path: &std::path::Path) -> crate::app::App
 /// rebuilds the count on the next launch from the two **persisted** halves
 /// alone. So the ceiling is exactly as durable as the process.
 ///
-/// That makes `ARCHITECTURE.md` §6.1's sentence about the throttle — "Both the
+/// That makes the design document's sentence about the throttle — "Both the
 /// count *and*
 /// the wall-clock time of the last failure are persisted and HMAC-protected, so
 /// neither the schedule nor the wait it imposes is cleared by relaunching" —
@@ -1189,13 +1189,13 @@ fn app_restoring(ctx: &egui::Context, path: &std::path::Path) -> crate::app::App
 ///    of the machine-local half that did land. The machine-local half is what
 ///    saves it, and that is worth saying plainly: it is the half an attacker
 ///    cannot duplicate, and here it is also the only half left.
-/// 3. With that half deleted as well — `HKCU` is the user's own, and §11
+/// 3. With that half deleted as well — `HKCU` is the user's own, and the design document
 ///    concedes a delete is a reset — the relaunch finds **nothing**, and the
 ///    next guess is free. Each half of this is separately conceded; the
 ///    combination leaves no persisted record at all and is not written down
 ///    anywhere.
 ///
-/// What this is **not**: a way past Argon2id. §4.4 is explicit that the throttle
+/// What this is **not**: a way past Argon2id. The design document is explicit that the throttle
 /// prices guessing *through the application* and that the control against an
 /// offline attacker is the derivation. The cost of each free guess here is a
 /// process restart.
@@ -1262,7 +1262,7 @@ fn finding_h03_a_restore_charge_that_did_not_land_is_repriced_by_a_relaunch() {
         "H-03: the next guess after a relaunch costs the first tier's two seconds, not eight hours"
     );
 
-    // State 3: and with the machine-local half deleted too — §11's conceded
+    // State 3: and with the machine-local half deleted too — the design document's conceded
     // reset — the relaunch finds nothing at all.
     crate::security::attempts::reset_machine(&LIVE_UUID).unwrap();
     let relaunched_again = app_restoring(&ctx, &backup);

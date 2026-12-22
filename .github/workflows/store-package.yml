@@ -82,7 +82,7 @@ jobs:
         shell: pwsh
         run: .\packaging\msix\build-msix.ps1 -Architecture ${{ matrix.arch }}
 
-      # The measured sizes the release guide quotes: each binary and the package.
+      # The sizes of each binary and of the package.
       - name: Record the sizes
         shell: pwsh
         env:

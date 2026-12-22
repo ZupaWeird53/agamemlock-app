@@ -614,7 +614,7 @@ pub struct VaultPayload {
     pub section_names: SectionNames,
     /// Whether this application hides its window from screen capture while
     /// this vault is open (`REL-04`, 2026-12-06). **On** for every new vault
-    /// since `N3` (the owner's decision of 2026-12-15; off from `REL-04` until
+    /// since `N3` (2026-12-15; off from `REL-04` until
     /// then) — set by [`VaultPayload::new`], the one constructor a new vault's
     /// payload comes from — and turned off and on again only from Settings,
     /// behind the master password.
@@ -1349,7 +1349,7 @@ mod tests {
         assert!(Note::new(make_id(1), "title", "", 0).is_ok());
     }
 
-    // ── §8 limits: the constants themselves ──────────────────────────────────
+    // ── Limits: the constants themselves ──────────────────────────────────
     //
     // The tests above are written against the constants, so they keep passing
     // whatever the limits are. These pin the values the specification calls
@@ -2314,7 +2314,6 @@ mod tests {
     }
 
     // ── Tests migrated from tests/input_limits.rs ─────────────────────────────
-
 
     #[test]
     fn test_note_content_at_limit() {

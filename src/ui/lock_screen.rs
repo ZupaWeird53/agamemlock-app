@@ -588,7 +588,7 @@ fn show_unlock_mode(
     // behind it could destroy the vault the unlock was about to open — and that
     // vault's first save then wrote it back — and a Restore could put its
     // dialogs under the main window. Every other spawn site refuses rather than
-    // queueing (§12); these two now do as well.
+    // queueing; these two now do as well.
     show_recovery_actions(ui, ctx, app, INPUT_W, !verifying && app.pending.is_none());
 }
 
@@ -604,7 +604,7 @@ fn show_unlock_mode(
 /// the wording has to argue with this comment first.
 ///
 /// It does not say how long it will take, because that is a property of the
-/// machine and not of the product: ARCHITECTURE.md §17 measures ~0.6 s on a
+/// machine and not of the product: about 0.6 s on a
 /// 4-core 2.8 GHz desk machine, and `jobs` already records that the same
 /// derivation is several seconds on a low-end laptop or an ARM64 tablet. A
 /// number here would be wrong on the devices where it matters most.
@@ -679,7 +679,7 @@ fn primary_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
 ///
 /// # This is the route that mattered when the menu items went
 ///
-/// Verified, and deliberately left alone (`UI_AUDIT_01.md` §3, removed in #222). Removing Backup
+/// Verified, and deliberately left alone. Removing Backup
 /// Vault and Restore Vault from the Security dropdown made nothing unreachable:
 /// Backup is Settings → Data → `[Backup vault]` and `Ctrl+Shift+B`, and Restore
 /// is Settings → Data → `[Restore vault]`, `Ctrl+Shift+R`, this button, and its
@@ -1144,10 +1144,9 @@ fn show_create_mode(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut crate::app
 
     // F6: Acknowledgement checkbox — disclaimer 1 (2026-12-07): "I understand
     // that nobody can recover this vault without the master password." ("not
-    // even the author" left the box on 2026-12-17, the owner's decision: the
-    // warning directly above still says it.) The one acknowledgement on this screen, reworded
-    // rather than doubled (the owner's decision of that date: a second box
-    // does not fit the 414 px). It is the Delete-leftover-files pattern —
+    // even the author" left the box on 2026-12-17: the warning directly above
+    // still says it.) The one acknowledgement on this screen, reworded rather
+    // than doubled, because a second box does not fit the 414 px. It is the Delete-leftover-files pattern —
     // [Create vault] is disabled until it is ticked, and it starts unticked on
     // every entry (`enter_create_mode`), on the way out (`leave_create_mode`)
     // and after a vault is created (`finish_create_vault`); it lives in
@@ -1742,7 +1741,7 @@ fn settle_the_decision_and_open(
             // cleared. Keeping the charge here bought no security and
             // locked the owner out of a vault they had just proven the
             // password to, for as long as something held the temp file
-            // (G-05 in `STRESS_REPORT_02.md`, removed in #222).
+            // (G-05).
             opened.open_the_live_vault_instead(live);
             Some(core_message(
                 crate::vault::recovery::NOTICE_INTERRUPTED_SAVE_NOT_PROMOTED,

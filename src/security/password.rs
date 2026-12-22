@@ -51,7 +51,7 @@
 //! floor this product now sets.
 //!
 //! The repeat-run rule went with that change and came back in pre-release
-//! pass A (owner's decision, item 1.1), this time as a checklist line rather
+//! pass A, this time as a checklist line rather
 //! than a hidden refusal: `"Aaaaaaaaaaa1!"` is refused again, and the list says
 //! why. That is the one narrowing of the accepted set since the long route was
 //! added, and it is safe for the reason below — no existing file is ever
@@ -358,7 +358,7 @@ pub fn is_password_input_char(c: char) -> bool {
     (' '..='~').contains(&c)
 }
 
-/// `DEC-4`, `DEC-5` (the owner's decisions of 2026-12-21): the one rule every
+/// `DEC-4`, `DEC-5`: the one rule every
 /// typed or pasted password goes through, in the GUI's password boxes
 /// (`ui::dialogs::sanitize_password_input`) and at `agamemlock-decrypt`'s
 /// prompt alike.
@@ -429,7 +429,7 @@ mod tests {
     /// Changed intentionally in pre-release pass A (1.1): `"Aaaaaaaaaaa1!"`
     /// was on this list and is now refused by the repeat rule, so it moved to
     /// `the_repeat_rule_refuses_three_in_a_row_on_both_routes`. That is the one
-    /// narrowing the owner decided on; every other entry is still accepted.
+    /// narrowing decided on; every other entry is still accepted.
     const PREVIOUSLY_ACCEPTED: [&str; 6] = [
         "Correct1!horse",
         "Abcdefghij1!",
@@ -487,7 +487,7 @@ mod tests {
     /// `Частково`: this half is done, the ASCII-only half is not.
     ///
     /// What it does **not** resolve is the rest of M-12's option A text about
-    /// the checklist's shape, which was a layout judgement left to the owner;
+    /// the checklist's shape, which was a layout judgement;
     /// `the_gate_and_the_checklist_agree_over_every_shape` pins the shape that
     /// was built.
     #[test]
@@ -946,7 +946,7 @@ mod tests {
         assert!(REPEATED.contains("3 times in a row"));
     }
 
-    /// The ASCII note is the owner's sentence, word for word, and says nothing
+    /// The ASCII note keeps its sentence, word for word, and says nothing
     /// about a rule the user can fail.
     #[test]
     fn the_ascii_note_is_the_sentence_it_is_supposed_to_be() {

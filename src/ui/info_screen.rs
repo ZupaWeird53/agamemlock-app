@@ -417,7 +417,7 @@ struct WikiSection {
 /// screen. `the_features_wiki_documents_every_control` holds the list, and
 /// `every_wiki_line_is_one_row` holds each entry to one row.
 ///
-/// Set anew on 2026-12-22 (owner's request: easier to read, still two pages).
+/// Set anew on 2026-12-22 (easier to read, still two pages).
 /// What two rows used to say about one control is one row now — `[Edit]` /
 /// `[Save]`, the search and its Content tick, the countdown and its red last
 /// minute — and the rows for the help row and for Vault Info, which only
@@ -537,7 +537,7 @@ fn features_body(ui: &mut egui::Ui, page: usize) {
 /// function that draws them, so the fit test measures exactly what a page
 /// paints.
 ///
-/// Three things tell the features apart (owner's request, 2026-12-22): the
+/// Three things tell the features apart: the
 /// descriptions all start in one column, every other row stands on white, and
 /// the headings are bands rather than one more line of text. Until then a
 /// description began wherever its control's name ended.
@@ -547,8 +547,7 @@ fn wiki_sections(ui: &mut egui::Ui, sections: &[usize]) {
     // rounds each row of text to the nearest device pixel, so at a fractional
     // display scale a 13 pt line is laid out taller than 13 pt — 20 px, not
     // 19.5, at 150 % — and over a page's rows that came to more than the page
-    // has: the last line was cut off at 150 %, 175 % and 250 % (owner's report,
-    // Windows at 150 %). Taken down to a whole pixel, no row is ever taller
+    // has: the last line was cut off at 150 %, 175 % and 250 %. Taken down to a whole pixel, no row is ever taller
     // than its design, at any scale.
     let line_h = whole_pixels_down(ui, WIKI_LINE_H);
     let row_h = whole_pixels_down(ui, WIKI_ROW_H);
@@ -712,11 +711,10 @@ fn wiki_job(
 /// What the application is and what protects it, on one screen, under clear
 /// headings (pre-release pass A, 1.5).
 ///
-/// Every sentence is a fact the code or `ARCHITECTURE.md` carries, within that
-/// document's honest-claims list (§16): purpose and the no-recovery trade
-/// (§1), no network code (§1), what protects the vault and a backup (§5, §5.3),
-/// TPM binding as a this-PC restriction rather than a second factor (§5.4), the
-/// `.agasec` exchange (§5.5), and the platform, version and licence — the last
+/// Every sentence is a fact the code carries: purpose and the no-recovery trade,
+/// the lack of any network code, what protects the vault and a backup,
+/// TPM binding as a this-PC restriction rather than a second factor, the
+/// `.agasec` exchange, and the platform, version and licence — the last
 /// two read from the package metadata, so they cannot drift from `Cargo.toml`.
 /// It names no emergency decryptor: that tool is the owner's, built by CI and
 /// never given to users (`REL-01`, 2026-12-06), so About no longer sends anyone
@@ -724,7 +722,7 @@ fn wiki_job(
 /// notices. Nothing here is a claim the application
 /// cannot back: the hard-coded "Release signature: GPG VALID" it used to show
 /// was one (the application verifies no signature of its own), and so was a
-/// bare "VirtualLock memory protection", which §16 forbids saying without
+/// bare "VirtualLock memory protection", which the design document forbids saying without
 /// "only the session key".
 fn about_body(ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing.y = ABOUT_GAP;
@@ -1229,7 +1227,7 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
     }
 
-    /// Nothing on About is a claim ARCHITECTURE.md's honest-claims list (§16)
+    /// Nothing on About is a claim the honest-claims list
     /// forbids, or one the application cannot back (1.5: "no marketing").
     #[test]
     fn about_makes_no_claim_the_product_cannot_back() {
@@ -1255,8 +1253,7 @@ mod tests {
     }
 
     /// The website and the repository share one row of About in every language,
-    /// inside the one screen, and both are plain text (owner's decision,
-    /// 2026-12-22): dragging across either, a double click and a copy select
+    /// inside the one screen, and both are plain text (2026-12-22): dragging across either, a double click and a copy select
     /// nothing, copy nothing, open nothing and change no cursor.
     #[test]
     fn the_addresses_on_about_are_not_selected_copied_or_opened() {
@@ -1785,8 +1782,7 @@ mod tests {
     }
 
     /// About's **Licences** and `← Back` beside it are each underlined while the
-    /// pointer is over them, and only then (owner's decisions, 2026-12-19 and
-    /// 2026-12-22): a filled one-pixel row, on the pixel grid, spanning the
+    /// pointer is over them, and only then (2026-12-19 and 2026-12-22): a filled one-pixel row, on the pixel grid, spanning the
     /// label, at the bottom of its text.
     #[test]
     fn licences_and_back_are_underlined_under_the_pointer_and_only_there() {
@@ -2065,7 +2061,7 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
     }
 
-    /// What tells the features apart (owner's request, 2026-12-22): on a page
+    /// What tells the features apart: on a page
     /// every description starts in one column, clear of every control name, the
     /// column is the same on both pages, and every section's heading stands on
     /// its band with the gold mark beside it — in every language.
@@ -2140,7 +2136,7 @@ mod tests {
     /// would not have fitted on the page before it.
     ///
     /// The scales since 2026-12-19: at 150 % the first page was six points
-    /// taller than its window and its last line was cut off (owner's report),
+    /// taller than its window and its last line was cut off,
     /// because epaint rounds every row to a whole device pixel. The fit was
     /// only ever measured at 100 %, where that rounding does nothing.
     #[test]

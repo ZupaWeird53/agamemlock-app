@@ -1120,7 +1120,7 @@ fn matches_query(
 /// A content search used to lowercase every note's whole body on every frame —
 /// each keystroke, each mouse move, each tick of the auto-lock countdown. For a
 /// full vault in Cyrillic that was ~185 ms a frame, because `str::to_lowercase`
-/// has a fast path for ASCII only (ARCHITECTURE.md §17).
+/// has a fast path for ASCII only.
 ///
 /// **Why the key is the body itself.** A cached answer is only as good as the
 /// signal that it went stale, and a "the notes changed" counter is a signal
