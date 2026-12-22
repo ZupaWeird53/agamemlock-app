@@ -1189,9 +1189,11 @@ pub fn display_time(ts: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
 /// has no way to say so and panics, and a panic ends the release build: the first
 /// note opened would have closed the application, on every start. Seen under Wine,
 /// which has no list of timezones there; Windows Server 2022 and 2025 answered
-/// even when the registry named a timezone they do not have. The conversion the other way does say
-/// so, with the answer it also gives for an hour that the clocks skipped. Hence
-/// two days half a year apart: no year skips both.
+/// even when the registry named a timezone they do not have.
+///
+/// The conversion the other way does say so, with the answer it also gives for an
+/// hour that the clocks skipped. Hence two days half a year apart: no year skips
+/// both.
 fn in_zone<Z: chrono::TimeZone>(
     zone: &Z,
     utc: chrono::DateTime<chrono::Utc>,

@@ -121,7 +121,9 @@ fn other_vault_dirs_under(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    dirs.retain(|dir| dir != own && dir.exists());
+    // One that will not say whether it is there counts as there: the caller then
+    // fails to read it, and does not go on as if it held nothing.
+    dirs.retain(|dir| dir != own && dir.try_exists().unwrap_or(true));
     dirs.sort();
     Ok(dirs)
 }
@@ -309,6 +311,16 @@ mod tests {
                 "seen from {}",
                 own.display()
             );
+        }
+
+        // A folder that cannot be asked is not a folder that is not there.
+        #[cfg(unix)]
+        {
+            let endless = packages.join("New.AgamemLock_000000").join("LocalState");
+            std::os::unix::fs::symlink("LocalState", &endless).unwrap();
+            assert!(other_vault_dirs_under(&roaming, &local, &plain)
+                .unwrap()
+                .contains(&endless));
         }
 
         // Not a folder: it cannot be listed, and that is not "there are none".
