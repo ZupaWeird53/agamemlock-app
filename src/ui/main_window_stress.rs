@@ -1901,7 +1901,11 @@ fn a_confirmed_quit_does_not_save_the_edit() {
     edit_the_first_note(&mut app, "thrown away on purpose");
     cmd_quit(&ctx, &mut app);
     assert!(!app.quit_confirmed, "one press is only the question");
+    // Read, and answered.
+    app.quit_question.as_mut().unwrap().shown =
+        std::time::Instant::now().checked_sub(QUIT_QUESTION_READ);
     cmd_quit(&ctx, &mut app);
+    assert!(app.quit_confirmed);
     eframe::App::on_exit(&mut app);
     assert_eq!(note_on_disk(&dir, PASS), before);
 
@@ -2074,7 +2078,7 @@ fn what_was_typed_just_before_leaving_is_asked_about() {
         !commands.contains(&egui::ViewportCommand::Close),
         "Ctrl+Q closed the window over a letter typed just before it"
     );
-    assert!(app.quit_confirm_until.is_some());
+    assert!(app.quit_question.is_some());
 
     // Escape takes the focus from the text, and nothing else.
     all_at_once(
@@ -2106,6 +2110,79 @@ fn what_was_typed_just_before_leaving_is_asked_about() {
     );
     assert_eq!(app.edit_buffer, "stress fixture!");
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-55`: …and so does the `✕`, which is looked at before anything is drawn. A
+/// letter that came in the same frame is asked about, also when the window was
+/// minimised before a frame had drawn it.
+#[test]
+fn what_was_typed_right_before_the_close_button_is_asked_about() {
+    use egui::ViewportCommand::{CancelClose, Close, Minimized};
+
+    // The frames of eframe: a close that no frame takes back ends the program, and
+    // one the program asks for comes in the frame after. A minimised window draws
+    // nothing, and what it was given comes again in front of the next frame's.
+    fn close(
+        ctx: &egui::Context,
+        app: &mut crate::app::App,
+        mut events: Vec<egui::Event>,
+        mut minimized: bool,
+    ) -> bool {
+        let mut closing = true;
+        while closing {
+            let viewport = egui::ViewportInfo {
+                events: vec![egui::ViewportEvent::Close],
+                minimized: Some(minimized),
+                ..Default::default()
+            };
+            let mut input = egui::RawInput {
+                viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+                events: std::mem::take(&mut events),
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(app, ctx, &mut input);
+            let mut frame = eframe::Frame::_new_kittest();
+            let commands = if minimized {
+                events.clone_from(&input.events);
+                ctx.run_logic(&input, |ctx| eframe::App::logic(app, ctx, &mut frame))
+                    .viewport_commands
+                    .remove(&egui::ViewportId::ROOT)
+                    .unwrap_or_default()
+            } else {
+                let output = crate::app::settled(ctx.run_ui(input, |ui| {
+                    eframe::App::logic(app, ui.ctx(), &mut frame);
+                    eframe::App::ui(app, ui, &mut frame);
+                }));
+                output.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .clone()
+            };
+            if !commands.contains(&CancelClose) {
+                return true;
+            }
+            minimized &= !commands.contains(&Minimized(false));
+            closing = commands.contains(&Close);
+        }
+        assert!(!minimized, "the question is in a window nobody can see");
+        false
+    }
+
+    for minimized in [false, true] {
+        let (ctx, mut app, dir) = at_the_end_of_the_note("typed_right_before_the_close_button");
+        assert!(
+            !close(&ctx, &mut app, vec![text("!")], minimized),
+            "the window closed over a letter typed just before it"
+        );
+        assert_eq!(app.edit_buffer, "stress fixture!");
+        assert!(app.quit_question.is_some());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+        // Input that changes nothing leaves nothing to ask about.
+        let (ctx, mut app, dir) = at_the_end_of_the_note("moved_right_before_the_close_button");
+        let left = press(egui::Key::ArrowLeft, egui::Modifiers::NONE);
+        assert!(close(&ctx, &mut app, vec![left], minimized));
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
 }
 
 /// The other way round: what is typed right after a shortcut or Tab is for the
@@ -2216,5 +2293,271 @@ fn a_caret_nobody_types_at_comes_to_rest() {
     assert!(!blinks(&ctx) && last >= 100.0 + rests);
     until_rest(&ctx, &mut app, 200.0, vec![text("Home")]);
     assert_eq!(app.vault_name_input, "Home");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+// ── `BUG-54`: a click, and what comes before its frame is drawn ──────────────
+
+/// Two notes, the first one's editor open with `typed` in it.
+fn typing_in_the_first_of_two_notes(
+    label: &str,
+    typed: &str,
+) -> (egui::Context, crate::app::App, std::path::PathBuf) {
+    let (ctx, mut app, dir) = at_the_end_of_the_note(label);
+    app.vault
+        .as_mut()
+        .unwrap()
+        .add_note([0xB2; 16], "Second", "second body", 1)
+        .unwrap();
+    all_at_once(&ctx, &mut app, Vec::new());
+    if !typed.is_empty() {
+        all_at_once(&ctx, &mut app, vec![text(typed)]);
+    }
+    (ctx, app, dir)
+}
+
+const FIRST_ROW: (f32, f32) = (41.0, 71.0);
+const SECOND_ROW: (f32, f32) = (41.0, 95.0);
+
+fn moved(to: (f32, f32)) -> egui::Event {
+    egui::Event::PointerMoved(to.into())
+}
+
+/// `BUG-54`: egui answers for a whole frame from where the pointer is at its end. A
+/// click and the way to somewhere else, come in one frame, acted on what lay there: a
+/// click on a note opened the settings.
+#[test]
+fn a_click_acts_where_it_was_made() {
+    for (what, then) in [
+        ("the settings", (104.0, 14.0)),
+        ("[Delete]", (170.0, 41.0)),
+        ("the other note", FIRST_ROW),
+        ("the text", IN_THE_TEXT),
+    ] {
+        let (ctx, mut app, dir) = typing_in_the_first_of_two_notes("a_click_and_on", "");
+        let mut events: Vec<egui::Event> = click(SECOND_ROW).into();
+        events.push(moved(then));
+        all_at_once(&ctx, &mut app, events);
+        assert_eq!(
+            app.selected_note().map(|n| n.title.as_str()),
+            Some("Second"),
+            "a click on a note and on to {what}"
+        );
+        assert_eq!(app.active_dialog, ActiveDialog::None, "and on to {what}");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    // Two clicks: the first one counts too.
+    let (ctx, mut app, dir) = typing_in_the_first_of_two_notes("two_clicks", " and more");
+    let mut events: Vec<egui::Event> = click((102.0, 41.0)).into();
+    events.extend(click(SECOND_ROW));
+    all_at_once(&ctx, &mut app, events);
+    assert_eq!(note_on_disk(&dir, PASS).1, "stress fixture and more");
+    assert_eq!(
+        app.selected_note().map(|n| n.title.as_str()),
+        Some("Second")
+    );
+    assert_eq!(app.active_dialog, ActiveDialog::None);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and text drawn over with the mouse, or picked with Shift and a click, is selected:
+/// what is typed next takes its place.
+#[test]
+fn text_is_selected_however_few_frames_it_took() {
+    let button = |pos: (f32, f32), pressed, modifiers| egui::Event::PointerButton {
+        pos: pos.into(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    let (from, to) = ((205.0, 66.0), (400.0, 66.0));
+    let none = egui::Modifiers::NONE;
+    let shift = egui::Modifiers::SHIFT;
+    let drag = vec![
+        moved(from),
+        button(from, true, none),
+        moved((230.0, 66.0)),
+        moved(to),
+        button(to, false, none),
+    ];
+    let mut with_shift: Vec<egui::Event> = click(from).into();
+    with_shift.extend([
+        egui::Event::ModifiersChanged(shift),
+        moved(to),
+        button(to, true, shift),
+        button(to, false, shift),
+        egui::Event::ModifiersChanged(none),
+    ]);
+    for (what, mut events) in [("a drag", drag), ("Shift and a click", with_shift)] {
+        let (ctx, mut app, dir) = at_the_end_of_the_note("a_selection_in_one_frame");
+        events.push(text("X"));
+        all_at_once(&ctx, &mut app, events);
+        assert_eq!(app.edit_buffer, "stress fX", "{what}");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// One frame of a window that was started `now` seconds ago.
+fn frame_at_time(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    now: f64,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let mut input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::Vec2::new(599.0, 414.0),
+        )),
+        focused: true,
+        time: Some(now),
+        events,
+        ..Default::default()
+    };
+    eframe::App::raw_input_hook(app, ctx, &mut input);
+    let mut frame = eframe::Frame::_new_kittest();
+    crate::app::settled(ctx.run_ui(input, |ui| {
+        eframe::App::logic(app, ui.ctx(), &mut frame);
+        eframe::App::ui(app, ui, &mut frame);
+    }))
+}
+
+/// `BUG-54`: egui takes a press of more than 0.8 seconds for no click at all, and one
+/// long frame makes one of any. Seen on Windows 11 with a busy processor: a click on a
+/// note did nothing.
+#[test]
+fn a_click_counts_however_long_it_took() {
+    for took in [0.05, 0.9, 5.0, 60.0] {
+        let (ctx, mut app, dir) = typing_in_the_first_of_two_notes("a_long_click", "");
+        let [over, down, up] = click(SECOND_ROW);
+        let _ = frame_at_time(&ctx, &mut app, 1000.0, vec![over, down]);
+        // Frames in between change nothing.
+        let _ = frame_at_time(&ctx, &mut app, 1000.0 + took / 2.0, Vec::new());
+        let _ = frame_at_time(&ctx, &mut app, 1000.0 + took, vec![up]);
+        assert_eq!(
+            app.selected_note().map(|n| n.title.as_str()),
+            Some("Second"),
+            "a click of {took} seconds"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// A finger on a touch screen, as `egui-winit` tells egui about it.
+fn finger(phase: egui::TouchPhase, at: (f32, f32)) -> Vec<egui::Event> {
+    let pos = egui::Pos2::from(at);
+    let touch = egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase,
+        pos,
+        force: None,
+    };
+    let [over, down, up] = click(at);
+    match phase {
+        egui::TouchPhase::Start => vec![touch, over, down],
+        egui::TouchPhase::Move => vec![touch, over],
+        egui::TouchPhase::End => vec![touch, up, egui::Event::PointerGone],
+        egui::TouchPhase::Cancel => vec![touch, egui::Event::PointerGone],
+    }
+}
+
+/// Where `label` is written in what `output` paints.
+fn where_it_says(output: &egui::FullOutput, label: &str) -> Option<(f32, f32)> {
+    output
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(shape) if shape.galley.text() == label => {
+                Some(shape.visual_bounding_rect().center().into())
+            }
+            _ => None,
+        })
+}
+
+/// A finger held down on the text at `at` opens its menu, lifting it leaves the menu
+/// open, and a tap on [Copy], drawn late as it is, copies. Returns what.
+fn copied_with_a_finger(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    from: f64,
+    at: (f32, f32),
+) -> Vec<String> {
+    use egui::TouchPhase::{End, Start};
+
+    let label = crate::i18n::t().menu_copy;
+    let _ = frame_at_time(ctx, app, from, finger(Start, at));
+    let output = frame_at_time(ctx, app, from + 0.5, Vec::new());
+    assert!(where_it_says(&output, label).is_none(), "open too early");
+    let mut copy = None;
+    for later in [0.9, 1.0, 3.0] {
+        let output = frame_at_time(ctx, app, from + later, Vec::new());
+        copy = where_it_says(&output, label);
+    }
+    let copy = copy.expect("a finger held down opened no menu");
+    let _ = frame_at_time(ctx, app, from + 3.1, finger(End, at));
+    let output = frame_at_time(ctx, app, from + 3.2, Vec::new());
+    assert_eq!(where_it_says(&output, label), Some(copy), "it closed again");
+
+    let _ = frame_at_time(ctx, app, from + 5.0, finger(Start, copy));
+    let output = frame_at_time(ctx, app, from + 6.5, finger(End, copy));
+    let copied = output
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    let output = frame_at_time(ctx, app, from + 6.6, Vec::new());
+    assert!(
+        where_it_says(&output, label).is_none(),
+        "the menu stayed open"
+    );
+    copied
+}
+
+/// `BUG-56`: on a touch screen the menu of the text opens from a finger held down, and
+/// [Copy] in it copied nothing. It copies what is selected, or the whole note, whether
+/// the note is being edited or read.
+#[test]
+fn a_finger_held_down_copies_from_the_menu_of_the_text() {
+    let (ctx, mut app, dir) = at_the_end_of_the_note("a_long_touch");
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 100.0, IN_THE_TEXT),
+        ["stress fixture"]
+    );
+    // What is selected: a tap into the text, and the finger drawn over it. A second
+    // time it is the whole note, since the finger of the first took the selection away.
+    let mut now = 200.0;
+    for (phase, at) in [
+        (egui::TouchPhase::Start, IN_THE_TEXT),
+        (egui::TouchPhase::End, IN_THE_TEXT),
+        (egui::TouchPhase::Start, (205.0, 66.0)),
+        (egui::TouchPhase::Move, (400.0, 66.0)),
+        (egui::TouchPhase::End, (400.0, 66.0)),
+    ] {
+        let _ = frame_at_time(&ctx, &mut app, now, finger(phase, at));
+        // The frame egui asks for after every event.
+        let _ = frame_at_time(&ctx, &mut app, now + 0.05, Vec::new());
+        now += 0.1;
+    }
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 210.0, (215.0, 66.0)),
+        ["ixture"]
+    );
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 220.0, (215.0, 66.0)),
+        ["stress fixture"]
+    );
+
+    cmd_save(&mut app);
+    assert!(!app.edit_mode);
+    assert_eq!(
+        copied_with_a_finger(&ctx, &mut app, 300.0, IN_THE_TEXT),
+        ["stress fixture"]
+    );
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }

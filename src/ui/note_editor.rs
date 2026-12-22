@@ -602,8 +602,13 @@ fn stored_char_range(ctx: &egui::Context, app: &crate::app::App) -> Option<Range
     Some(a.min(b)..a.max(b))
 }
 
-/// Snaps what a right-click Copy should put on the clipboard, on the frame the
-/// secondary button goes *down*.
+/// Snaps what Copy in the menu of the text should put on the clipboard, on the
+/// frame the press that opens it goes *down*: the secondary button, or a finger on a
+/// touch screen, which opens the same menu when it stays down.
+///
+/// `BUG-56`: a finger is a primary press to egui, and nothing was snapped for it, so
+/// Copy in that menu copied nothing. The next touch is the tap on the menu itself,
+/// which must not snap again: the selection is gone by then.
 ///
 /// BUG FIX: the `context_menu` closure runs on the frames after the press — the
 /// menu opens on the release — and by then egui has already collapsed the
@@ -619,8 +624,15 @@ fn stored_char_range(ctx: &egui::Context, app: &crate::app::App) -> Option<Range
 /// SECURITY: the snapshot is decrypted note content and lives in a
 /// `Zeroizing<String>` — see [`crate::app::App::context_menu_selection`].
 fn snap_context_menu_selection(ui: &egui::Ui, app: &mut crate::app::App) {
-    let pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary));
-    if !pressed {
+    let (secondary, touched_at) = ui.input(|i| {
+        let touched = i.any_touches() && i.pointer.primary_pressed();
+        (
+            i.pointer.button_pressed(egui::PointerButton::Secondary),
+            i.pointer.interact_pos().filter(|_| touched),
+        )
+    });
+    let finger = touched_at.is_some_and(|at| ui.ctx().layer_id_at(at) == Some(ui.layer_id()));
+    if !secondary && !finger {
         return;
     }
     let range = stored_char_range(ui.ctx(), app);
@@ -952,37 +964,31 @@ fn render_edit_mode(
             }
         })
         .is_some();
-    forget_selection_when_the_menu_closes(ui, app, open);
+    forget_selection_without_a_menu(ui, app, open);
 
     if let Some(range) = paste_at {
         paste_into_editor(ui.ctx(), app, &range);
     }
 }
 
-/// Wipes the snapshot on the frame the context menu goes from open to closed.
+/// Wipes the snapshot once there is no menu to copy it from: it has closed, or none
+/// came of the press, as when a finger only taps the text.
 ///
-/// Not simply "whenever the menu is not open": the snapshot is taken on the
-/// secondary *press* and the menu opens on the *release*, so a frame in between
-/// with the menu still closed would wipe the answer before the menu that needs
-/// it exists.
-fn forget_selection_when_the_menu_closes(ui: &egui::Ui, app: &mut crate::app::App, open_now: bool) {
-    let marker = egui::Id::new("note_context_menu_open");
-    let was_open = ui
-        .memory(|m| m.data.get_temp::<bool>(marker))
-        .unwrap_or(false);
-    if was_open && !open_now {
+/// Not while a button or a finger is still down: the snapshot is taken on the *press*
+/// and the menu opens on the *release*, or when the finger has been down for long
+/// enough, so a frame in between would wipe the answer before the menu that needs it
+/// exists.
+fn forget_selection_without_a_menu(ui: &egui::Ui, app: &mut crate::app::App, open: bool) {
+    if !open && !ui.input(|i| i.pointer.any_down()) {
         clear_context_menu_selection(app);
-    }
-    if was_open != open_now {
-        ui.memory_mut(|m| m.data.insert_temp(marker, open_now));
     }
 }
 
-/// Wipes the right-click Copy snapshot.
+/// Wipes the snapshot of [`snap_context_menu_selection`].
 ///
 /// SECURITY: `zeroize`, not `clear` — the snapshot is decrypted note content and
-/// `clear()` drops only the length. Called when the context menu closes, and by
-/// `main_window::select_note_now` when the selection moves to another note;
+/// `clear()` drops only the length. Called when there is no menu to copy it from, and
+/// by `main_window::select_note_now` when the selection moves to another note;
 /// `App::zeroize_secrets` covers the lock and the drop.
 pub(crate) fn clear_context_menu_selection(app: &mut crate::app::App) {
     use zeroize::Zeroize;
@@ -1133,7 +1139,7 @@ fn render_view_mode(
             }
         })
         .is_some();
-    forget_selection_when_the_menu_closes(ui, app, open);
+    forget_selection_without_a_menu(ui, app, open);
 }
 
 /// One row of the editor's right-click menu. Returns `true` when clicked, and
@@ -1596,6 +1602,61 @@ mod tests {
 
         crate::ui::main_window::select_note_now(&mut app, [2u8; 16]);
         assert!(app.context_menu_selection.is_empty());
+    }
+
+    /// …and so does a press that no menu comes of: a right button that moved before it
+    /// was let go, and a finger that only tapped the text.
+    #[test]
+    fn a_press_without_a_menu_leaves_no_snapshot() {
+        let away = IN_EDITOR + egui::vec2(60.0, 0.0);
+        let button = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let touch = |phase| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase,
+            pos: IN_EDITOR,
+            force: None,
+        };
+        let primary = egui::PointerButton::Primary;
+        for (what, press, release) in [
+            (
+                "a right button",
+                secondary_press(IN_EDITOR),
+                vec![
+                    egui::Event::PointerMoved(away),
+                    button(away, egui::PointerButton::Secondary, false),
+                ],
+            ),
+            (
+                "a finger",
+                vec![
+                    touch(egui::TouchPhase::Start),
+                    egui::Event::PointerMoved(IN_EDITOR),
+                    button(IN_EDITOR, primary, true),
+                ],
+                vec![
+                    touch(egui::TouchPhase::End),
+                    button(IN_EDITOR, primary, false),
+                    egui::Event::PointerGone,
+                ],
+            ),
+        ] {
+            for edit_mode in [false, true] {
+                let (ctx, mut app) = editor_harness("alpha beta", edit_mode);
+                let _ = run_frame(&ctx, &mut app, Vec::new());
+                let _ = run_frame(&ctx, &mut app, Vec::new());
+                let _ = run_frame(&ctx, &mut app, press.clone());
+                assert_eq!(app.context_menu_selection.as_str(), "alpha beta", "{what}");
+                let _ = run_frame(&ctx, &mut app, release.clone());
+                assert!(!egui::Popup::is_any_open(&ctx), "{what} opened a menu");
+                assert!(app.context_menu_selection.is_empty(), "{what}");
+            }
+        }
     }
 
     /// …and so does locking the vault.

@@ -15,12 +15,24 @@
 //! long enough: it was found on such a Windows, where the last character of a note
 //! was missing.
 //!
-//! So a frame holds typing, or something that acts on what was typed, and never
-//! one after the other. At the first change from one to the other the input is
-//! cut, and the rest waits for the next frame, which is asked for at once. The
-//! order is kept and nothing is dropped. The same cut the other way round is what
-//! gives the first letter typed after Ctrl+N or Tab to the field it was meant for:
-//! a field has the focus from the frame after the one that gave it.
+//! So a frame holds typing, or one thing that acts on what was typed: a click, a
+//! shortcut, Escape or Tab. Where the next one begins the input is cut, and the
+//! rest waits for the next frame, which is asked for at once. The order is kept and
+//! nothing is dropped. The cut after a Ctrl+N or a Tab is also what gives the first
+//! letter typed next to the field it was meant for: a field has the focus from the
+//! frame after the one that gave it.
+//!
+//! A click acts where it was made (`BUG-54`). egui answers for a whole frame from
+//! where the pointer is at its end. A click on a note and the way on to `Settings`,
+//! come in one frame, opened the settings; of two clicks only the second counted; and
+//! text drawn over with the mouse was not selected. So the pointer goes on in the
+//! next frame, and a button is let go in a frame of its own when the pointer moved
+//! before it.
+//!
+//! egui also drops a click that took more than 0.8 seconds, and goes by the frames
+//! again: one long frame between the two halves of a click was enough. That was seen
+//! on a real Windows. [`let_clicks_take_their_time`] has a click count for as long as
+//! the button is held, as every window of Windows does.
 
 use crate::ui::main_window::is_shortcut;
 use egui::{Event, Key, RawInput};
@@ -35,6 +47,8 @@ pub(crate) struct WaitingInput {
     /// window runs `App::logic` alone, and eframe then puts the same events in
     /// front of the next frame's: what waits here belongs between the two.
     undrawn: usize,
+    /// Whether something typed is among either.
+    typing: bool,
 }
 
 /// What an event is to the ones beside it.
@@ -81,18 +95,107 @@ fn part(event: &Event) -> Part {
     }
 }
 
+/// Whether something was typed among `events`.
+fn types(events: &[Event]) -> bool {
+    events.iter().any(|event| part(event) == Part::Types)
+}
+
 /// How many of `events` one frame may hold.
 fn cut_at(events: &[Event]) -> usize {
-    let mut first = Part::Neither;
+    let mut typing = false;
+    let mut moved = false;
+    let mut act: Option<&Event> = None;
+    // Whether the key that acted is still down.
+    let mut held = false;
     for (i, event) in events.iter().enumerate() {
-        match (first, part(event)) {
-            (_, Part::Neither) => {}
-            (Part::Neither, now) => first = now,
-            (before, now) if before != now => return i,
-            _ => {}
+        let part = part(event);
+        let waits = match (act, part) {
+            // A drag ends where the pointer went, so that has to be drawn first.
+            (None, Part::Acts) => typing || (moved && lets_go(event)),
+            (None, _) => false,
+            (Some(act), Part::Acts) => !(is_a_click(act, event) || (held && act == event)),
+            (Some(_), Part::Types) => true,
+            (Some(act), Part::Neither) => leaves(act, event),
+        };
+        if waits {
+            // What a finger does comes right before what it makes the pointer do.
+            let touches = events[..i]
+                .iter()
+                .rev()
+                .take_while(|event| matches!(event, Event::Touch { .. }))
+                .count();
+            return i - touches;
+        }
+        match part {
+            Part::Types => typing = true,
+            Part::Acts => {
+                act = Some(event);
+                held = matches!(event, Event::Key { .. });
+            }
+            Part::Neither => {
+                moved |= matches!(event, Event::PointerMoved(_));
+                held &= !matches!(event, Event::Key { pressed: false, .. });
+            }
         }
     }
     events.len()
+}
+
+/// Whether `event` is a button of the mouse being let go.
+fn lets_go(event: &Event) -> bool {
+    matches!(event, Event::PointerButton { pressed: false, .. })
+}
+
+/// Whether the button that went down in `before` is let go in `event`. The pointer
+/// has not moved in between, or the frame would have ended there.
+fn is_a_click(before: &Event, event: &Event) -> bool {
+    match (before, event) {
+        (
+            Event::PointerButton {
+                button: down,
+                pressed: true,
+                ..
+            },
+            Event::PointerButton {
+                button: up,
+                pressed: false,
+                ..
+            },
+        ) => down == up,
+        _ => false,
+    }
+}
+
+/// Whether `event` would change where a button was pressed or let go in `before`, or
+/// what was held down with it.
+fn leaves(before: &Event, event: &Event) -> bool {
+    match (before, event) {
+        (Event::PointerButton { pos, .. }, Event::PointerMoved(to)) => to != pos,
+        (Event::PointerButton { .. }, Event::ModifiersChanged(_)) => true,
+        _ => false,
+    }
+}
+
+/// Lets a click count however long the button was held, and however long the frames
+/// in between took (`BUG-54`).
+///
+/// On a touch screen a finger held down for egui's 0.8 seconds opens the menu a right
+/// click opens, so there the limit stays while the finger is down. Once that has
+/// opened the menu, lifting the finger is not a click.
+pub(crate) fn let_clicks_take_their_time(ctx: &egui::Context, input: &RawInput) {
+    let (touched, too_long) = ctx.input(|i| (i.any_touches(), i.pointer.is_decidedly_dragging()));
+    let touched = touched
+        || input
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::Touch { .. }));
+    let lifted = input.events.iter().any(lets_go);
+    let limit = if touched && (too_long || !lifted) {
+        egui::InputOptions::default().max_click_duration
+    } else {
+        f64::INFINITY
+    };
+    ctx.options_mut(|options| options.input_options.max_click_duration = limit);
 }
 
 /// Whether `event` only ends something: a key or a button let go, the pointer
@@ -120,6 +223,7 @@ impl WaitingInput {
 
     /// Leaves `input` what one frame may hold and keeps the rest.
     pub(crate) fn hold_the_rest(&mut self, input: &mut RawInput) {
+        self.typing = types(&input.events);
         self.events = input.events.split_off(cut_at(&input.events));
         self.undrawn = input.events.len();
     }
@@ -127,9 +231,16 @@ impl WaitingInput {
     /// This frame draws what it was given. Asks for another when more waits.
     pub(crate) fn drawn(&mut self, ctx: &egui::Context) {
         self.undrawn = 0;
+        self.typing = types(&self.events);
         if !self.events.is_empty() {
             ctx.request_repaint();
         }
+    }
+
+    /// Whether something typed is still on its way to its field. `App::logic` runs
+    /// before the frame that draws it.
+    pub(crate) fn has_typing(&self) -> bool {
+        self.typing
     }
 
     /// SECURITY: what waits can be a piece of a password or of a note. Wiped with
@@ -147,13 +258,14 @@ impl WaitingInput {
             }
         }
         self.events.retain(only_ends_something);
+        self.typing = false;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{ImeEvent, Modifiers, PointerButton, Pos2};
+    use egui::{ImeEvent, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase};
 
     fn key(key: Key, modifiers: Modifiers, pressed: bool) -> Event {
         Event::Key {
@@ -165,13 +277,39 @@ mod tests {
         }
     }
 
-    fn button(pressed: bool) -> Event {
+    fn button_at(x: f32, pressed: bool) -> Event {
         Event::PointerButton {
-            pos: Pos2::new(100.0, 41.0),
+            pos: Pos2::new(x, 41.0),
             button: PointerButton::Primary,
             pressed,
             modifiers: Modifiers::NONE,
         }
+    }
+
+    fn button(pressed: bool) -> Event {
+        button_at(100.0, pressed)
+    }
+
+    fn moved(x: f32) -> Event {
+        Event::PointerMoved(Pos2::new(x, 41.0))
+    }
+
+    /// A finger, and what `egui-winit` makes the pointer do with it.
+    fn finger(phase: TouchPhase, x: f32) -> Vec<Event> {
+        let mut events = vec![Event::Touch {
+            device_id: TouchDeviceId(0),
+            id: TouchId(0),
+            phase,
+            pos: Pos2::new(x, 41.0),
+            force: None,
+        }];
+        match phase {
+            TouchPhase::Start => events.extend([moved(x), button_at(x, true)]),
+            TouchPhase::Move => events.push(moved(x)),
+            TouchPhase::End => events.extend([button_at(x, false), Event::PointerGone]),
+            TouchPhase::Cancel => events.push(Event::PointerGone),
+        }
+        events
     }
 
     fn text(text: &str) -> Event {
@@ -277,13 +415,176 @@ mod tests {
                 vec![4, 1],
             ),
         ] {
-            let drawn = frames(events.clone());
-            assert_eq!(
-                drawn.iter().map(Vec::len).collect::<Vec<_>>(),
-                lengths,
-                "{what}"
+            comes_in_frames(what, &events, &lengths);
+        }
+    }
+
+    /// `events`, come all at once, are drawn in frames of `lengths`, in their order.
+    fn comes_in_frames(what: &str, events: &[Event], lengths: &[usize]) {
+        let drawn = frames(events.to_vec());
+        assert_eq!(
+            drawn.iter().map(Vec::len).collect::<Vec<_>>(),
+            lengths,
+            "{what}"
+        );
+        assert_eq!(drawn.concat(), events, "{what}: the order changed");
+    }
+
+    /// `BUG-54`: one thing that acts in a frame, and the pointer where it was done.
+    #[test]
+    fn a_frame_holds_one_click_and_the_pointer_stays_there() {
+        let (down, up) = (|x| button_at(x, true), |x| button_at(x, false));
+        let tab = |pressed| key(Key::Tab, Modifiers::NONE, pressed);
+        let right = |pressed| Event::PointerButton {
+            pos: Pos2::new(1.0, 41.0),
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for (what, events, lengths) in [
+            (
+                "a click",
+                vec![moved(0.0), moved(1.0), down(1.0), up(1.0)],
+                vec![4],
+            ),
+            (
+                "a click, and the pointer goes on",
+                vec![moved(1.0), down(1.0), up(1.0), moved(2.0), moved(3.0)],
+                vec![3, 2],
+            ),
+            (
+                "a click, and the pointer is told to be where it is, or leaves",
+                vec![
+                    down(1.0),
+                    moved(1.0),
+                    up(1.0),
+                    moved(1.0),
+                    Event::PointerGone,
+                ],
+                vec![5],
+            ),
+            (
+                "two clicks, and a double click",
+                vec![
+                    down(1.0),
+                    up(1.0),
+                    moved(9.0),
+                    down(9.0),
+                    up(9.0),
+                    down(9.0),
+                    up(9.0),
+                ],
+                vec![2, 3, 2],
+            ),
+            (
+                "a drag",
+                vec![
+                    moved(1.0),
+                    down(1.0),
+                    moved(5.0),
+                    moved(9.0),
+                    up(9.0),
+                    moved(20.0),
+                ],
+                vec![2, 2, 1, 1],
+            ),
+            (
+                "Shift with a click",
+                vec![
+                    Event::ModifiersChanged(Modifiers::SHIFT),
+                    down(1.0),
+                    up(1.0),
+                    Event::ModifiersChanged(Modifiers::NONE),
+                ],
+                vec![3, 1],
+            ),
+            (
+                "two buttons",
+                vec![down(1.0), right(true), up(1.0), right(false)],
+                vec![1, 1, 1, 1],
+            ),
+            (
+                "a click, then a shortcut",
+                vec![down(1.0), up(1.0), key(Key::D, Modifiers::CTRL, true)],
+                vec![2, 1],
+            ),
+            (
+                "Tab pressed twice, then held down",
+                vec![tab(true), tab(false), tab(true), tab(true), tab(true)],
+                vec![2, 3],
+            ),
+        ] {
+            comes_in_frames(what, &events, &lengths);
+        }
+    }
+
+    /// …and what a finger does stays with what it makes the pointer do.
+    #[test]
+    fn a_frame_holds_one_tap_and_the_finger_stays_there() {
+        use TouchPhase::{End, Move, Start};
+
+        let tap = [finger(Start, 1.0), finger(End, 1.0)].concat();
+        comes_in_frames("a tap", &tap, &[6]);
+        let mut wipe = [(Start, 1.0), (Move, 5.0), (Move, 9.0), (End, 9.0)]
+            .map(|(phase, x)| finger(phase, x))
+            .concat();
+        wipe.extend(tap);
+        comes_in_frames("a finger that wipes, then a tap", &wipe, &[3, 4, 3, 6]);
+    }
+
+    /// `BUG-54`: how long the button of a mouse is down does not matter, and neither
+    /// does how long a tap took to be drawn. A finger that stays down has egui's time.
+    #[test]
+    fn only_a_finger_that_stays_down_has_a_time_limit() {
+        let ctx = egui::Context::default();
+        let limit = |now: f64, events: Vec<Event>| {
+            let input = RawInput {
+                time: Some(now),
+                events,
+                ..Default::default()
+            };
+            let_clicks_take_their_time(&ctx, &input);
+            let _ = crate::app::settled(ctx.run_ui(input, |_| {}));
+            ctx.options(|options| options.input_options.max_click_duration)
+        };
+        let egui_s = egui::InputOptions::default().max_click_duration;
+        assert!(egui_s.is_finite());
+        for (what, now, events, wanted) in [
+            ("nothing", 0.0, vec![], f64::INFINITY),
+            (
+                "the mouse",
+                1.0,
+                vec![moved(1.0), button(true)],
+                f64::INFINITY,
+            ),
+            ("held down", 9.0, vec![], f64::INFINITY),
+            ("let go", 10.0, vec![button(false)], f64::INFINITY),
+            ("a finger", 20.0, finger(TouchPhase::Start, 1.0), egui_s),
+            (
+                "up at once",
+                20.1,
+                finger(TouchPhase::End, 1.0),
+                f64::INFINITY,
+            ),
+            ("a finger", 30.0, finger(TouchPhase::Start, 1.0), egui_s),
+            (
+                "up, but drawn late",
+                33.0,
+                finger(TouchPhase::End, 1.0),
+                f64::INFINITY,
+            ),
+            ("a finger", 40.0, finger(TouchPhase::Start, 1.0), egui_s),
+            ("that stays", 40.5, vec![], egui_s),
+            ("until its time is up", 41.0, vec![], egui_s),
+            ("and stays", 42.0, vec![], egui_s),
+            ("and goes up", 43.0, finger(TouchPhase::End, 1.0), egui_s),
+            ("nothing", 44.0, vec![], f64::INFINITY),
+        ] {
+            let got = limit(now, events);
+            assert!(
+                (got.is_infinite() && wanted.is_infinite()) || (got - wanted).abs() < 1e-9,
+                "{what} at {now}: {got}"
             );
-            assert_eq!(drawn.concat(), events, "{what}: the order changed");
         }
     }
 
@@ -332,7 +633,7 @@ mod tests {
             let mut kept = Vec::new();
             let mut came = Vec::new();
             let mut drawn: Vec<Event> = Vec::new();
-            for step in 0..60 {
+            for step in 0..300 {
                 let mut input = RawInput {
                     events: std::mem::take(&mut kept),
                     ..Default::default()
@@ -340,14 +641,17 @@ mod tests {
                 // The last steps bring nothing and draw what is left.
                 let last = step >= 30;
                 for i in 0..if last { 0 } else { rng.gen_range(0..5) } {
-                    let event = match rng.gen_range(0..4) {
-                        0 => text(&format!("{step}.{i}")),
-                        1 => button(rng.gen_bool(0.5)),
-                        2 => key(Key::L, Modifiers::CTRL, true),
-                        _ => Event::PointerMoved(Pos2::new(f32::from(rng.gen_range(0..99u8)), 0.0)),
+                    let x = f32::from(rng.gen_range(0..3u8));
+                    let events = match rng.gen_range(0..6) {
+                        0 => vec![text(&format!("{step}.{i}"))],
+                        1 => vec![button_at(x, rng.gen_bool(0.5))],
+                        2 => vec![key(Key::L, Modifiers::CTRL, rng.gen_bool(0.7))],
+                        3 => finger(TouchPhase::Start, x),
+                        4 => finger(TouchPhase::End, x),
+                        _ => vec![moved(x)],
                     };
-                    came.push(event.clone());
-                    input.events.push(event);
+                    came.extend(events.clone());
+                    input.events.extend(events);
                 }
                 waiting.put_back(&mut input);
                 waiting.hold_the_rest(&mut input);

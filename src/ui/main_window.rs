@@ -4824,39 +4824,125 @@ fn handle_shortcuts(ctx: &egui::Context, app: &mut crate::app::App) {
     }
 }
 
-/// How long a first press of Ctrl+Q — or a first click on `✕` — stays armed.
+/// How long the question about unsaved edits can be answered, once it is on the
+/// screen.
 const QUIT_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long nobody may have pressed anything before a press is the answer
+/// (`BUG-55`).
+///
+/// Windows takes two clicks within half a second for a double click, and a key held
+/// down that long goes on pressing itself. Both times can be set to about twice that.
+const QUIT_QUESTION_READ: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The question a first `✕` or Ctrl+Q asks over unsaved edits
+/// ([`may_quit_now`]).
+pub(crate) struct QuitQuestion {
+    /// The frame that draws it, by [`egui::Context::cumulative_frame_nr`].
+    asked_in: u64,
+    /// Since when it is on the screen. `None` until the frame after that one: a
+    /// minimised window draws none, and a frame can take long.
+    shown: Option<std::time::Instant>,
+    /// Whether the keys that asked it have been held down ever since.
+    held: bool,
+}
 
 /// The one decision behind both ways out of this window, and the only place
 /// the two-press rule is written down.
 ///
 /// Returns `true` when the window may go now: either there is nothing to lose,
-/// or this is the second attempt inside [`QUIT_CONFIRM_WINDOW`]. Returns
-/// `false` having armed the window and said so in the status bar.
+/// or this press answers the question the first one asked. Returns `false` having
+/// asked it, in the status bar.
 ///
-/// Both callers share the arming instant, so the two routes are one
-/// confirmation rather than two that happen to look alike: a `✕` after a
-/// Ctrl+Q, or the reverse, is the second press.
+/// Both callers share the question, so the two routes are one confirmation rather
+/// than two that happen to look alike: a `✕` after a Ctrl+Q, or the reverse, is the
+/// second press.
+///
+/// **A press answers only what could be read** (`BUG-55`). Any second one within five
+/// seconds used to do. Ctrl+Q held down for half a second, a double click on `✕`, a
+/// second click while the first frame was still being drawn, and `Close window` twice
+/// on the taskbar button of a minimised window all threw the edits away, and nobody
+/// had seen the question. Now it has to have been on the screen for a second
+/// ([`QUIT_QUESTION_READ`]) since the last press, and the keys that asked it have to
+/// have been let go. A press before that asks again.
 ///
 /// The answer holds from then on ([`crate::app::App::quit_confirmed`]): a
 /// Ctrl+Q that may go comes back here a frame later, as the close it asked for.
-fn may_quit_now(app: &mut crate::app::App) -> bool {
+fn may_quit_now(ctx: &egui::Context, app: &mut crate::app::App) -> bool {
     if app.quit_confirmed || !app.has_unsaved_changes() {
         return true;
     }
 
-    let armed = app
-        .quit_confirm_until
-        .is_some_and(|until| std::time::Instant::now() < until);
-    if armed {
-        app.quit_confirm_until = None;
+    let answered = app.quit_question.as_ref().is_some_and(|question| {
+        let read = question.shown.is_some_and(|since| {
+            (QUIT_QUESTION_READ..QUIT_CONFIRM_WINDOW).contains(&since.elapsed())
+        });
+        read && !question.held
+    });
+    if answered {
+        app.quit_question = None;
         app.quit_confirmed = true;
         return true;
     }
 
-    app.quit_confirm_until = Some(std::time::Instant::now() + QUIT_CONFIRM_WINDOW);
+    app.quit_question = Some(QuitQuestion {
+        asked_in: ctx.cumulative_frame_nr(),
+        shown: None,
+        held: the_keys_are_down(ctx),
+    });
     app.set_status_for(t().status_unsaved_quit, crate::app::SECURITY_NOTICE_SECS);
+    // The frame after the one that draws it starts the clock.
+    ctx.request_repaint();
     false
+}
+
+/// Whether the keys that ask to leave, Ctrl+Q or Alt+F4, are down. Windows presses
+/// them again for as long as they are held, and a user can slow that down to once in
+/// two seconds.
+///
+/// Of Alt+F4 egui hears only that F4 was let go. Windows makes a close of the press.
+fn the_keys_are_down(ctx: &egui::Context) -> bool {
+    use egui::Key;
+
+    ctx.input(|i| {
+        let let_go = i.raw.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key { key, physical_key, pressed: false, .. }
+                    if matches!(physical_key.unwrap_or(*key), Key::Q | Key::F4)
+            )
+        });
+        (i.modifiers.ctrl || i.modifiers.alt) && !let_go
+    })
+}
+
+/// Notes when the question of [`may_quit_now`] came onto the screen and when the keys
+/// that asked it were let go.
+///
+/// Forgets it once the edits are saved, because later ones are not those it was asked
+/// about, and in a window minimised since, where nobody can read it any more.
+fn follow_the_quit_question(ctx: &egui::Context, app: &mut crate::app::App) {
+    let Some(mut question) = app.quit_question.take() else {
+        return;
+    };
+    if !app.has_unsaved_changes() || (question.shown.is_some() && !is_drawn(ctx)) {
+        return;
+    }
+    question.held &= the_keys_are_down(ctx);
+    if question.shown.is_none() {
+        if ctx.cumulative_frame_nr() > question.asked_in {
+            question.shown = Some(std::time::Instant::now());
+        } else if is_drawn(ctx) {
+            ctx.request_repaint();
+        }
+    }
+    app.quit_question = Some(question);
+}
+
+/// Whether the frame being worked out is drawn. A minimised window runs `App::logic`
+/// alone.
+fn is_drawn(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().visible()) != Some(false)
 }
 
 /// Quits, but not on top of unsaved edits.
@@ -4867,7 +4953,7 @@ fn may_quit_now(app: &mut crate::app::App) -> bool {
 /// Ctrl+Q now says so; a second within the confirmation window quits anyway, so
 /// the escape hatch is still one keystroke away.
 fn cmd_quit(ctx: &egui::Context, app: &mut crate::app::App) {
-    if may_quit_now(app) {
+    if may_quit_now(ctx, app) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
@@ -4898,13 +4984,28 @@ fn cmd_quit(ctx: &egui::Context, app: &mut crate::app::App) {
 /// there is no open editor and no failed write, so
 /// [`crate::app::App::has_unsaved_changes`] is false and the close goes
 /// through untouched.
+///
+/// `BUG-55`: the question is in the window, so a window that is minimised or behind
+/// another one comes to the front with it. And what was typed right before the close is
+/// not in the note until a frame has drawn it, so the close waits for the one after.
 pub(crate) fn handle_close_requested(ctx: &egui::Context, app: &mut crate::app::App) {
+    follow_the_quit_question(ctx, app);
     if !ctx.input(|i| i.viewport().close_requested()) {
         return;
     }
-    if !may_quit_now(app) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+    let wait = app.edit_mode && app.waiting_input.has_typing() && !app.has_unsaved_changes();
+    if !wait && may_quit_now(ctx, app) {
+        return;
     }
+    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+    if !is_drawn(ctx) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+    }
+    ctx.send_viewport_cmd(if wait {
+        egui::ViewportCommand::Close
+    } else {
+        egui::ViewportCommand::Focus
+    });
 }
 
 // ── Misc helpers ──────────────────────────────────────────────────────────────
@@ -5447,22 +5548,36 @@ mod tests {
             "the confirmation must be readable for as long as Ctrl+Q's: {}",
             app.status_message_secs
         );
-        assert!(
-            app.quit_confirm_until.is_some(),
-            "the two-press window was not armed"
-        );
+        assert!(app.quit_question.is_some(), "the question was not kept");
         // Nothing was torn down: the edit is still there to be saved.
         assert!(app.edit_mode);
         assert_eq!(app.edit_buffer, "saved content and more");
 
-        // The second press — through either route, because both read the one
-        // arming instant — goes through.
+        // The second press — through either route, because both answer the one
+        // question — goes through.
+        the_question_stands_for(&ctx, &mut app, 2.0);
         let commands = close_requested_frame(&ctx, &mut app);
         assert!(
             !commands.contains(&egui::ViewportCommand::CancelClose),
             "the second ✕ inside the window was refused as well: {commands:?}"
         );
-        assert!(app.quit_confirm_until.is_none(), "the arming must be spent");
+        assert!(app.quit_question.is_none(), "the question must be spent");
+    }
+
+    /// Draws a frame, as egui asks for once the question is drawn, and lets `secs`
+    /// seconds pass in which nobody presses anything.
+    fn the_question_stands_for(ctx: &egui::Context, app: &mut crate::app::App, secs: f32) {
+        let _ = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+            handle_close_requested(ui.ctx(), app);
+        }));
+        let question = app.quit_question.as_mut().expect("nothing was asked");
+        let shown = question
+            .shown
+            .as_mut()
+            .expect("the question is not on the screen");
+        *shown = shown
+            .checked_sub(std::time::Duration::from_secs_f32(secs))
+            .expect("this machine has been up for longer than that");
     }
 
     /// `BUG-38` — two presses of Ctrl+Q close the window over unsaved edits.
@@ -5490,6 +5605,7 @@ mod tests {
         let mut app = app_with_an_unsaved_edit(&ctx);
         assert!(!ctrl_q_frame(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
         assert!(app.status_message.contains("Unsaved changes"));
+        the_question_stands_for(&ctx, &mut app, 2.0);
         assert!(ctrl_q_frame(&ctx, &mut app).contains(&egui::ViewportCommand::Close));
 
         let commands = close_requested_frame(&ctx, &mut app);
@@ -5515,7 +5631,186 @@ mod tests {
             "a close with nothing to lose was cancelled: {commands:?}"
         );
         assert!(app.status_message.is_empty(), "{}", app.status_message);
-        assert!(app.quit_confirm_until.is_none());
+        assert!(app.quit_question.is_none());
+    }
+
+    /// `BUG-55` — a press nobody can have meant as the answer is not one. A double
+    /// click on `✕` and Ctrl+Q held down closed the window with the edits before the
+    /// question could be read.
+    #[test]
+    fn a_press_answers_only_a_question_that_could_be_read() {
+        let refused = |ctx: &egui::Context, app: &mut crate::app::App| {
+            close_requested_frame(ctx, app).contains(&egui::ViewportCommand::CancelClose)
+        };
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+
+        // The second click of a double click, and the second one while the first frame
+        // is still being drawn: the question is not on the screen yet.
+        assert!(refused(&ctx, &mut app));
+        assert!(refused(&ctx, &mut app));
+        // Too soon after it came. That asks again, so a button pressed over and over
+        // never gets through.
+        for _ in 0..5 {
+            the_question_stands_for(&ctx, &mut app, 0.6);
+            assert!(refused(&ctx, &mut app), "closed after 0.6 seconds");
+        }
+        // Too late: the question has gone from the status bar.
+        the_question_stands_for(&ctx, &mut app, 5.1);
+        assert!(refused(&ctx, &mut app), "closed after 5.1 seconds");
+        assert!(!app.quit_confirmed && app.has_unsaved_changes());
+        the_question_stands_for(&ctx, &mut app, 1.1);
+        assert!(!refused(&ctx, &mut app));
+    }
+
+    /// …nor is a key that is held down, however slowly the keyboard repeats it. The
+    /// second press counts with the Ctrl or the Alt of the first still down.
+    #[test]
+    fn keys_held_down_answer_nothing() {
+        use egui::{Key, Modifiers};
+
+        // What Windows sends for the keys, and whether the window may go.
+        type Keys = fn(&egui::Context, &mut crate::app::App, bool) -> bool;
+        fn frame(
+            ctx: &egui::Context,
+            app: &mut crate::app::App,
+            events: Vec<egui::Event>,
+            close: bool,
+        ) -> Vec<egui::ViewportCommand> {
+            let viewport = egui::ViewportInfo {
+                events: close
+                    .then_some(egui::ViewportEvent::Close)
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            };
+            let input = egui::RawInput {
+                viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+                events,
+                ..Default::default()
+            };
+            let output = crate::app::settled(ctx.run_ui(input, |ui| {
+                handle_close_requested(ui.ctx(), app);
+                handle_shortcuts(ui.ctx(), app);
+            }));
+            output.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .clone()
+        }
+        fn key(key: Key, pressed: bool, modifiers: Modifiers) -> egui::Event {
+            egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers,
+            }
+        }
+        let ctrl_q: Keys = |ctx, app, pressed| {
+            let ctrl = Modifiers::CTRL;
+            let events = vec![
+                egui::Event::ModifiersChanged(ctrl),
+                key(Key::Q, pressed, ctrl),
+            ];
+            frame(ctx, app, events, false).contains(&egui::ViewportCommand::Close)
+        };
+        let alt_f4: Keys = |ctx, app, pressed| {
+            let alt = Modifiers::ALT;
+            let mut events = vec![egui::Event::ModifiersChanged(alt)];
+            if !pressed {
+                events.push(key(Key::F4, false, alt));
+            }
+            let commands = frame(ctx, app, events, pressed);
+            pressed && !commands.contains(&egui::ViewportCommand::CancelClose)
+        };
+
+        for (what, keys) in [("Ctrl+Q", ctrl_q), ("Alt+F4", alt_f4)] {
+            let ctx = crate::app::test_context();
+            let mut app = app_with_an_unsaved_edit(&ctx);
+            for _ in 0..5 {
+                assert!(
+                    !keys(&ctx, &mut app, true),
+                    "{what} held down closed the window"
+                );
+                the_question_stands_for(&ctx, &mut app, 2.0);
+            }
+            assert!(!keys(&ctx, &mut app, false));
+            assert!(
+                keys(&ctx, &mut app, true),
+                "the second press of {what} was refused"
+            );
+        }
+    }
+
+    /// `BUG-55` — a window closed from the taskbar can be minimised, and draws nothing.
+    /// It comes to the front with the question, and until it has shown it no press is
+    /// an answer. Nor is one after it was minimised again.
+    #[test]
+    fn a_minimised_window_comes_up_to_ask() {
+        fn logic(ctx: &egui::Context, app: &mut crate::app::App) -> Vec<egui::ViewportCommand> {
+            let viewport = egui::ViewportInfo {
+                events: vec![egui::ViewportEvent::Close],
+                minimized: Some(true),
+                ..Default::default()
+            };
+            let input = egui::RawInput {
+                viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+                ..Default::default()
+            };
+            ctx.run_logic(&input, |ctx| handle_close_requested(ctx, app))
+                .viewport_commands
+                .remove(&egui::ViewportId::ROOT)
+                .unwrap_or_default()
+        }
+        /// Up again, and drawn: a window like any other.
+        fn up_and_read(ctx: &egui::Context, app: &mut crate::app::App) {
+            let _ = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+                handle_close_requested(ui.ctx(), app);
+            }));
+            the_question_stands_for(ctx, app, 2.0);
+        }
+
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        let _ = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
+        for _ in 0..5 {
+            assert_eq!(
+                logic(&ctx, &mut app),
+                [
+                    egui::ViewportCommand::CancelClose,
+                    egui::ViewportCommand::Minimized(false),
+                    egui::ViewportCommand::Focus,
+                ]
+            );
+            let question = app.quit_question.as_ref().expect("nothing was asked");
+            assert!(question.shown.is_none(), "nothing has been drawn");
+        }
+        up_and_read(&ctx, &mut app);
+        assert!(logic(&ctx, &mut app).contains(&egui::ViewportCommand::CancelClose));
+        up_and_read(&ctx, &mut app);
+        assert!(
+            !close_requested_frame(&ctx, &mut app).contains(&egui::ViewportCommand::CancelClose)
+        );
+    }
+
+    /// The answer is about the edits the question was asked over. What is typed after
+    /// they were saved is asked about anew.
+    #[test]
+    fn a_save_takes_the_question_back() {
+        let ctx = crate::app::test_context();
+        let mut app = app_with_an_unsaved_edit(&ctx);
+        close_requested_frame(&ctx, &mut app);
+        the_question_stands_for(&ctx, &mut app, 2.0);
+
+        app.edit_buffer = "saved content".to_owned();
+        let _ = crate::app::settled(ctx.run_ui(egui::RawInput::default(), |ui| {
+            handle_close_requested(ui.ctx(), &mut app);
+        }));
+        app.edit_buffer.push_str(", and more");
+        assert!(
+            close_requested_frame(&ctx, &mut app).contains(&egui::ViewportCommand::CancelClose),
+            "the window closed over edits nobody was asked about"
+        );
     }
 
     /// A session that can reach the write and cannot complete it: a key, a

@@ -577,7 +577,7 @@ pub struct App {
     pub(crate) file_window: Option<crate::ui::file_window::FileWindow>,
     /// `BUG-47`: input that came too close behind other input to share its frame.
     /// See [`crate::ui::input_order`].
-    waiting_input: crate::ui::input_order::WaitingInput,
+    pub(crate) waiting_input: crate::ui::input_order::WaitingInput,
     /// `BUG-48`: when a field was last typed in or clicked, on egui's clock.
     /// See [`App::rest_the_caret`].
     caret_used_at: f64,
@@ -735,10 +735,10 @@ pub struct App {
     ///
     /// Vault content: reset on lock.
     pub edit_section: Option<crate::notes::model::Section>,
-    /// What the editor's right-click Copy will put on the clipboard.
+    /// What Copy in the menu of the editor's text will put on the clipboard.
     ///
-    /// Snapped at the moment the secondary pointer button goes down on the note
-    /// editor, because that press is what destroys the answer: egui's
+    /// Snapped at the moment the secondary pointer button, or a finger, goes down on
+    /// the note editor, because that press is what destroys the answer: egui's
     /// `TextCursorState::pointer_interaction` collapses the selection to a caret
     /// on `pointer.any_pressed()`, which is *any* button, so by the time the
     /// `context_menu` closure runs — a frame later, on the release — the
@@ -746,8 +746,8 @@ pub struct App {
     /// instead of the line they had picked out.
     ///
     /// SECURITY: this is decrypted note content, so it is `Zeroizing` and is
-    /// wiped when the menu closes, when the selection moves to another note, and
-    /// on lock — the same three moments [`App::edit_buffer`] is wiped at.
+    /// wiped when the menu closes or none came of the press, when the selection moves
+    /// to another note, and on lock.
     pub context_menu_selection: zeroize::Zeroizing<String>,
 
     // ── Search ────────────────────────────────────────────────────────────────
@@ -1119,11 +1119,10 @@ pub struct App {
     pub vault_presence_checked_at: Option<Instant>,
 
     // ── Quit guard ────────────────────────────────────────────────────────────
-    /// When Some, a Ctrl+Q was pressed with unsaved edits and is awaiting
-    /// confirmation until this instant.
-    pub quit_confirm_until: Option<Instant>,
-    /// Set by the second press: the user has been told about the unsaved edits
-    /// and is leaving without them.
+    /// The question a first `✕` or Ctrl+Q has asked over unsaved edits.
+    pub(crate) quit_question: Option<crate::ui::main_window::QuitQuestion>,
+    /// Set by the press that answers it: the user has been told about the unsaved
+    /// edits and is leaving without them.
     ///
     /// The window does not close in the frame of that press. Ctrl+Q asks egui to
     /// close it, and that arrives a frame later as the request a `✕` makes, at
@@ -1786,7 +1785,7 @@ impl App {
             autolock: AutoLockTimer::new(),
             clipboard_clear: None,
             vault_presence_checked_at: None,
-            quit_confirm_until: None,
+            quit_question: None,
             quit_confirmed: false,
             unsaved_on_disk: false,
             lock_saves_edits: false,
@@ -2585,7 +2584,7 @@ impl App {
         self.status_message.clear();
         self.status_message_at = None;
         self.status_message_secs = DEFAULT_STATUS_SECS;
-        self.quit_confirm_until = None;
+        self.quit_question = None;
         self.quit_confirmed = false;
         // `R-01`: the flag says "this session holds work the disk does not".
         // Everything that could have been that work has just been zeroized, so
@@ -3977,7 +3976,8 @@ impl eframe::App for App {
 
     /// `SEC-03`: while a file window is open, the application behind it takes no
     /// keyboard and no mouse. `BUG-47`: and never a letter and the shortcut after
-    /// it in one frame. Runs before `logic` and before `ui`.
+    /// it in one frame. `BUG-54`: nor a click and what comes after that, however
+    /// long the click took. Runs before `logic` and before `ui`.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let _turn = crate::security::crash_guard::turn(self);
         self.waiting_input.put_back(raw_input);
@@ -3985,6 +3985,7 @@ impl eframe::App for App {
             crate::ui::file_window::drop_input(raw_input);
         }
         self.waiting_input.hold_the_rest(raw_input);
+        crate::ui::input_order::let_clicks_take_their_time(ctx, raw_input);
         self.rest_the_caret(ctx, raw_input);
     }
 

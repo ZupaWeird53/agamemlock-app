@@ -2575,7 +2575,8 @@ on a 3–4 s period. The only repaint requests are: the auto-lock countdown (onc
 a minute, once a second in the last minute), a status message's expiry (one
 frame), the clipboard clear (one frame at 30 s; 1 s retries only after a failed
 clear), the `✕` and `[Edit]` hints (one frame at 600 ms), a caret for five seconds
-after the last input (`BUG-48`), the countdown labels
+after the last input (`BUG-48`), input that waits for its turn (the next frame,
+`BUG-47`), the question about unsaved edits (one frame, `BUG-55`), the countdown labels
 of the two wait dialogs (at label granularity), a running job's 1 s backstop
 poll and its worker's one `request_repaint` on completion, an answered file
 window's one frame, the startup self-test's one frame, a missing capture
@@ -2663,7 +2664,8 @@ patched (`.cargo/config.toml`, "LOCAL PATCHES"; §13):
   still referenced, which is why `App::logic` gives up eframe's handle to it too;
 * the next frame makes an instance, a surface and a device anew, and uploads every
   texture from the copy the painter keeps: egui sends each one once, and later
-  only what changed in it;
+  only what changed in it. A window without a client area, as a minimised one, has
+  nothing to draw on; its surface is set up when it has a size again;
 * while there is no device to be had it tries every 500 ms, 60 times. Then eframe
   closes the window, `App::on_exit` saves the edits, and `main` shows the reason
   (`window_failed`).
@@ -2672,7 +2674,16 @@ The interrupted frame is not shown, and the one after it is whole. Until a first
 frame has been shown an error is final, as it was (`BUG-21`, §3).
 `ui::device_loss::a_lost_graphics_device_is_replaced_in_the_same_window` opens a
 window with this renderer, removes the device under it, and compares the pixels
-before and after.
+before and after; and once more while the window has no client area.
+
+**A window that comes back has its size** (`BUG-53`). A laptop put on its dock, a
+monitor plugged in or taken away, or a setting changes the scale Windows draws at,
+and a window is told with `WM_DPICHANGED`. One that was minimised meanwhile hears it
+on its way back, and on Windows 11 that is before it has a client area again. `winit`
+works the new size out from the present one, so out of nothing: the window came back
+as a title bar alone, and as its size is fixed nobody could make it larger. Windows 10
+restores the window first. The vendored `winit` is patched (§13) to remember the last
+size that was not empty. `ui::device_loss` sends a real window the same messages.
 
 **The evidence run.** By hand on Windows (there is no workflow for it since
 2026-12-14): the trace is built in the `frame-evidence` profile (release
@@ -2767,7 +2778,7 @@ Every binding is dispatched on the **physical key position**, so they work on an
 keyboard layout: on a Cyrillic or Greek layout, `Ctrl+N` is still the key where N
 sits on a Latin one. Both operations that replace the whole vault take Shift, so
 neither is one unshifted keystroke away, and `Ctrl+Q` with unsaved edits asks
-once and quits on a second press within five seconds.
+first ("Closing the window", below).
 
 Behind an in-scope window or a small confirmation every binding is off **except
 `Ctrl+L`**, which locks from anywhere in the main window — the small
@@ -2798,6 +2809,23 @@ the rest waits for the next frame, which is asked for at once. The order is kept
 and nothing is dropped; a lock wipes what waits. The same cut gives what is typed
 right after `Ctrl+N` or `Tab` to the field that got the focus from it.
 
+**A click acts where it was made, however long it took** (`BUG-54`,
+`ui::input_order`). egui answers for a whole frame from where the pointer is at its
+end, and takes a click for one only if the button was down for less than 0.8 seconds
+of frame time. A machine that stands still for a second loses the click that way:
+seen on Windows 11 ARM64, where picking a note did nothing. And a click on a note
+with the way on to `Settings`, come in one frame, opened the settings; two clicks in
+one frame were one; text drawn over with the mouse was not selected. A frame now
+holds one click and ends before the pointer moves on, and a click counts for as long
+as the button is held, as in every window of Windows. A finger that stays down keeps
+egui's limit, because that is what opens the menu of the text on a touch screen.
+
+**[Copy] in that menu copies what was selected** (`BUG-56`). The press that opens the
+menu takes the selection away, so what [Copy] will put on the clipboard is noted when
+the press goes down: the selection, or the whole note if there is none. That was done
+for the right button alone, and after a long touch [Copy] copied nothing. The note is
+wiped when the menu closes, or when no menu came of the press.
+
 ### Input methods
 
 Japanese, Chinese and Korean are typed with one. The word being composed is in the
@@ -2823,7 +2851,7 @@ The boxes for a password and for the recovery code take no input method (`SEC-04
 ### Closing the window
 
 The title-bar **`✕` asks the same question `Ctrl+Q` asks** (`R-02`), through
-`main_window::may_quit_now`, and both read the one arming instant, so a `✕` after
+`main_window::may_quit_now`, and there is one question for both, so a `✕` after
 a `Ctrl+Q` — or the reverse — is the second press. With nothing unsaved either
 closes at once. A close the window manager has begun is taken back with
 `ViewportCommand::CancelClose`, read in `App::logic` so that a `✕` on a taskbar
@@ -2832,9 +2860,23 @@ meets the same refusal over unsaved edits.
 
 **The press that confirms holds until the window is gone** (`BUG-38`,
 `App::quit_confirmed`). `Ctrl+Q` closes nothing itself: it asks egui to, and that
-arrives a frame later as the request a `✕` makes, at this same guard. The arming
-had been spent by then, so the guard took it for a first press and refused it, and
+arrives a frame later as the request a `✕` makes, at this same guard. The question
+had been answered by then, so the guard took it for a first press and refused it, and
 `Ctrl+Q` never closed a window over unsaved edits, however often it was pressed.
+
+**A press answers only a question that could be read** (`BUG-55`,
+`App::quit_question`). Any second press within five seconds used to do. A double click
+on `✕`, `Alt+F4` held down for half a second, a second click while the window was
+still busy with the first, and [Close window] twice on the taskbar button of a
+minimised window all threw the edits away, and nobody had seen the question. Now it
+has to have been on the screen for a second since the last press, and the keys that
+asked it have to have been let go: Windows presses a held key again and again, and a
+user can slow that down to once in two seconds. A press before that asks again. After
+five seconds the message is gone, and the next press asks anew; so does one after the
+edits were saved and others were made, or after the window was minimised. A window
+that is minimised or behind another one comes to the front with the question. And what
+was typed right before the close is in the note only when a frame has drawn it, so the
+close waits for the one after.
 
 **`✕` is not in the shortcut table above, and must not be added to it**: the
 table is pinned against `main_window::shortcuts`, and `✕` is a viewport event,
@@ -2889,7 +2931,7 @@ unchanged where they are shown elsewhere (the lock screen, the dialogs).
 | Auto-lock | 1 / 5 / 15 / 30 / 60 min, 4 / 8 h (`AUTOLOCK_OPTIONS`); default 15 min; countdown turns red in the final minute; one frame each time its label changes (`main_window::countdown_label_changes_in`) |
 | Clipboard auto-clear | 30 s (`CLIPBOARD_CLEAR_AFTER`); one frame at the deadline; retried ~1/s only if a clear fails |
 | `✕` hint (I1) | `App::EDIT_HINT` (600 ms), as the `[Edit]` hint; one frame when it goes out |
-| `Ctrl+Q` double-press window | 5 s, and the `✕` shares the same arming |
+| Question about unsaved edits | a second `Ctrl+Q` or `✕` is the answer from 1 s (`QUIT_QUESTION_READ`) to 5 s (`QUIT_CONFIRM_WINDOW`) after it came onto the screen |
 | Status message | 2 s (`DEFAULT_STATUS_SECS`) |
 | Security notice | 5 s (`SECURITY_NOTICE_SECS`) — and every save failure, §7.3 |
 | Capture-exclusion retry | while wanted (§6.6): once a frame until it takes; 120 consecutive failures (≈2 s, the frames for them asked for) before anything is said |
@@ -3225,15 +3267,17 @@ crates.io** (every file was compared with the published packages on 2026-12-21).
 `rfd` keeps picked files out of Windows' recent items (`N1`). `egui-wgpu` has two
 patches: the swap chain is configured again only when its size has changed, so
 that activating the window does not flash, and a lost graphics device is replaced
-instead of ending the process (`BUG-26`, §12). `winit` has one line, which
-reports a pointer that has come back to where it was (`BUG-46`, §12). `wgpu-hal` has
-one expression, which keeps a table of samplers in cached memory (`BUG-50`, §12).
+instead of ending the process (`BUG-26`, §12). `winit` has two as well: a pointer
+that has come back to where it was is reported (`BUG-46`), and a window without a
+client area gets its last size when the scale changes (`BUG-53`, both §12). `wgpu-hal`
+has one expression, which keeps a table of samplers in cached memory (`BUG-50`, §12).
 `.cargo/config.toml`, "LOCAL PATCHES", says what each one does, how it is marked
 in the source, and how to carry it over to a new version. Re-vendoring undoes a
-patch without a word, so a test per crate fails when one is lost:
+patch without a word, so a test fails when one is lost:
 `release::n1_file_dialogs_never_add_to_windows_recent_items`,
 `release::the_painter_keeps_its_two_local_patches`,
-`release::a_pointer_that_comes_back_is_reported_again` and
+`release::a_pointer_that_comes_back_is_reported_again`,
+`release::a_window_never_takes_its_size_from_an_empty_one` and
 `release::a_software_renderer_finds_its_samplers_in_cached_memory`. The swap-chain
 patch had been in the tree with neither a description nor a test (`CI-05`).
 
@@ -3619,7 +3663,7 @@ no `tests/` directory. The kinds:
 | Stress / adversarial | `src/stress/*`, `*_stress.rs` | hostile inputs, hostile filesystems, counter mutation, the unlock matrix |
 | Allocator probe | `stress::alloc_probe` | a test-only global allocator recording the largest single allocation, so a decode bound is measured rather than argued |
 | Old files | `stress::old_files`, `backup::restore`, `backup::secure_exchange` | a vault, a full backup and an `.agasec` file that the source of the tag `v4.0.0` wrote open and hold what was put into them. The files (`src/stress/testdata/`) are never regenerated: every other test reads what the code beside it wrote a moment earlier, so a change to both halves of a format passes all of them and opens no existing vault |
-| Real window | `ui::device_loss` | opens a window with the renderer the application ships with, removes its graphics device and compares the pixels before and after (`BUG-26`). One test, because a process can have one event loop. It runs on `windows-latest`; elsewhere it is `#[ignore]`d and run by hand under a virtual display |
+| Real window | `ui::device_loss` | opens a window with the renderer the application ships with, removes its graphics device and compares the pixels before and after (`BUG-26`); before that it changes the scale while the window is empty (`BUG-53`) and clicks without a move (`BUG-46`). One test, because a process can have one event loop. It runs on `windows-latest`; elsewhere it is `#[ignore]`d and run by hand under a virtual display |
 | Scanner / pin tests | `src/docs.rs`, `src/release.rs`, `main_window`'s shortcut tests, `the_exit_code_map_is_a_stable_contract` | tie a document or a table to the constant it restates |
 
 The stress suites are two-tiered: a **gate** tier at fixed seeds and bounded
@@ -3645,7 +3689,7 @@ root (one test reads `.cargo/audit.toml` and one reads
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets --frozen -- -D warnings` | pass |
 | `cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnings` | pass |
-| `cargo test --frozen --bin agamemlock` | 1614 passed, 0 failed, 26 ignored |
+| `cargo test --frozen --bin agamemlock` | 1631 passed, 0 failed, 26 ignored |
 | `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 16 passed, 0 failed |
 
 `windows-latest` runs the `cfg(target_os = "windows")` tests on top, so its
@@ -3726,6 +3770,11 @@ observed, once and by hand, is in "Observed on real Windows" below.
 * **A lost graphics device on real hardware** (`BUG-26`). `windows-latest` has no
   GPU: the test there removes a WARP device. A driver update, a driver reset
   (`Win+Ctrl+Shift+B`) and a docked GPU being pulled out are manual checks.
+* **Two monitors with different scales** (`BUG-53`). One scale was changed under the
+  window in every way there is (below); a window dragged from one monitor to the
+  other, and a monitor unplugged from under it, have not been observed.
+* **A real touch screen** (`BUG-54`, `BUG-56`). The suite hands egui the events that
+  `egui-winit` makes of a finger.
 * **What a TPM says when it cannot be used** (`BUG-32`). The status codes come
   from `winerror.h` and Microsoft's documentation and are compared by name on
   `windows-latest`. One that is switched off was seen once (below); one that is
@@ -3762,21 +3811,21 @@ observed, once and by hand, is in "Observed on real Windows" below.
 
 Once, on 2026-12-22, and by no workflow since: release builds of this code on
 GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 ARM64 (25H2),
-driven with the mouse and the keyboard as a user drives them, and on Windows 11
-(26H2) installed for this from Microsoft's disc image, with an emulated TPM 2.0
-(`swtpm`). All are virtual machines without a graphics card.
+driven with the mouse and the keyboard as a user drives them, and on Windows 10
+(22H2) and Windows 11 (26H2) installed for this from Microsoft's disc images, each
+with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics card.
 
 * **It starts without the Visual C++ runtime**, where the builds of 4.0.0 end
-  before their first line (`BUG-42`); the new Windows 11 never had it. It opens a
+  before their first line (`BUG-42`); the two new Windows never had it. It opens a
   vault that 4.0.0 wrote.
-* **TPM protection** (§5.4), on the emulated chip. The seven `security::tpm` tests
-  that need a key store passed. Turned on in Settings, it put one key into the chip,
-  and the vault opened after a lock, in a new process, after a restart and in the
-  decryptor. With the chip switched off the vault stayed shut and the lock screen
-  said that no TPM 2.0 is available (`BUG-32`); it opened again as soon as the chip
-  was back. With another chip in its place, as after a new mainboard, the lock
-  screen said that the key is not there. Turned off again, it left no key behind,
-  and the vault opened without the chip.
+* **TPM protection** (§5.4), on the emulated chip of both. The seven
+  `security::tpm` tests that need a key store passed. Turned on in Settings, it put
+  one key into the chip, and the vault opened after a lock, in a new process, after a
+  restart and in the decryptor. With the chip switched off the vault stayed shut and
+  the lock screen said that no TPM 2.0 is available (`BUG-32`); it opened again as
+  soon as the chip was back. With another chip in its place, as after a new
+  mainboard, the lock screen said that the key is not there. Turned off again, it
+  left no key behind, and the vault opened without the chip.
 * **Left alone it uses no processor time**: 0.0 % of one core on the lock screen, with
   a vault, with a note and with a note in edit mode (after `BUG-48`; before it, the
   last was 246 to 290 %). Over 5,600 moves of the pointer its memory, handles, GDI and
@@ -3794,7 +3843,8 @@ driven with the mouse and the keyboard as a user drives them, and on Windows 11
   excluded window too: 31 pixels too high in 53 pictures of 53 without the fix, and in
   none of 106 with it. A build that switched the exclusion by a clock, over a thousand
   times and faster than anybody can, had its picture in place after 60 ms every time;
-  without the fix never.
+  without the fix never. Windows 10 showed the same: the menu bar of an open vault lay
+  under the title without the fix, and in its place with it.
 * **The locks** (§6.3): locking the desktop locked the vault within 0.3 seconds,
   with a file window open too, and behind a file window the auto-lock and the
   30-second clipboard clear kept their time (`SEC-03`).
@@ -3802,13 +3852,21 @@ driven with the mouse and the keyboard as a user drives them, and on Windows 11
   `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
   Windows then signed an account out for real, in a session of its own, while a note
   was being edited: the edit was in the vault, on Server 2025 also from a minimised
-  window, and with a build without `BUG-27` it was gone. A Windows 11 that was shut
-  down while a note was being edited had the edit in the vault after its next start.
+  window, and with a build without `BUG-27` it was gone. Windows 10 and Windows 11,
+  shut down while a note was being edited, had the edit in the vault after their next
+  start.
   Windows 11 also sent the messages for a forced update of the package; the servers
   did not.
+* **The scale of the display**, on GitHub's three: at 100, 125, 150 and 175 % the
+  window had its size and its text was drawn sharp. Changed up and down under an open
+  note, while the window was minimised (`BUG-53`; without the fix it came back empty
+  on Windows 11 and on Server 2025) and while the desktop was locked, the window took
+  the new size and the note kept its text.
 * **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
   letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
-  a build without `BUG-47` saved none.
+  a build without `BUG-47` saved none. On Windows 11 ARM64 a click was lost when the
+  machine stood still for over a second, which is how `BUG-54` was found; the fix, and
+  those of `BUG-55` and `BUG-56`, have been checked by the suite alone.
 * **Fonts** (§12): a note in Japanese is readable in the Japanese interface with
   the face each of the three Windows brings (`BUG-45`).
 * **Typing in Japanese** (§12), with Microsoft's input method: words composed,
