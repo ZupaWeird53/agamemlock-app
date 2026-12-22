@@ -1,0 +1,119 @@
+name: One-off walk
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The release build, driven with real input on three real
+# versions of Windows, and the whole suite on the oldest one GitHub offers.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build ${{ matrix.what }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - what: new
+            ref: ${{ github.sha }}
+          - what: old
+            ref: main
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Build
+        shell: pwsh
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          cargo build --release --frozen --bin agamemlock --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --frozen --bin agamemlock --target aarch64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\agamemlock.exe out\x64.exe
+          Copy-Item target\aarch64-pc-windows-msvc\release\agamemlock.exe out\arm64.exe
+          Get-FileHash out\* | Format-List
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.what }}
+          path: out
+          retention-days: 1
+
+  walk:
+    name: Walk on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            exe: x64
+          - os: windows-2025
+            exe: x64
+          - os: windows-11-arm
+            exe: arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+      - name: Walk
+        shell: pwsh
+        run: >-
+          .\.github\scratch\walk.ps1 -Exe "$PWD\built\new\${{ matrix.exe }}.exe"
+          -Old "$PWD\built\old\${{ matrix.exe }}.exe"
+          -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin" -Scale 2
+
+  adapter:
+    name: Display adapter on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            exe: x64
+          - os: windows-11-arm
+            exe: arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+      - name: Off and on
+        shell: pwsh
+        run: >-
+          .\.github\scratch\adapter.ps1 -Exe "$PWD\built\new\${{ matrix.exe }}.exe"
+          -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
+
+  suite:
+    name: Suite on Server 2022
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Suite
+        run: cargo test --frozen --bin agamemlock
+      - name: The lost device beside other work, again and again
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem target\debug\deps\agamemlock-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          $codes = foreach ($i in 1..40) {
+            $p = Start-Process $exe -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\o.txt" -RedirectStandardError "$env:RUNNER_TEMP\e.txt" -ArgumentList '--exact', 'ui::device_loss::a_lost_graphics_device_is_replaced_in_the_same_window', 'stress::unlock_writes::unlock_matrix_live_torn', 'stress::unlock_writes::unlock_matrix_live_under_another_password', 'stress::vault_decode::parse_header_never_allocates_from_a_field', '--test-threads', '4'
+            $null = $p.Handle
+            if ($p.WaitForExit(150000)) { '{0:x8}' -f $p.ExitCode } else { $p.Kill(); 'timeout' }
+          }
+          "RESULT: " + (($codes | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
