@@ -111,12 +111,31 @@ pub fn parse_public_key(s: &str) -> Result<([u8; 32], [u8; 32]), String> {
     Ok((ed25519_pub, x25519_pub))
 }
 
-/// Returns the first 8 bytes of SHA-256(pubkey) as uppercase hex grouped in 4s.
+/// How many bytes of the hash a [`fingerprint`] shows.
 ///
-/// Example: `"A1B2 C3D4 E5F6 0789"` — four groups of four, 19 characters.
-pub fn fingerprint(public_key: &[u8; 32]) -> String {
-    let hash = Sha256::digest(public_key);
-    let hex = hex::encode_upper(&hash[..8]);
+/// SECURITY (`SEC-06`): a forger may choose the Ed25519 half freely when only
+/// the other half has to be theirs, so a try costs one hash and no key: 8 bytes
+/// were about fifty years of one graphics card of 2026, weeks on a thousand
+/// rented ones. Two bytes more are 65 536 times that.
+const FINGERPRINT_BYTES: usize = 10;
+
+/// What two people compare, by voice or in person, before one trusts the key
+/// they were sent: the first [`FINGERPRINT_BYTES`] of SHA-256 over the 64 bytes
+/// [`format_public_key`] encodes, as uppercase hex grouped in 4s.
+///
+/// SECURITY (`SEC-06`): over **both** halves. It covered the Ed25519 half alone,
+/// and nothing else tied the X25519 half to it: whoever carried the key text
+/// could put an X25519 key of their own in it, the fingerprint still matched,
+/// and every note sent to that contact was theirs to read.
+///
+/// Example: `"A1B2 C3D4 E5F6 0789 1A2B"` — five groups of four, 24 characters.
+#[must_use]
+pub fn fingerprint(ed25519_pub: &[u8; 32], x25519_pub: &[u8; 32]) -> String {
+    let hash = Sha256::new()
+        .chain_update(ed25519_pub)
+        .chain_update(x25519_pub)
+        .finalize();
+    let hex = hex::encode_upper(&hash[..FINGERPRINT_BYTES]);
     hex.as_bytes()
         .chunks(4)
         .map(|c| std::str::from_utf8(c).unwrap_or("????"))
@@ -403,21 +422,60 @@ mod tests {
     }
 
     #[test]
-    fn fingerprint_is_16_hex_chars_grouped() {
-        let key = [0xABu8; 32];
-        let fp = fingerprint(&key);
-        // Should be 4 groups of 4 hex chars separated by spaces = 19 chars
-        assert_eq!(fp.len(), 19, "fingerprint: {fp}");
-        assert_eq!(fp.chars().filter(|&c| c == ' ').count(), 3);
+    fn fingerprint_is_20_hex_chars_grouped() {
+        let fp = fingerprint(&[0xABu8; 32], &[0xCDu8; 32]);
+        // Should be 5 groups of 4 hex chars separated by spaces = 24 chars
+        assert_eq!(fp.len(), 24, "fingerprint: {fp}");
+        assert_eq!(fp.chars().filter(|&c| c == ' ').count(), 4);
     }
 
     #[test]
     fn fingerprint_is_uppercase_hex() {
-        let key = [0x0Fu8; 32];
-        let fp = fingerprint(&key);
+        let fp = fingerprint(&[0x0Fu8; 32], &[0xF0u8; 32]);
         for c in fp.chars() {
             assert!(c.is_ascii_uppercase() || c.is_ascii_digit() || c == ' ');
         }
+    }
+
+    /// The value itself, so that two builds never show two fingerprints for one
+    /// key: `printf '%064s' | tr ' ' B`, hashed by `sha256sum`, starts like this.
+    #[test]
+    fn the_fingerprint_is_the_hash_of_what_the_key_text_holds() {
+        assert_eq!(
+            fingerprint(&[b'B'; 32], &[b'B'; 32]),
+            "C422 E707 0CB1 CB45 5B5D"
+        );
+        let (ed25519_pub, x25519_pub) = (KAT_1_PUBLIC, KAT_2_PUBLIC);
+        let text = format_public_key(&ed25519_pub, &x25519_pub);
+        let held = bs58::decode(&text["agamem1".len()..]).into_vec().unwrap();
+        let hash = hex::encode_upper(Sha256::digest(held));
+        let shown = fingerprint(&ed25519_pub, &x25519_pub).replace(' ', "");
+        assert!(
+            hash.starts_with(&shown),
+            "{shown} is not the start of {hash}"
+        );
+    }
+
+    /// `SEC-06`: a key with any byte of either half changed has another
+    /// fingerprint. A key text whose second half somebody had swapped for their
+    /// own used to show the owner's fingerprint, and passed every comparison.
+    #[test]
+    fn the_fingerprint_covers_both_halves_of_the_key() {
+        let (ed25519_pub, x25519_pub) = (KAT_1_PUBLIC, KAT_2_PUBLIC);
+        let right = fingerprint(&ed25519_pub, &x25519_pub);
+        for at in 0..32 {
+            let mut other = ed25519_pub;
+            other[at] ^= 1;
+            assert_ne!(fingerprint(&other, &x25519_pub), right, "Ed25519 byte {at}");
+            let mut other = x25519_pub;
+            other[at] ^= 1;
+            assert_ne!(fingerprint(&ed25519_pub, &other), right, "X25519 byte {at}");
+        }
+        assert_ne!(
+            fingerprint(&x25519_pub, &ed25519_pub),
+            right,
+            "halves swapped"
+        );
     }
 
     /// `RUSTSEC-2026-0620`'s exemption still rests on what the build actually
@@ -475,7 +533,7 @@ mod tests {
 
         // The probe, before the check that depends on it.
         for (declared, is_nightly) in [
-            ("[toolchain]\nchannel = \"1.95.0\"\n", false),
+            ("[toolchain]\nchannel = \"1.97.1\"\n", false),
             ("[toolchain]\nchannel = \"nightly\"\n", true),
             ("[toolchain]\nchannel = \"nightly-2026-01-01\"\n", true),
             ("[toolchain]\r\nchannel = \"beta\"\r\n", false),

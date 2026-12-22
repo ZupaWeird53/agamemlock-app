@@ -224,7 +224,8 @@ timer does not.
 them (§6.3). Two ends have nobody to ask and save them the way a lock does,
 through `App::save_edits_unattended`: the end of the Windows session (`BUG-27`,
 §6.3), and a window eframe gives up on because no graphics device can be made
-for it (`BUG-26`, §12), which reaches `App::on_exit`.
+for it (`BUG-26`, §12), which reaches `App::on_exit`. Both wait for an operation on
+the vault that is still running, 3 seconds at the most (`App::wait_for_the_job`).
 
 The release profile is `panic = "abort"`, so destructors do not run on a panic.
 What runs instead is one panic hook (`security::crash_guard`, `PRIV-01`): it
@@ -631,6 +632,20 @@ One encrypted note sent to a specific person with no shared password.
   field.**
 * **Body** — authenticated by Poly1305 under a key only the sender and recipient
   can derive.
+* **The fingerprint** (`crypto::identity::fingerprint`) — what two people read
+  to each other before [Verify] — is the first 10 bytes of SHA-256 over the 64
+  bytes of the key text, both halves (`SEC-06`). It covered the Ed25519 half
+  alone, so somebody who carried the key text could put an X25519 half of their
+  own in it: the comparison passed, and every note sent to that contact was
+  theirs to read. It is 80 bits, not 64, because the Ed25519 half of such a key
+  can be anything, which makes a try one hash: 2⁶⁴ of them are about fifty years
+  of one graphics card of 2026, a few weeks of a thousand rented ones.
+* **The sender's X25519 half travels in the body**, after the note
+  (`ExchangeBody`), so that the Incoming window shows the fingerprint the sender
+  sees in their own My Identity tab. It is not in the header: that is in the
+  clear, and the half is what files *to* this person carry in theirs. A contact
+  is the sender only when both halves match. A file from before `SEC-06` holds
+  no such half; it opens, and an unknown sender then has no fingerprint line.
 * **Replay protection is bounded by count, not by clock**: a ±7-day window
   (with `saturating_sub().unsigned_abs()`, so an `i64::MIN` timestamp cannot
   abort the process), which the Send Note window states before the file is
@@ -642,12 +657,17 @@ One encrypted note sent to a specific person with no shared password.
   on its metadata before reading any more (`MAX_EXCHANGE_FILE_BYTES` = 1 MiB);
   the read itself is bounded too, so a file that grows after the check is
   refused, not read whole.
+* **What is sent is what was saved** (`BUG-62`). With unsaved edits in the editor
+  Send is refused, as a backup is (`status_unsaved_before_send`): the file holds the
+  note as it was saved last, so the sender read one text on the screen and the
+  recipient got another, and nothing said so.
 * **The note has a wire type of its own.** The plaintext is
   `secure_exchange::ExchangeNote` — `id`, `title`, `content`, `created_at`,
   `modified_at`, fixint bincode — not the vault's `Note`, so a field added to
   `Note` cannot change the wire format. The bytes are pinned by a literal
-  (`wire_bytes_are_pinned_independently_of_the_note_model`). **No tag travels**:
-  an imported note arrives in no section.
+  (`wire_bytes_are_pinned_independently_of_the_note_model`), and so is the place
+  of the sender's half after them. **No tag travels**: an imported note arrives
+  in no section.
 
 **The one property to state: the sender's identity key is in the clear.** The
 exchange is point-to-point authenticated encryption, not an anonymous channel —
@@ -872,33 +892,45 @@ sleep, so a deadline that passed while the machine slept locks the vault on the
 first frame after waking. Both are Windows behaviour no test here can produce;
 the hand-run Windows test pass checks them on a real machine.
 
-**No operation that writes may be interrupted by a lock** (`M-10`): a lock
-landing inside one leads to corruption and no operation can be cancelled once
-started. So a job in flight defers the lock — the vault leaves the screen at
-once (`App::request_lock`) and the teardown waits for the outcome.
-`jobs::Kind::writes` answers which jobs write, one arm per variant and no
-wildcard, so an eleventh kind does not compile until somebody has decided.
-**Today eight of the ten write and two do not:**
+**No operation is interrupted by a lock.** One that writes would leave the vault
+half changed, and none can be cancelled once it has started. So with an operation
+running every lock is the same two steps (`App::request_lock`): the vault leaves the
+screen at once, and it is torn down when the operation has ended, however long that
+takes. The lock screen then says how it ended. That holds for the padlock and
+`Ctrl+L`, for the countdown and `Win+L` (`App::lock_unattended`), and for the `✕`,
+which closes the window afterwards (§12). The countdown used to wait with the vault on
+the screen, which is why its wait had to be bounded (`M-10`), and then to lock without
+a word: a backup that had failed looked like one that had not (`BUG-63`). Pinned by
+`app::tests::the_auto_lock_hides_the_vault_and_waits_for_the_job` for every kind of
+job and by `stress::lock_machine::every_lock_call_site_uses_the_right_entry_point`.
 
-| Job | Writes? | What is written, and when |
-|---|---|---|
-| `Unlock` | **yes** | The counter trailer, charged into the vault file *before* the job is spawned and put back by the outcome. The body is a derivation and a decode and touches no file — a lock between those two points would leave the counter charged for an attempt that was in fact succeeding |
-| `CreateVault` | **yes** | The new vault file |
-| `OpenBackup` | **yes** | The backup's own trailer and the machine-local Restore counter, both charged before the spawn and refunded or cleared by the outcome — the same bracket as `Unlock`, one layer over |
-| `RestoreVault` | **yes** | The new vault, and the safety copy of the one it replaces |
-| `Backup` | **yes** | The backup file |
-| `ChangePassword` | **yes** | The vault, re-encrypted |
-| `EnableTpm` | **yes** | The vault, and a TPM key created before it |
-| `DisableTpm` | **yes** | The vault, then a TPM key deleted and the orphan sweep |
-| `EnableCapture`, `DisableCapture` | **no** | Nothing. Each only proves the master password; nothing is charged before the spawn, and the setting is saved on the UI thread *after* the outcome (`REL-04`) |
+**All of it works in a minimised window** (`SEC-07`). eframe runs only `App::logic`
+there, never `App::ui`, and a wake that has been used does not come again. Three
+things were left to a frame that did not come until somebody opened the window:
 
-For the two that do not, the deferral is capped at **30 seconds past the
-countdown's deadline** (`autolock::MAX_LOCK_DEFERRAL`), measured from the
-deadline so the quantity bounded is the one the user chose. Past it the job is
-abandoned the way a closed window abandons one — its outcome is dropped and
-wiped — and what is lost is a toggle the user can ask for again. **A lock the
-user asks for is not bounded**: the vault is already off the screen, and
-bounding the teardown would abandon work for no gain.
+* **What an operation had found.** One that had ended still counted as running, so the
+  countdown and `Win+L` waited for it, and the vault stayed open for hours; a vault
+  that had been unlocked there had no countdown over it at all. `App::logic` now
+  applies the outcome itself, before the locks when no vault is open and right after
+  a lock that has to wait.
+* **egui's copies of the text boxes**, the undo history of the note among them
+  (`SEC-01`, §6.4).
+* **A clipboard clear that failed at the lock**, because another program was holding
+  the clipboard. The next try waited for the end of the copy's 30 seconds.
+
+And `Win+L` pressed while the password was still being checked found no vault to seal
+and was spent, so the vault opened a second later in a session that was locked. The
+event now waits until that operation has reported.
+
+**What a password has opened on the lock screen does not wait there for ever**
+(`SEC-08`). Two windows hold decrypted notes with no vault open: the question whether
+an interrupted save may take the vault's place (§7.1), and a restored backup that
+waits for its new password (§7.5). No countdown ran over either and `Win+L` passed
+them by. Whoever came to the computer an hour later could answer the first and be in
+the vault, or give the vault in the backup a password of their own. Both now have the
+auto-lock's default time, 15 minutes, and a session lock ends them as well: the
+question as [Cancel] does, with the attempt given back, the restore by closing its
+window.
 
 ### 6.4 Memory hygiene
 
@@ -951,7 +983,7 @@ Three rules now keep those copies away:
   carries the note and the session, as the body's does, so Ctrl+Z in one note's
   title can no longer bring back the title typed into another.
 * **A lock forgets every box.** `App::lock` sets `forget_text_edit_state`, and the
-  first frame after it (`App::show_current_screen`) drops every `TextEditState`
+  first frame after it (`App::forget_text_boxes_after_a_lock`) drops every `TextEditState`
   egui holds (`ui::forget_every_text_edit_state`): titles, search queries, contact
   names, caret positions. Pinned by
   `app::tests::a_lock_forgets_every_text_box_egui_remembers`.
@@ -1072,7 +1104,7 @@ the aggregate crash statistics Partner Center shows.
 | Derived subkeys, an `.agasec` message key, dalek and Argon2 temporaries | **stack** (transient) | no | no | **no** |
 | Laid-out note text in egui's galley cache | heap (egui) | no | no | yes |
 | A text box's caret and undo state (`TextEditState`) — secret boxes keep no history; the rest are dropped on lock (`SEC-01`) | heap (egui) | no | no | yes |
-| Old buffers left behind by a `String` reallocation | freed heap | no | no | yes |
+| Old buffers left behind by a `String` reallocation, and copies that live for one frame (a title or a tag name being drawn, a text being compared) | freed heap | no | no | yes |
 
 **Rejected, and why.**
 `WerAddExcludedApplication` turns reporting off for the executable altogether
@@ -1503,7 +1535,9 @@ over the size cap) is a vault, and a folder that cannot be asked is an error. It
 used to ask whether the file could be *read*, so an unreadable vault, or one
 copied back into the folder during the derivation, was overwritten. With no live
 file, a complete interrupted save counts too (`BUG-28`): it is the vault, and a
-create would stage its own temp file over it.
+create would stage its own temp file over it. An unlock asks the same: it says that
+the vault was not found only when nothing stands there, and names the reason when
+the file could not be read (`BUG-65`).
 
 When a vault already exists, the lock screen's **Replace existing vault** asks
 for `CONFIRM` and then scrubs and deletes `vault.agamemlock` and any
@@ -1721,7 +1755,9 @@ session without saving, and its safety copy holds only what was on disk.
   backup, a safety copy — is refused with a status line that names Restore,
   before any password is asked for and without charging anything (`IMP-01`).
   A double-clicked `.agasec` file (§3) is read by the same reader once the vault
-  is open, and one that can no longer be read is reported (`BUG-39`).
+  is open, and one that can no longer be read is reported (`BUG-39`). Both ways
+  give a refusal in the language in use (`BUG-59`: "this exchange file is too
+  large" was English in all of them when the file was picked under Get).
 
 ### 7.7 Password change
 
@@ -2431,9 +2467,11 @@ measured at the full-area rectangle (the ignored
   its own; the open window's own trigger closes it.
 * **Lock and auto-lock** — `Ctrl+L`, the padlock, the countdown — close any
   window with its cleanup (`App::lock` wipes every buffer); nothing reopens after
-  unlock. Their in-flight-job behaviour is unchanged.
+  unlock. An operation that is running ends first, behind the screen that says so
+  (§6.3).
 * **Quit**: the application's own `✕` quits as it always does, behind the same
-  confirmation when there are unsaved edits.
+  confirmation when there are unsaved edits, and after an operation that is running
+  ("Closing the window", below).
 * **Copies** inside a window go only through egui's copy channel — except the
   recovery code's Copy (§5.3) — and the status line they write moves nothing.
 * **The recovery-code screen, while its box is unticked** (D7), refuses more:
@@ -2479,7 +2517,10 @@ under the field ("Only English letters and digits: a–z, A–Z, 0–9.",
 cleared or the window closes (2026-12-19). Add Contact's "Their public key" is a multi-line box
 of My Identity's key box's width and rows (`KEY_BOX_W`, `KEY_BOX_ROWS`); Enter
 inserts nothing, and a pasted line break still becomes a space before the
-unchanged sanitising and truncation. **[Verify] asks first**: a small popup
+unchanged sanitising and truncation. In a contact's row the fingerprint is always
+whole and clear of the buttons, in every language: the name gives way to it, ends
+in `…` and is whole on hover (`BUG-58`; behind a long name the last groups lay
+under [Verify], where nobody could compare them). **[Verify] asks first**: a small popup
 anchored to the button, built like Delete's (`identity_dialog::confirm_popup`) —
 "Verify <name>?", the fingerprint in monospace exactly as the list shows it,
 "Same as in <name>'s My Identity? Check by call or in person.", and "Yes,
@@ -2903,6 +2944,25 @@ that is minimised or behind another one comes to the front with the question. An
 was typed right before the close is in the note only when a frame has drawn it, so the
 close waits for the one after.
 
+**And only while it is there** (`BUG-60`). `Ctrl+S` is what the question names first,
+and a save can fail. The status bar then says why, in the question's place, and the
+next `Ctrl+Q` still counted as the answer: it closed the window over the edits that had
+just failed to be saved. Any other message ends the question now, and so does
+minimising the window, which takes the text with it.
+
+**An operation on the vault is waited for** (`BUG-61`,
+`main_window::may_leave_the_operation`). The `✕` used to end the program in the middle
+of a backup or of a change of the master password. The vault was whole (§7.3), but the
+backup somebody had just asked for was nowhere, and nothing had said so. Now the vault
+leaves the screen as for a lock (§6.3), and the window closes when the operation has
+ended. If it failed, or the edits after it could not be saved, or a restore asks about
+its safety copy, the window stays and comes to the front with that on the lock screen,
+and the next `✕` closes it. Nobody has to wait: a press after the screen could be read
+for a second closes at once, except over edits the lock has yet to save. Those are
+given up only for an operation that has not ended in 30 seconds (`OPERATION_HANGS`).
+An unlock, a new vault and a restore begun on the lock screen are not waited for: what
+they had not finished can be asked for again.
+
 **`✕` is not in the shortcut table above, and must not be added to it**: the
 table is pinned against `main_window::shortcuts`, and `✕` is a viewport event,
 not a binding the dispatcher contains.
@@ -2939,7 +2999,7 @@ line is centred on the ink of its glyphs, within 0.5 px
 4. **the message**, in what is left between them. Every message the
    application writes fits that space at 599 px beside the countdown and the
    padlock — 462.8 px — (`every_status_message_fits_one_line` enumerates every
-   string and format given to the status line, 95 of them). With an indicator
+   string and format given to the status line). With an indicator
    on the line the message takes what the indicator leaves, so a message can
    then be cut; that, and text the application did not write (an
    operating-system error) that does not fit, ends in "…" and is shown whole
@@ -2961,8 +3021,9 @@ unchanged where they are shown elsewhere (the lock screen, the dialogs).
 | Security notice | 5 s (`SECURITY_NOTICE_SECS`) — and every save failure, §7.3 |
 | Capture-exclusion retry | while wanted (§6.6): once a frame until it takes; 120 consecutive failures (≈2 s, the frames for them asked for) before anything is said |
 | Capture-exclusion release | 2 painted frames after it stops being wanted (`CAPTURE_RELEASE_FRAMES`) |
-| Auto-lock deferral ceiling | 30 s past the deadline (`MAX_LOCK_DEFERRAL`), and only for a job that does not write — §6.3 |
-| Job in flight at the end of a Windows session | waited for 3 s at the most (`SESSION_END_JOB_WAIT`) — §6.3 |
+| A question or an opened backup on the lock screen | 15 min, the auto-lock's default (`App::limit_the_wait_on_the_lock_screen`) — §6.3 |
+| `✕` over a running operation | a press closes at once from 1 s (`QUIT_QUESTION_READ`) after the screen that says so came up, from 30 s (`OPERATION_HANGS`) with edits still to be saved |
+| Job in flight at the end of a Windows session, or of a window that is given up | waited for 3 s at the most (`SESSION_END_JOB_WAIT`) — §6.3 |
 | Replacing a lost graphics device | at once, then every 500 ms, 60 attempts (`egui-wgpu`, `TRY_AGAIN_AFTER`, `ATTEMPTS`) |
 | Persistent indicator | **no timer** — see above |
 
@@ -3323,15 +3384,30 @@ library (§6.3), whose two prototypes are written out where they are used.
 should be read as one.** `.cargo/audit.toml` carries the review of each
 yank-driven version bump.
 
-**The compiler is pinned.** `rust-toolchain.toml` names **1.95.0** exactly, the
+**The compiler is pinned.** `rust-toolchain.toml` names **1.97.1** exactly, the
 `rustfmt` and `clippy` components, and both Windows targets. Naming the channel
 exactly is what keeps a build off a different compiler: rustup installs that
 toolchain or fails, and never substitutes another. (`profile = "minimal"` only
-chooses which components come with it.) 1.95.0 is the *minimum* that satisfies `eframe 0.36.2` and
-the `egui 0.36.2` under it, both of which declare `rust-version = "1.95"`.
-Changing it invalidates the assumption that the KATs were last verified against
-this toolchain, so a bump must be accompanied by a full `cargo test` run
-confirming they still pass.
+chooses which components come with it.) `eframe 0.36.2` and the `egui 0.36.2`
+under it need at least 1.95 (`rust-version`, which `Cargo.toml` repeats).
+Changing the compiler invalidates the assumption that the KATs were last
+verified against this toolchain, so a bump must be accompanied by a full
+`cargo test` run confirming they still pass.
+
+**Why 1.97.1 and neither older nor newer (`BUG-64`).** 1.95.0, the version named
+here before, has two known faults that can turn correct source into wrong
+machine code, both only in an optimised build. An MIR pass can remove a
+comparison whose result the same block still reads (rust-lang/rust#158214,
+fixed in 1.96.1), and the x86-64 backend can merge loads into one that reads
+past the end of the object (rust-lang/rust#159035, fixed in 1.97.1). No symptom
+was seen in this program, but reading the source cannot rule it out, and a
+program meant to stay unchanged for years should not carry the question. 1.97.1
+is the first release with both fixes. It keeps the LLVM major version that built
+4.0.0, and it is older than the regressions 1.98.0 and 1.99.0 brought (each
+corrected a release later). A bump is therefore a decision about known faults,
+not a matter of keeping up: read the release notes of every point release after
+the candidate before taking it. The suite was run with it in the release profile
+too, because faults of this kind do not show in a debug build.
 
 **Two development `[features]`, and neither is a door.** `#[cfg(test)]` is the
 only gate the test-only code here may use, because a feature is a gate a release
@@ -3378,7 +3454,7 @@ changes — so both are pinned rather than only written down:
 | `RUSTSEC-2026-0370` | `zvariant` 4.2.0, 5.15.0 | The zbus/D-Bus family, arrived 2026-10-16 when the advisory database moved against an unchanged lockfile — exactly what a scheduled audit run would catch, and what the next push now catches. Both paths in (`rfd → ashpd → zbus`, and `eframe → … → accesskit_unix → atspi → zbus`) are gated to Unix **in the vendored manifests' dependency declarations**, so the code is not built for either shipped target | a port to any Unix platform; `rfd` dropping `ashpd` or `accesskit_winit` dropping `accesskit_unix`; an upgrade to an actual vulnerability |
 | `RUSTSEC-2026-0371` | `zbus_names` 3.0.0, 4.3.4 | same argument | same |
 | `RUSTSEC-2026-0372` | `zvariant_derive` 4.2.0, 5.15.0 | same argument | same |
-| `RUSTSEC-2026-0620` | `curve25519-dalek` 4.1.3 | **A vulnerability, and in the crate under this product's identity keys** — `ed25519-dalek` signs with it and `x25519-dalek` does the `.agasec` ECDH. Acknowledged because **the affected code is not compiled**: every AVX-512 path is behind `cfg(all(curve25519_dalek_backend = "simd", nightly))`, the crate's `build.rs` emits `nightly` only on a nightly channel, and `rust-toolchain.toml` pins stable `1.95.0`. Read out of what the build script actually emitted — `target/*/build/curve25519-dalek-*/output` carries `curve25519_dalek_bits` and `curve25519_dalek_backend` and **no `nightly`**, in debug, in release, and in the `aarch64-pc-windows-msvc` cross, where the backend is `serial` and AVX-512 is doubly unreachable. The upgrade to `>=5.1.0` is **rejected**: a major bump of the key path, new majors of both dalek wrappers, `vendor/` rebuilt from the network and both KATs re-verified, to replace code that is not in the binary | `rust-toolchain.toml` naming a nightly channel — pinned by `crypto::identity::tests::the_dalek_avx512_advisory_analysis_still_holds`, which goes red before this register is read; or the dalek stack being upgraded, which removes the entry |
+| `RUSTSEC-2026-0620` | `curve25519-dalek` 4.1.3 | **A vulnerability, and in the crate under this product's identity keys** — `ed25519-dalek` signs with it and `x25519-dalek` does the `.agasec` ECDH. Acknowledged because **the affected code is not compiled**: every AVX-512 path is behind `cfg(all(curve25519_dalek_backend = "simd", nightly))`, the crate's `build.rs` emits `nightly` only on a nightly channel, and `rust-toolchain.toml` pins stable `1.97.1`. Read out of what the build script actually emitted — `target/*/build/curve25519-dalek-*/output` carries `curve25519_dalek_bits` and `curve25519_dalek_backend` and **no `nightly`**, in debug, in release, and in the `aarch64-pc-windows-msvc` cross, where the backend is `serial` and AVX-512 is doubly unreachable. The upgrade to `>=5.1.0` is **rejected**: a major bump of the key path, new majors of both dalek wrappers, `vendor/` rebuilt from the network and both KATs re-verified, to replace code that is not in the binary | `rust-toolchain.toml` naming a nightly channel — pinned by `crypto::identity::tests::the_dalek_avx512_advisory_analysis_still_holds`, which goes red before this register is read; or the dalek stack being upgraded, which removes the entry |
 | `RUSTSEC-2026-0592` | `url` 2.5.8 | **A vulnerability** — stack overflow in `Url::origin()` on nested `blob:` URLs — and unlike the rows above the crate **is** compiled in, through `url → webbrowser → egui-winit → eframe`. Acknowledged on reachability: `Url::origin()` is reached only by parsing a URL and asking for its origin, and this application parses none. There is no `Hyperlink` widget, no `ctx.open_url` call, and no network code anywhere in `src/`; `webbrowser` is linked because `egui-winit` declares it unconditionally and is never handed a string | any route that gives a URL to a parser — a hyperlink, an "open the manual" button, an update check. Pinned by `app::tests::nothing_in_this_application_opens_a_url` |
 | `RUSTSEC-2026-0543` | `chrono` 0.4.45 | `unmaintained`, and **no fixed version exists**, so the only responses are to keep it or to replace a date library — which is not a security fix. A direct and load-bearing dependency: every note's timestamp is a UTC moment rendered in the machine's own zone (§12). What reaches hostile input is narrow, because the vault format stores moments as **integers** and no user-supplied string is parsed as a date anywhere | an advisory carrying an actual vulnerability; or a date arriving from outside the vault, which an import format with textual timestamps would be |
 | `RUSTSEC-2026-0486` | `rustix` | `unsound` — the xattr functions mark unwritten bytes as initialized on a zero-length buffer. **Not compiled for either shipped target**: `cargo tree --target x86_64-pc-windows-msvc -i` prints nothing for either version in the lockfile, so it is Linux-only and present because Cargo resolves the union of all targets. Where it *is* built — the Linux test jobs — the unsoundness is still unreachable: `grep -rn xattr src/` is empty, and `vault::storage` uses plain reads, writes, renames and fsyncs. The fix is `>=1.1.6` and this project does not choose the version; it arrives through `winit`/`ashpd` | a port to any Unix platform; anything that starts reading extended attributes, such as a "was this downloaded" check on an imported vault |
@@ -3466,8 +3542,9 @@ write`, with a checkout that does not keep the token on disk
 and proc-macro, with the token `actions/checkout` leaves in `.git/config`.
 
 **The build-directory caches are keyed on the vendored sources** (`CI-02`), not
-on `Cargo.lock` alone: `hashFiles('vendor/*/.cargo-checksum.json')` is in every
-key and every restore prefix. Cargo fingerprints a registry crate by its
+on `Cargo.lock` alone: `hashFiles('rust-toolchain.toml',
+'vendor/*/.cargo-checksum.json')` is in every key and every restore prefix, so a
+new compiler starts from an empty directory too. Cargo fingerprints a registry crate by its
 version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — all
 the patches of §13 do — used to restore a `target/` holding the
 unpatched build, and a release or dev build could ship it. A `target/` on a
@@ -3522,7 +3599,8 @@ therefore seen on the next push, not on a schedule.
 
 **The dev build is the `ci` job's own output.** Its last step uploads the two
 release executables `Build (release)` already produced —
-`agamemlock-dev-<branch>-<run>`, kept 7 days — on every pull request and every
+`agamemlock-dev-<branch>-<run>`, with `pr-<number>-` before the branch on a pull
+request, because a fork's branch can be called `main` too; kept 7 days — on every pull request and every
 push to `main`, and only when every step before it passed. No second build is
 made for it.
 
@@ -3557,9 +3635,10 @@ The Inno Setup installer, its scripts and the GPG signing were removed on
 fails if any build file, workflow, packaging file, source file or current
 document names them again.
 
-**The third-party notices travel in the package** (`LIC-01`, `LIC-02`).
+**The third-party notices travel in the package** (`LIC-01`, `LIC-02`, `LIC-04`).
 `THIRD-PARTY-NOTICES.txt` — every crate in either binary (`cargo tree -e normal`
-for both targets) and every font compiled in, egui's defaults included: version,
+for both targets), the Rust standard library, and every font compiled in, egui's
+defaults included: version,
 licence, copyright lines, and each distinct licence text once — and
 `assets/fonts/OFL.txt` are written by a test-only generator
 (`src/notices/generate.rs`) from `cargo tree`, `vendor/` and the font files,
@@ -3569,7 +3648,8 @@ packaged file and the in-app view cannot differ
 (`notices::tests::the_lines_are_the_packaged_file_and_nothing_else`).
 `notices::generate::tests::the_committed_notices_are_what_the_generator_writes`
 regenerates and compares on every test run, so a change to `Cargo.lock`,
-`vendor/` or the font set without a regeneration fails the suite. The procedure
+`vendor/`, the pinned compiler or the font set without a regeneration fails the
+suite. The procedure
 is in README.md, "Third-party licences".
 
 **The application cannot network, and a test says so** (`TST-01`).
@@ -3705,7 +3785,7 @@ reading too much. The convention is `str::lines()`, or normalising `\r\n` first
 
 ### Measured baseline on this platform
 
-Linux container, debug profile, pinned 1.95.0 toolchain, run from the repository
+Linux container, debug profile, pinned 1.97.1 toolchain, run from the repository
 root (one test reads `.cargo/audit.toml` and one reads
 `src/ui/identity_dialog.rs` by relative path), 2026-12-22:
 
@@ -3714,7 +3794,7 @@ root (one test reads `.cargo/audit.toml` and one reads
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets --frozen -- -D warnings` | pass |
 | `cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnings` | pass |
-| `cargo test --frozen --bin agamemlock` | 1632 passed, 0 failed, 26 ignored |
+| `cargo test --frozen --bin agamemlock` | 1649 passed, 0 failed, 26 ignored |
 | `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 16 passed, 0 failed |
 
 `windows-latest` runs the `cfg(target_os = "windows")` tests on top, so its
@@ -3874,6 +3954,18 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   their time behind a file window (`SEC-03`), behind the menu of the window, which
   stayed open over the lock screen, and while the window was held by its title bar
   (`SEC-05`).
+* **An operation that is still running** (§6.3, `BUG-61`, `SEC-07`): the master password
+  was being changed, which took about 1.7 seconds, and in that time the window was
+  closed, closed twice, minimised and closed from the taskbar, or closed and minimised.
+  Every time the change was made, the program then ended by itself, and the new password
+  opened the vault. The same with the desktop locked meanwhile, the window shown or
+  minimised: the vault was locked when the change was done. With `WM_ENDSESSION` in that
+  time the answer came after 0.9 seconds, with the change in the vault. A desktop locked
+  up to 0.4 seconds after the password had been entered on the lock screen left the vault
+  shut.
+* **A minimised window** cleared the clipboard after 29 seconds and locked after 52, with
+  the unsaved text in the vault. **A vault another program holds** stayed shut, with the
+  reason, and opened as soon as it was let go (`BUG-65`).
 * **The end of the session** (§6.3, `BUG-27`): an edit was in the vault before
   `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
   Windows then signed an account out for real, in a session of its own, while a note
@@ -3929,8 +4021,8 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
   takes its folder with it when it is removed.
 * **A display adapter switched off and on again** under an open editor, on Server
   2025: the window went on and the edit was saved (`BUG-26`).
-* **The suite**: 1646 passed, 0 failed, 29 ignored on Windows 11 ARM64, and the same on
-  `windows-latest`; the decryptor's own, with no `--skip`: 491 passed, 0 failed, 10
+* **The suite**: 1663 passed, 0 failed, 29 ignored on Windows 11 ARM64, and the same on
+  `windows-latest`; the decryptor's own, with no `--skip`: 493 passed, 0 failed, 10
   ignored on Windows 11 ARM64.
 
 ---
@@ -4004,7 +4096,7 @@ at all.
 | `M-04` | Medium, **closed** | A failed capture exclusion raises one notice and a persistent indicator; the vault still opens (§6.6) |
 | `M-05` | Medium, **closed** | The startup self-test covers all six primitives, four of them with published vectors (§6.8) |
 | `M-14` | Medium, **closed** (option B) | The owner compares a local build of the tag against the CI artefact and records the result; reproducibility is not claimed (§13) |
-| `M-10` | Low, **closed** | The auto-lock deferral is bounded at 30 s only for a job that does not write (§6.3) |
+| `M-10` | Low, **closed** | An operation that is running does not keep the vault on the screen past the auto-lock (§6.3) |
 | `M-11` | Low, **accepted** (2026-12-14) | The vault's display name is stored in the clear in the header, so the lock screen can show it. It is no longer in the window title (`N2`) |
 | `M-16` | Low, **closed** | `Win+L` locks the vault, and the end of the session saves and seals it (`BUG-27`); console and remote disconnects are not wired (§6.3) |
 | `M-19` | Low, **closed** | A logo that will not decode leaves a working lock screen without one (§12) |

@@ -227,6 +227,31 @@ fn both_entry_points_refuse_an_oversized_agasec_through_the_gate() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `BUG-59`: …and in the language in use. The picker route showed the sentence in
+/// English whatever the interface spoke; every other way to it went through the
+/// catalogue.
+#[test]
+fn an_oversized_agasec_is_refused_in_the_language_in_use() {
+    let dir = scratch("exchange_io_languages");
+    let path = dir.join("big.agasec");
+    sparse_with_magic(&path, b"AGAMSEC1", 2 * 1024 * 1024);
+    let ctx = crate::app::test_context();
+
+    for lang in crate::i18n::Lang::ALL {
+        crate::i18n::set(lang);
+        let mut app = crate::app::App::with_context(&ctx, None);
+        crate::ui::main_window::import_file_at(&mut app, &path);
+        assert_eq!(
+            app.status_message,
+            crate::i18n::t().core_exchange_too_large,
+            "{lang:?}"
+        );
+    }
+    crate::i18n::set(crate::i18n::Lang::En);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `BUG-39`: a double-clicked file that is gone by the time the vault is open —
 /// deleted by the mail program it was opened from, or on a drive that was pulled
 /// — is said to be so, without its name, and nothing else changes.

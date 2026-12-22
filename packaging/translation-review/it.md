@@ -198,7 +198,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 627 keys
+## The catalogue — 628 keys
 
 From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -428,6 +428,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Salvato |
 | `status_tag_names_saved` | Tag names saved. | Nomi delle etichette salvati. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Modifiche non salvate: salva prima con Ctrl+S, o il backup non le includerà. |
+| `status_unsaved_before_send` | Unsaved changes: save with Ctrl+S first, or the file will not include them. | Modifiche non salvate: salva prima con Ctrl+S, o il file non le includerà. |
 | `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Modifiche non salvate: salva prima con Ctrl+S, o il ripristino le scarterà. |
 | `common_passwords_mismatch` | Passwords do not match. | Le password non coincidono. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Cassaforte ripristinata. Inserisci la nuova password. |
@@ -870,7 +871,7 @@ What you can do:
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
-What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
+What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes. Notes in Chinese, Korean, Arabic, Hebrew, Thai or Hindi are kept whole, but their letters are shown as boxes; Japanese is shown in the Japanese interface.
 
 AgamemLock has not undergone an independent security audit, and no software can be guaranteed free of vulnerabilities.
 
@@ -903,7 +904,7 @@ Cosa puoi fare:
 • La cassaforte si blocca da sola dopo un tempo stabilito dallo sblocco. AgamemLock chiede a Windows, quando può, di tenere il testo copiato fuori dalla cronologia degli appunti, e lo cancella dopo 30 secondi o al blocco della cassaforte, a meno che nel frattempo tu non abbia copiato altro.
 • La Cancellazione d’emergenza elimina la cassaforte e le sue copie dalla cartella dell’app dopo due conferme.
 
-Cosa non è: AgamemLock non è un gestore di password. Non ha compilazione automatica nel browser, allegati né codici a due fattori.
+Cosa non è: AgamemLock non è un gestore di password. Non ha compilazione automatica nel browser, allegati né codici a due fattori. Le note in cinese, coreano, arabo, ebraico, thailandese o hindi vengono conservate per intero, ma le loro lettere appaiono come riquadri; il giapponese è visibile con l’interfaccia in giapponese.
 
 AgamemLock non è stato sottoposto a un audit di sicurezza indipendente, e nessun software può essere garantito privo di vulnerabilità.
 

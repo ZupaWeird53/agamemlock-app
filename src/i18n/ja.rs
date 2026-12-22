@@ -272,6 +272,7 @@ pub static JA: Catalogue = Catalogue {
     status_saved: "保存しました",
     status_tag_names_saved: "タグ名を保存しました。",
     status_unsaved_before_backup: "未保存の変更があります。先に Ctrl+S で保存しないとバックアップに含まれません。",
+    status_unsaved_before_send: "未保存の変更があります。先に Ctrl+S で保存しないとファイルに含まれません。",
     status_unsaved_before_restore: "未保存の変更があります。先に Ctrl+S で保存しないと、復元で失われます。",
     common_passwords_mismatch: "パスワードが一致しません。",
     restore_done_enter_new: "保管庫を復元しました。新しいパスワードを入力してください。",

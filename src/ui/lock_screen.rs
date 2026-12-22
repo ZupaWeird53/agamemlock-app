@@ -1366,7 +1366,14 @@ fn attempt_unlock(ctx: &egui::Context, app: &mut crate::app::App) {
         Ok(b) => b,
         Err(e) => {
             app.password_input.zeroize();
-            app.lock_error = fill(t().lock_vault_not_found, &[("error", &core_message(&e))]);
+            // `BUG-65`: a file held by another program, or one this account may not
+            // read, is not a vault that is gone. Told so, a user goes on to look for a
+            // backup or to make a new vault.
+            app.lock_error = if matches!(crate::vault::storage::vault_file_exists(), Ok(false)) {
+                fill(t().lock_vault_not_found, &[("error", &core_message(&e))])
+            } else {
+                core_message(&e)
+            };
             return;
         }
     };
@@ -1543,6 +1550,9 @@ pub(crate) struct HeldUnlock {
 /// not the live vault. The vault stays locked, the screen stays the lock screen,
 /// and the modal disables every control on it — so the password box cannot take
 /// a second attempt while this is up, exactly as it cannot while a job is out.
+///
+/// The answer is not waited for without a limit (`SEC-08`): the auto-lock's default
+/// time, or a Windows session that locks, declines for whoever does not answer.
 fn hold_the_unlock_for_a_confirmation(
     app: &mut crate::app::App,
     opened: crate::jobs::Opened,
@@ -1550,6 +1560,7 @@ fn hold_the_unlock_for_a_confirmation(
 ) {
     app.lock_error.clear();
     app.held_unlock = Some(Box::new(HeldUnlock { opened, charged }));
+    app.limit_the_wait_on_the_lock_screen();
     app.open_dialog(crate::app::ActiveDialog::PromoteInterruptedSave);
 }
 
@@ -1635,7 +1646,10 @@ fn confirm_the_promotion(app: &mut crate::app::App) {
 /// promotion and cannot finish it still keeps its charge, in its own words: there
 /// the user asked for the promotion and the filesystem refused, which is a
 /// different fact from the user declining to ask.
-fn decline_the_promotion(app: &mut crate::app::App) {
+///
+/// [`crate::app::App::lock`] comes here as well (`SEC-08`): a question that nobody
+/// answered ends as this one does, with the charge given back.
+pub(crate) fn decline_the_promotion(app: &mut crate::app::App) {
     let Some(held) = app.held_unlock.take() else {
         return;
     };
@@ -2042,34 +2056,7 @@ pub(crate) fn open_pending_file(app: &mut crate::app::App, path: &std::path::Pat
             crate::backup::secure_exchange::secure_import(id, contacts, &bytes)
         });
     match result {
-        Some(Ok((note, sender_name))) => {
-            // Compute sender fingerprint and verify status from bytes header.
-            let mut sender_ed25519 = [0u8; 32];
-            if bytes.len() >= 41 {
-                sender_ed25519.copy_from_slice(&bytes[9..41]);
-            }
-            let fp = crate::crypto::identity::fingerprint(&sender_ed25519);
-            let is_verified = app.vault.as_ref().is_some_and(|v| {
-                v.contacts
-                    .iter()
-                    .any(|c| c.ed25519_public == sender_ed25519 && c.fingerprint_verified)
-            });
-            let timestamp = if bytes.len() >= 129 {
-                i64::from_le_bytes(bytes[121..129].try_into().unwrap_or([0u8; 8]))
-            } else {
-                0
-            };
-            app.secure_import_note = Some(note);
-            app.secure_import_sender_name = sender_name;
-            app.secure_import_sender_fp = fp;
-            app.secure_import_is_verified = is_verified;
-            app.secure_import_timestamp = timestamp;
-            // SECURITY: see the same line in
-            // `main_window::cmd_import_agasec` — the id has to be taken
-            // while the file's bytes are still in hand.
-            app.secure_import_message_id = crate::backup::secure_exchange::message_id_of(&bytes);
-            app.offer_incoming_note();
-        }
+        Some(Ok(received)) => app.offer_received(received),
         Some(Err(e)) => {
             app.set_status(fill(
                 t().status_cannot_open_file,

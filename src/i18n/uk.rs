@@ -274,6 +274,7 @@ pub static UK: Catalogue = Catalogue {
     status_saved: "Збережено",
     status_tag_names_saved: "Назви міток збережено.",
     status_unsaved_before_backup: "Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше копія їх не міститиме.",
+    status_unsaved_before_send: "Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше файл їх не міститиме.",
     status_unsaved_before_restore: "Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше відновлення їх відкине.",
     common_passwords_mismatch: "Паролі не збігаються.",
     restore_done_enter_new: "Сховище відновлено. Введіть новий пароль.",

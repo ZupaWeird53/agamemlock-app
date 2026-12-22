@@ -5311,11 +5311,11 @@ mod tests {
         let dir = tmp_dir("gate_undo");
         let path = dir.join(VAULT_FILE);
         std::fs::write(&path, gate_vault()).unwrap();
-        assert!(
+        assert_eq!(
             expect_real(decode_vault(PASS, &std::fs::read(&path).unwrap()))
                 .notes
-                .len()
-                == 2
+                .len(),
+            2
         );
 
         scrub_and_remove(&path);

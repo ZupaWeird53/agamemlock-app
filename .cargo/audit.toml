@@ -458,7 +458,7 @@ ignore = [
   # (`vendor/curve25519-dalek-4.1.3/src/backend/mod.rs`). The `nightly` cfg
   # comes from the crate's own `build.rs`, which emits it **only** when
   # `rustc_version::version_meta().channel == Channel::Nightly`. This repository
-  # pins `channel = "1.95.0"` — a stable release — in `rust-toolchain.toml`.
+  # pins `channel = "1.97.1"` — a stable release — in `rust-toolchain.toml`.
   #
   # Verified by reading what the build script emitted rather than by reasoning
   # about what it should have:

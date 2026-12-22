@@ -56,7 +56,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `.github/workflows/` | `ci.yml` (the gate, on every push to `main` and every pull request), `release.yml` (tag → a draft build record: the two unsigned MSIX packages, the plain `agamemlock.exe` for x64 and ARM64, and the emergency decryptor; never published as a release), `store-package.yml` (by hand, or the `store-package` label on a pull request: both MSIX packages plus the Windows App Certification Kit report). Nothing runs on a schedule |
 | `.cargo/config.toml` | Vendored-source replacement, and the procedure for adding or bumping a dependency |
 | `.cargo/audit.toml` | The dated `cargo audit` debt register — every acknowledged advisory with its rationale, the date it was analysed and its way out |
-| `rust-toolchain.toml` | The pinned compiler (1.95.0), required components, and both Windows targets |
+| `rust-toolchain.toml` | The pinned compiler (1.97.1), required components, and both Windows targets |
 | `Cargo.toml` | The one place a version number is written; dependency tables; profile overrides |
 | `build.rs` | `winres`: attaches the Windows icon and version resource |
 | `Logo_Agam.png` | The logo embedded in the lock screen — Roman Ivat's own work, as are the icons in `assets/icons/` |
@@ -93,7 +93,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `security/wipe.rs` | The panic wipe | `execute_vault_wipe`, `begin_vault_destruction` |
 | `security/password.rs` | The password policy, and the one input rule every password goes through (GUI and decryptor) | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check`, `normalize_input`, `MAX_PASSWORD_INPUT` |
 | `security/clipboard.rs` | Copy channel and auto-clear, and the recovery code's direct, fail-closed write | `CLIPBOARD_CLEAR_AFTER`, `write_recovery_code` |
-| `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer`, `MAX_LOCK_DEFERRAL` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
+| `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
 | `security/memlock.rs` | `VirtualLock` / `VirtualUnlock` | `lock_memory`, `unlock_memory` |
 | `security/crash_guard.rs` | `PRIV-01`: crash reports without secrets — the panic-path wipe, the registered key buffers excluded from Windows Error Reporting, and no heap in a report | `install`, `register_owner`, `turn`, `register_secret`, `CrashWipe` |
 | `security/crash_drill.rs` | Development builds only (feature `crash-drill`, refuses a release build): crashes on purpose for the manual WER dump check | `tick`, `Mode` |
@@ -213,7 +213,7 @@ symbol the call sites are in; the last column links to the section of
 
 | Item | Value | Where |
 |---|---|---|
-| Rust toolchain | **1.95.0**, pinned, `profile = "minimal"`, components `rustfmt` + `clippy` | `rust-toolchain.toml` |
+| Rust toolchain | **1.97.1**, pinned, `profile = "minimal"`, components `rustfmt` + `clippy` | `rust-toolchain.toml` |
 | Targets | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | `rust-toolchain.toml` |
 | Edition / MSRV | 2021 / `rust-version = "1.95"` | `Cargo.toml` |
 | Release profile | `opt-level = 3`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"` | `Cargo.toml` |
@@ -383,14 +383,16 @@ are Roman Ivat's own work.
 in either binary — version, licence, copyright lines, each distinct licence text
 once — together with `assets/fonts/OFL.txt`. Procedural macros and build-time
 crates run during the build and are in neither binary, so they are not listed.
+The Rust standard library, which no `cargo tree` names, is listed after the
+crates with the version of the pinned compiler (`LIC-04`).
 
 ```
 cargo test --frozen --bin agamemlock -- --ignored regenerate_third_party_notices
 ```
 
 `notices::generate::tests::the_committed_notices_are_what_the_generator_writes`
-runs it on every test run, so a change to `Cargo.lock`, `vendor/` or the font
-set that is not followed by that command fails the suite. Commit both files.
+runs it on every test run, so a change to `Cargo.lock`, `vendor/`, the pinned
+compiler or the font set that is not followed by that command fails the suite. Commit both files.
 
 **What the licences ask** (re-checked against `vendor/` on 2026-12-06,
 `LIC-01`, `LIC-02`). Every crate is under a permissive licence; `self_cell`

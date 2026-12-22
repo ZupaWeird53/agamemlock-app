@@ -268,6 +268,15 @@ impl PendingClear {
         force_clear_clipboard()
     }
 
+    /// How long until [`Self::clear_if_due`] would clear — zero once it is due.
+    ///
+    /// What the frame loop waits for: one frame at the deadline, not one a
+    /// second for thirty seconds.
+    #[must_use]
+    pub fn due_in(&self) -> std::time::Duration {
+        CLIPBOARD_CLEAR_AFTER.saturating_sub(self.copied_at.elapsed())
+    }
+
     /// Clears the clipboard if this copy's 30 seconds have elapsed and it is
     /// still there.
     ///
@@ -286,15 +295,6 @@ impl PendingClear {
     /// needed. The caller must keep the timer armed and try again: arboard has
     /// already retried the open, so the clipboard is being held by another
     /// process, and giving up would leave the copied secret on it indefinitely.
-    /// How long until [`Self::clear_if_due`] would clear — zero once it is due.
-    ///
-    /// What the frame loop waits for: one frame at the deadline, not one a
-    /// second for thirty seconds.
-    #[must_use]
-    pub fn due_in(&self) -> std::time::Duration {
-        CLIPBOARD_CLEAR_AFTER.saturating_sub(self.copied_at.elapsed())
-    }
-
     pub fn clear_if_due(&self) -> Result<bool, String> {
         if self.copied_at.elapsed() < CLIPBOARD_CLEAR_AFTER {
             return Ok(false);

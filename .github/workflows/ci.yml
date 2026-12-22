@@ -74,9 +74,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
+            ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
 
       - name: Check formatting
         run: cargo fmt --check
@@ -157,9 +157,12 @@ jobs:
         shell: pwsh
         env:
           DEV_BRANCH: ${{ github.head_ref || github.ref_name }}
+          DEV_PR: ${{ github.event.pull_request.number }}
         run: |
           $branch = $env:DEV_BRANCH
           $safe = $branch -replace '[/\\:*?"<>|]', '-'
+          # A fork's branch can be called main too, and its build is not one of main.
+          if ($env:DEV_PR) { $safe = "pr-$env:DEV_PR-$safe" }
           echo "name=agamemlock-dev-$safe-${{ github.run_number }}" >> $env:GITHUB_OUTPUT
 
       - name: Upload the dev build
@@ -251,9 +254,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('vendor/*/.cargo-checksum.json') }}-
+            ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
 
       # The `#[cfg(unix)]` half of the codebase, linted for the first time in
       # CI. See the long note above for why this is not a duplicate of `ci`'s

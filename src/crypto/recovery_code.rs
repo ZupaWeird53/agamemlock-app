@@ -473,7 +473,7 @@ mod tests {
     /// alphabet extends it rather than reordering it.
     #[test]
     fn the_alphabets_are_crockfords() {
-        for excluded in [b'I', b'L', b'O', b'U'] {
+        for excluded in *b"ILOU" {
             assert!(
                 !DATA_ALPHABET.contains(&excluded),
                 "{} is in the data alphabet",

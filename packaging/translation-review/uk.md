@@ -217,7 +217,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 627 keys
+## The catalogue — 628 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -447,6 +447,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Збережено |
 | `status_tag_names_saved` | Tag names saved. | Назви міток збережено. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше копія їх не міститиме. |
+| `status_unsaved_before_send` | Unsaved changes: save with Ctrl+S first, or the file will not include them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше файл їх не міститиме. |
 | `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше відновлення їх відкине. |
 | `common_passwords_mismatch` | Passwords do not match. | Паролі не збігаються. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Сховище відновлено. Введіть новий пароль. |
@@ -889,7 +890,7 @@ What you can do:
 • The vault locks itself a set time after you unlock it. AgamemLock asks Windows, where it can, to keep copied text out of clipboard history, and clears it after 30 seconds or when the vault locks, unless you have copied something else since.
 • Panic Wipe deletes the vault and its copies from the app's folder after two confirmations.
 
-What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes.
+What it is not: AgamemLock is not a password manager. It has no browser autofill, no attachments and no two-factor codes. Notes in Chinese, Korean, Arabic, Hebrew, Thai or Hindi are kept whole, but their letters are shown as boxes; Japanese is shown in the Japanese interface.
 
 AgamemLock has not undergone an independent security audit, and no software can be guaranteed free of vulnerabilities.
 
@@ -922,7 +923,7 @@ AgamemLock — офлайн-блокнот із шифруванням для Wi
 • Сховище блокується само через заданий час після розблокування. AgamemLock, коли це можливо, просить Windows не додавати скопійований текст до журналу буфера обміну й очищає його через 30 секунд або під час блокування сховища, якщо ви тим часом не скопіювали щось інше.
 • Екстрене знищення видаляє сховище та його копії з теки застосунку після двох підтверджень.
 
-Чим він не є: AgamemLock — не менеджер паролів. У ньому немає автозаповнення в браузері, вкладень і кодів двофакторної автентифікації.
+Чим він не є: AgamemLock — не менеджер паролів. У ньому немає автозаповнення в браузері, вкладень і кодів двофакторної автентифікації. Нотатки китайською, корейською, арабською, івритом, тайською чи гінді зберігаються повністю, але їхні літери показуються квадратиками; японський текст видно в японському інтерфейсі.
 
 AgamemLock не проходив незалежного аудиту безпеки, і для жодного програмного забезпечення не можна гарантувати відсутність вразливостей.
 

@@ -584,6 +584,10 @@ pub struct App {
     /// Whether the deferred lock should save unsaved edits before it tears the
     /// session down — set by [`App::request_lock`], read once when it completes.
     pub(crate) lock_saves_edits: bool,
+    /// `BUG-61`: the `✕` was pressed over the job a deferred lock waits for, and the
+    /// window closes when that lock is complete — see
+    /// [`crate::ui::main_window::handle_close_requested`]. Cleared by [`App::lock`].
+    pub(crate) close_when_locked: bool,
     /// Set by [`App::lock`]: the next frame drops every `TextEdit` state egui
     /// holds — see [`crate::ui::forget_every_text_edit_state`] (`SEC-01`).
     /// `lock` itself has no `egui::Context` to do it with.
@@ -913,10 +917,9 @@ pub struct App {
     /// SECURITY: the vault records every id it has imported, and an id it
     /// already holds is refused — which is what makes one exchange file
     /// importable once per vault instead of once a day for a week. The id is
-    /// read off the raw file when the preview opens, because the file's bytes
-    /// are gone by the time the user presses [Import Note]. `None` only for a
-    /// file too short to carry a header, which `secure_import` has already
-    /// refused. Cleared with the rest of the preview state.
+    /// kept from the moment the preview opens, because the file's bytes are gone
+    /// by the time the user presses [Import Note]. Cleared with the rest of the
+    /// preview state.
     pub secure_import_message_id: Option<[u8; 16]>,
 
     // ── Ctrl+Shift+R Restore (re-encrypt) ─────────────────────────────────────
@@ -1789,6 +1792,7 @@ impl App {
             quit_confirmed: false,
             unsaved_on_disk: false,
             lock_saves_edits: false,
+            close_when_locked: false,
             forget_text_edit_state: false,
             wipe_final_shown_at: None,
             lock_awaited_job: None,
@@ -1992,8 +1996,8 @@ impl App {
     /// held still. What changed is that there is a window carrying a sentence
     /// rather than no window at all. Moving the derivation onto the `jobs`
     /// worker would keep the window live, and was not done: it would be a tenth
-    /// `jobs::Kind` — with the arm `Kind::writes` demands — for a derivation
-    /// that must complete before the user can do anything anyway.
+    /// `jobs::Kind` for a derivation that must complete before the user can do
+    /// anything anyway.
     ///
     /// [`App::startup`] says why there are three states; [`App::finish_startup`]
     /// says what may not run before this returns, and enumerates every path to
@@ -2057,6 +2061,9 @@ impl App {
         // lock reports on is the job it waited for, and that has to be decided
         // here rather than guessed at afterwards. See [`AwaitedJob`].
         let kind = pending.kind;
+        // …and whether the window is to close after it, because a restore locks on
+        // its own, and a lock clears it.
+        let closing = self.close_when_locked;
         match pending.collect() {
             Collected::Waiting => {
                 ctx.request_repaint_after(JOB_POLL_BACKSTOP);
@@ -2079,6 +2086,16 @@ impl App {
                 // removal.
                 let pending = self.pending.take().expect("checked above");
                 self.apply_job_outcome(*outcome, pending.charged);
+                // These two jobs only prove the password. The setting is saved as
+                // their outcome is applied, and that can fail as well.
+                let end = match kind {
+                    crate::jobs::Kind::EnableCapture | crate::jobs::Kind::DisableCapture
+                        if !self.capture_dialog_error.is_empty() =>
+                    {
+                        JobEnd::Failed
+                    }
+                    _ => end,
+                };
                 self.record_awaited_job(kind, end, &status_before);
             }
             Collected::Lost => {
@@ -2097,11 +2114,30 @@ impl App {
         // on the operation it waited for having succeeded.
         if self.pending.is_none() {
             self.complete_deferred_lock();
+            if closing {
+                self.close_unless_there_is_something_to_read(ctx);
+            }
+        }
+    }
+
+    /// Closes the window once the operation the `✕` was pressed over has ended
+    /// (`BUG-61`).
+    ///
+    /// Not when the lock screen has something to say: the operation failed, the
+    /// edits could not be saved, or a restore asks what becomes of the safety copy.
+    /// Then the window comes to the front with it, and the next `✕` closes it.
+    fn close_unless_there_is_something_to_read(&self, ctx: &egui::Context) {
+        if self.lock_error.is_empty() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            crate::ui::main_window::come_to_the_front(ctx);
         }
     }
 
     /// The Lock the user asks for — the status bar's **padlock**, Ctrl+L, and
-    /// "Lock anyway" after a failed save.
+    /// "Lock anyway" after a failed save — and every other one that can find a job
+    /// out: a Windows session that locks or ends, the auto-lock, and the `✕`, which
+    /// closes the window after it.
     ///
     /// The padlock is where the top bar's **Security → Lock** row went; the row
     /// is gone, the function it ran is this one, and `Ctrl+L` never moved.
@@ -2117,12 +2153,10 @@ impl App {
     /// user had changed, often because it had leaked, silently put back (F-01 in
     /// `STRESS_REPORT_01.md`, removed in #222). The fix is that a user-initiated
     /// lock waits for
-    /// the job, as the auto-lock always has — see
-    /// [`App::lock_if_countdown_elapsed`].
+    /// the job, as the one nobody presses does ([`App::lock_unattended`]).
     ///
-    /// But not in the way the auto-lock waits. Someone who presses Lock wants
-    /// the vault off the screen *now*, so the two halves happen at different
-    /// times:
+    /// Someone who presses Lock wants the vault off the screen *now*, so the two
+    /// halves happen at different times:
     ///
     /// * **Immediately**, the screen becomes [`AppScreen::Locking`]: a plain
     ///   statement that the vault is locking and waiting on an operation. No
@@ -2149,6 +2183,8 @@ impl App {
             report: None,
         });
         self.lock_saves_edits = save_edits;
+        // Asked on the screen that goes, if it stands.
+        self.quit_question = None;
         self.screen = AppScreen::Locking;
     }
 
@@ -2290,8 +2326,8 @@ impl App {
     ///
     /// `None` when there was nothing to save, or when the save landed. Both
     /// locks that save first go through this — the one a job deferred
-    /// ([`App::complete_deferred_lock`]) and the one the countdown fires
-    /// ([`App::lock_if_countdown_elapsed`]) — so there is one sentence for the
+    /// ([`App::complete_deferred_lock`]) and the one nobody presses
+    /// ([`App::lock_unattended`]) — so there is one sentence for the
     /// same event rather than two that can drift, and so neither can be the
     /// one that forgets to say it.
     ///
@@ -2442,7 +2478,7 @@ impl App {
     ///
     /// Neither lock the user or the timer asks for reaches this while a job is
     /// out any more. The Lock button goes through [`App::request_lock`] and the
-    /// timer through [`App::lock_if_countdown_elapsed`], and both wait for the
+    /// timer through [`App::lock_unattended`], and both wait for the
     /// job. What still calls this directly is code that has no job to wait for —
     /// a restore's own completion — or that is about to end the process, the
     /// panic wipe.
@@ -2461,6 +2497,11 @@ impl App {
         // `send` fails.
         self.pending = None;
         self.lock_saves_edits = false;
+        self.close_when_locked = false;
+        // `SEC-08`: an unlock that waited for an answer, and the lock came first. That
+        // is no answer and no guess, so it ends as [Cancel] ends it, with the attempt
+        // given back.
+        crate::ui::lock_screen::decline_the_promotion(self);
         // `SEC-01`: egui's copies of what the text boxes held go on the next
         // frame, the first one that has a context to reach them through.
         self.forget_text_edit_state = true;
@@ -2581,9 +2622,7 @@ impl App {
         self.replace_vault_error.clear();
         self.vault_name_input.clear();
         self.vault_name_error.clear();
-        self.status_message.clear();
-        self.status_message_at = None;
-        self.status_message_secs = DEFAULT_STATUS_SECS;
+        self.clear_status();
         self.quit_question = None;
         self.quit_confirmed = false;
         // `R-01`: the flag says "this session holds work the disk does not".
@@ -2592,7 +2631,7 @@ impl App {
         // would inherit a predicate that is permanently positive and refuse to
         // close the window over edits that no longer exist. The callers that
         // care report the loss *before* this runs: see
-        // `complete_deferred_lock` and `lock_if_countdown_elapsed`.
+        // `complete_deferred_lock` and `lock_unattended`.
         self.unsaved_on_disk = false;
         self.screen = AppScreen::Lock;
         self.autolock = AutoLockTimer::new();
@@ -2923,6 +2962,18 @@ impl App {
         }
     }
 
+    /// Puts what an `.agasec` file held in front of the user — for both ways one
+    /// arrives, Exchange → Get and a double click in Explorer.
+    pub(crate) fn offer_received(&mut self, received: crate::backup::secure_exchange::Received) {
+        self.secure_import_note = Some(received.note);
+        self.secure_import_sender_name = received.sender_name;
+        self.secure_import_sender_fp = received.sender_fingerprint.unwrap_or_default();
+        self.secure_import_is_verified = received.sender_verified;
+        self.secure_import_timestamp = received.sent_at;
+        self.secure_import_message_id = Some(received.message_id);
+        self.offer_incoming_note();
+    }
+
     /// Puts an incoming secure note — its content already staged in the
     /// `secure_import_*` fields — in front of the user.
     ///
@@ -3102,9 +3153,7 @@ impl App {
         self.vault_name_error.clear();
         self.replace_vault_error.clear();
         if self.status_message_secs.is_finite() {
-            self.status_message.clear();
-            self.status_message_at = None;
-            self.status_message_secs = DEFAULT_STATUS_SECS;
+            self.clear_status();
         }
         if let Err(why) = crate::i18n::pref::save(lang) {
             eprintln!("[debug] language preference not saved: {why}");
@@ -3124,6 +3173,13 @@ impl App {
         self.status_message = msg.into();
         self.status_message_at = Some(Instant::now());
         self.status_message_secs = secs;
+    }
+
+    /// Takes the status message off the status bar.
+    pub(crate) fn clear_status(&mut self) {
+        self.status_message.clear();
+        self.status_message_at = None;
+        self.status_message_secs = DEFAULT_STATUS_SECS;
     }
 
     /// How long until [`Self::clear_status_if_expired`] would clear the
@@ -3163,9 +3219,7 @@ impl App {
     pub fn clear_status_if_expired(&mut self) {
         if let Some(at) = self.status_message_at {
             if at.elapsed().as_secs_f32() >= self.status_message_secs {
-                self.status_message.clear();
-                self.status_message_at = None;
-                self.status_message_secs = DEFAULT_STATUS_SECS;
+                self.clear_status();
             }
         }
     }
@@ -3369,132 +3423,107 @@ impl App {
                     || self.edit_section != self.selected_note_section()))
     }
 
+    /// Whether something a password has opened is in memory: the vault, or, on the
+    /// lock screen, an unlock that waits for an answer or a backup that waits for the
+    /// password it will be kept under (`SEC-08`).
+    fn something_is_open(&self) -> bool {
+        self.vault.is_some() || self.held_unlock.is_some() || self.restore_payload.is_some()
+    }
+
+    /// Starts the countdown over what a password has opened on the lock screen
+    /// (`SEC-08`): the auto-lock's default time, however long the vault in it may stay
+    /// open.
+    ///
+    /// Nothing ended that wait before. Whoever came to the computer an hour later could
+    /// answer the question and be in the vault, or give the backup a password of their
+    /// own. Over an open vault that vault's own countdown runs on.
+    pub(crate) fn limit_the_wait_on_the_lock_screen(&mut self) {
+        if self.vault.is_none() {
+            self.autolock = AutoLockTimer::new();
+        }
+    }
+
     /// Seals the vault when the auto-lock countdown has run out.
     ///
-    /// Returns `true` when it locked, in which case the caller must stop: every
-    /// buffer the rest of the frame would read has just been zeroized.
+    /// Returns `true` when it locked or started to, as
+    /// [`App::lock_if_session_locked`] does.
     ///
     /// The countdown started at unlock and nothing extends it, so this is
     /// reached on an idle window as readily as on a busy one — which is why
-    /// `update` asks for a repaint once a second while the vault is open.
+    /// `logic` asks for a frame whenever the countdown's label changes.
     ///
-    /// Split out of `update` so it can be exercised without an `eframe::Frame`,
+    /// Split out of `logic` so it can be exercised without an `eframe::Frame`,
     /// which cannot be constructed outside eframe.
     pub(crate) fn lock_if_countdown_elapsed(&mut self) -> bool {
-        // A derivation can outlive a frame, so the countdown and a job in
-        // flight can reach this point together. The rule is deterministic and
-        // it is: **the job wins, and the lock waits.**
-        //
-        // The operation cannot be cancelled — the charge has been taken, the
-        // worker will finish regardless — so locking here would tear down the
-        // session while a password change or a TPM toggle was part-way through
-        // writing the vault, and the user would be shown nothing about how it
-        // ended. Deferring costs the length of one derivation: seconds, against
-        // an auto-lock period of at least a minute. The countdown is not reset,
-        // so the moment the outcome is applied the very next frame locks.
-        //
-        // This is the same rule the Lock button now follows, and for a reason
-        // stronger than the one above: a lock that abandons a rewrite lets the
-        // session that reopens the vault undo it (F-01, see `request_lock`).
-        // The two used to be deliberately opposite — "the machine deciding to
-        // lock mid-operation and the user deciding to are different things" —
-        // and that argument did not survive the finding. What still differs is
-        // only how the wait looks: the timer fires on an idle window, so it
-        // waits with the vault on screen; a person pressing Lock does not, so
-        // `request_lock` takes the vault off the screen first.
-        //
-        // `M-10` — **and the deferral is bounded, for the jobs that write nothing.**
-        // The paragraph above is why it cannot be bounded in general: an
-        // operation that is part-way through changing durable state must finish,
-        // whatever the clock says. `jobs::Kind::writes` is the one place that
-        // question is answered, variant by variant, and today it answers `false`
-        // for two of the ten, `EnableCapture` and `DisableCapture` — see that
-        // function for why `Unlock`, whose body derives a key and writes
-        // nothing, is not among them. For those two the vault stops staying open
-        // past its deadline indefinitely:
-        // thirty seconds past it (`MAX_LOCK_DEFERRAL`, measured from the
-        // deadline rather than from the start of the job, so the quantity bounded
-        // is the one the user chose) the lock proceeds and the job is abandoned
-        // the way a closed window abandons one — the receiver goes, the worker's
-        // `send` fails and its outcome is dropped and wiped.
-        if let Some(kind) = self.busy() {
-            if kind.writes()
-                || self.autolock.overdue_by() < crate::security::autolock::MAX_LOCK_DEFERRAL
-            {
-                return false;
-            }
-        }
         if !self.autolock.should_lock() {
             return false;
         }
-        // A save before the lock, so no unsaved edits are lost. This goes
-        // through the one `persist_vault` every other save path uses, rather
-        // than an inlined copy: that copy had its own file-lock handling, which
-        // drifted from this one. It also goes through the one save routine
-        // [Save] uses rather than the content-only half of it — the titlebar is
-        // editable, and a copy would have written the edited body under the old
-        // title.
-        //
-        // **And it is no longer silent** (`R-01`). The result used to be
-        // discarded, so this arm was the finding's own scenario start to finish:
-        // a full disk or a file held open fails the write, the lock proceeds,
-        // the teardown wipes the buffers and the status message with them, and
-        // the user comes back to a lock screen that never mentioned it. The
-        // answer is carried across the teardown and shown there — the same
-        // sentence, from the same place, as the lock a job deferred.
+        self.lock_unattended();
+        true
+    }
+
+    /// The lock nobody presses: the countdown's and the Windows session's.
+    ///
+    /// **A save comes before it, so no unsaved edits are lost, and it is not silent**
+    /// (`R-01`). It goes through the one save path every other one uses, and a save
+    /// that fails — a full disk, a file held open — does not stop the lock: the lock
+    /// screen says why, where the user finds it when they come back.
+    ///
+    /// **A job in flight goes first** (F-01): this asks for the same deferred lock the
+    /// padlock does, [`App::request_lock`]. The vault leaves the screen now, and the
+    /// teardown waits for the job, whatever kind it is and however long it takes. An
+    /// operation that is part-way through changing the vault is never interrupted, and
+    /// what it reported is on the lock screen.
+    ///
+    /// The countdown used to wait for a job with the vault on the screen, because the
+    /// window it fires on is an idle one, and then to lock without a word about how the
+    /// operation had ended: a backup that failed looked like one that had not
+    /// (`BUG-63`). For the sake of the exposure the wait was bounded, thirty seconds, by
+    /// letting go of a job that writes nothing (`M-10`). With the vault off the screen
+    /// there is nothing left to bound.
+    fn lock_unattended(&mut self) {
+        if self.pending.is_some() {
+            self.request_lock(true);
+            return;
+        }
         let unsaved = self.save_edits_before_locking();
         self.lock();
         if let Some(unsaved) = unsaved {
             self.lock_error = unsaved;
         }
-        true
     }
 
     /// Seals the vault when Windows has locked the session (`M-16`).
     ///
-    /// Returns `true` when it locked or started to, in which case the caller
-    /// must stop: every buffer the rest of the frame would read has either just
-    /// been zeroized or is about to be.
+    /// Returns `true` when it locked or started to: every buffer the rest of the
+    /// frame would read has either just been zeroized or is about to be.
     ///
-    /// **The trigger is new; nothing else is.** `security::session_lock` sets a
-    /// flag from the window procedure and this reads it. The auto-lock countdown
-    /// is not touched, not reset and not consulted — a session lock is an event,
-    /// and the countdown is a ceiling.
-    ///
-    /// **There is one save path and this uses it.** The edits go through
-    /// [`App::save_edits_before_locking`], the same function the countdown and
-    /// the deferred lock call, so there is one sentence for "your work could not
-    /// be written before the vault locked" rather than a third that can drift.
-    ///
-    /// **A job in flight defers it, through [`App::request_lock`].** Not through
-    /// the countdown's shape: the countdown fires on an idle window and waits
-    /// with the vault on screen, which is right for a timer and wrong here —
-    /// somebody has pressed `Win+L` and walked away, and the vault must leave
-    /// the screen at once. `request_lock` does exactly that, and completes the
-    /// teardown (edits saved) when the outcome lands. No writing operation is
-    /// interrupted, which is the rule §6.7 and §7.3 state and `M-10` is held to.
+    /// `security::session_lock` sets a flag from the window procedure and this
+    /// reads it. The auto-lock countdown is not touched, not reset and not
+    /// consulted — a session lock is an event, and the countdown is a ceiling.
+    /// What follows is the same: [`App::lock_unattended`].
     ///
     /// **The signal is taken whatever follows.** It is one bit about an event
-    /// that has already happened, so a session lock with no vault open has
+    /// that has already happened, so a session lock with nothing open has
     /// nothing to do and spends it; leaving it set would lock the next session
     /// the moment it opened.
+    ///
+    /// **Except while a job on the lock screen is about to open something**
+    /// (`SEC-07`). `Win+L` pressed a second after the password was typed found no
+    /// vault, was spent, and the vault opened behind the locked session. The event
+    /// stays until that job has reported, and is then about what came of it.
     pub(crate) fn lock_if_session_locked(&mut self) -> bool {
+        if self.vault.is_none() && self.pending.is_some() {
+            return false;
+        }
         if !crate::security::session_lock::take_session_lock_signal() {
             return false;
         }
         // Nothing open, or a lock already under way: the event is spent.
-        if self.vault.is_none() || self.screen == AppScreen::Locking {
+        if !self.something_is_open() || self.screen == AppScreen::Locking {
             return false;
         }
-        if self.pending.is_some() {
-            self.request_lock(true);
-            return true;
-        }
-        let unsaved = self.save_edits_before_locking();
-        self.lock();
-        if let Some(unsaved) = unsaved {
-            self.lock_error = unsaved;
-        }
+        self.lock_unattended();
         true
     }
 
@@ -3532,11 +3561,7 @@ impl App {
         if self.pending.is_some() && self.screen == AppScreen::Main {
             self.request_lock(true);
         }
-        let deadline = Instant::now() + SESSION_END_JOB_WAIT;
-        while self.pending.is_some() && Instant::now() < deadline {
-            self.poll_pending_job(ctx);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        self.wait_for_the_job(ctx);
         if self.pending.is_some() {
             return true;
         }
@@ -3550,6 +3575,16 @@ impl App {
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         true
+    }
+
+    /// Waits for the job in flight, if there is one, and applies its outcome, where no
+    /// later frame is coming to do it. No longer than [`SESSION_END_JOB_WAIT`].
+    fn wait_for_the_job(&mut self, ctx: &egui::Context) {
+        let deadline = Instant::now() + SESSION_END_JOB_WAIT;
+        while self.pending.is_some() && Instant::now() < deadline {
+            self.poll_pending_job(ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     /// Copies the selected note's content into `edit_buffer` if it differs.
@@ -3684,9 +3719,7 @@ impl App {
         // locked, the job just polled included — forgets what every text box
         // held. Before anything is drawn, so the lock screen's own box starts
         // clean.
-        if std::mem::take(&mut self.forget_text_edit_state) {
-            crate::ui::forget_every_text_edit_state(&ctx);
-        }
+        self.forget_text_boxes_after_a_lock(&ctx);
 
         // I1: whether the open window's `✕` is lit this pass, and one frame at
         // the moment it goes out — not a frame a second while it is up.
@@ -3712,6 +3745,13 @@ impl App {
         // runs it again from the new state before anything is tessellated. See
         // `ui::frame`.
         crate::ui::frame::settle_pass(&ctx, self);
+    }
+
+    /// Does what [`App::lock`] could not without an `egui::Context` (`SEC-01`).
+    fn forget_text_boxes_after_a_lock(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.forget_text_edit_state) {
+            crate::ui::forget_every_text_edit_state(ctx);
+        }
     }
 
     /// Arms the 30-second auto-clear from this frame's copies, and writes them.
@@ -3829,15 +3869,44 @@ impl eframe::App for App {
             });
         }
 
-        // …and acts on one. Here rather than in `ui` for the same reason the
-        // auto-lock countdown is here: `logic` runs on a hidden or occluded
-        // window, and a session lock is exactly the moment a window stops being
-        // looked at. Before the title, the clipboard and the countdown, because
-        // every one of those reads state this may have just wiped. The end of
-        // the session first: it closes the window as well (`BUG-27`).
-        if self.close_if_session_ending(ctx) || self.lock_if_session_locked() {
-            return;
+        // `SEC-07`: with no vault open, what a job has found is applied here, and
+        // before the checks below. `ui` does it as well, but a minimised window runs
+        // only this: a vault that a password had opened there stood ready, with no
+        // countdown over it and out of the reach of `Win+L`, until somebody looked.
+        if self.vault.is_none() && self.pending.is_some() {
+            self.poll_pending_job(ctx);
         }
+
+        // Every lock nobody presses. Here rather than in `ui` for the same
+        // reason: `logic` runs on a hidden or occluded window, and a session lock
+        // is exactly the moment a window stops being looked at. The end of
+        // the session first: it closes the window as well (`BUG-27`).
+        let mut locked = self.close_if_session_ending(ctx) || self.lock_if_session_locked();
+        if !locked && self.screen != AppScreen::Locking && self.something_is_open() {
+            locked = self.lock_if_countdown_elapsed();
+            if !locked {
+                // F17: one frame when the countdown's label next changes — once a
+                // minute, then once a second inside the last minute — so it ticks
+                // down without user input and the lock itself fires on an idle
+                // window. It used to be one frame every second whatever the label
+                // said, fifty-nine of every sixty of them identical to the last.
+                ctx.request_repaint_after(crate::ui::main_window::countdown_label_changes_in(
+                    self.autolock.time_until_lock(),
+                ));
+            }
+        }
+
+        // A lock that waits for a job completes even while the window is hidden:
+        // `ui` does not run then, and it is otherwise the only caller of the
+        // poll that applies the outcome and runs the teardown. In the very call that
+        // began it, because a job that has already ended wakes nobody again
+        // (`SEC-07`).
+        if self.screen == AppScreen::Locking {
+            self.poll_pending_job(ctx);
+        }
+
+        // `SEC-01`, for the locks above: `ui` may not run for hours.
+        self.forget_text_boxes_after_a_lock(ctx);
 
         // The window title is "AgamemLock" and nothing else, set once by
         // `main` (`N2`, 2026-12-14). It used to carry the vault's name, which
@@ -3848,7 +3917,8 @@ impl eframe::App for App {
         // SECURITY: the clipboard check runs on every screen, not only the
         // main window. Locking the vault (manually or by timeout) used to stop
         // the countdown dead, leaving whatever had been copied on the clipboard
-        // indefinitely — the moment it mattered most.
+        // indefinitely — the moment it mattered most. After the locks, because a
+        // lock that could not clear the clipboard leaves that to this (`SEC-07`).
         if let Some(pending) = &self.clipboard_clear {
             // A clipboard failure is non-fatal (headless, or another process
             // holding the clipboard); the next frame retries.
@@ -3868,34 +3938,15 @@ impl eframe::App for App {
             }
         }
 
-        // A lock the user asked for completes even while the window is hidden:
-        // `ui` does not run then, and it is otherwise the only caller of the
-        // poll that applies the outcome and runs the teardown.
-        if self.screen == AppScreen::Locking {
-            self.poll_pending_job(ctx);
-        }
-
-        // Auto-lock check (only when main screen is shown and vault is open)
-        if self.screen == AppScreen::Main && self.vault.is_some() {
-            if self.lock_if_countdown_elapsed() {
-                return;
-            }
-            // F17: one frame when the countdown's label next changes — once a
-            // minute, then once a second inside the last minute — so it ticks
-            // down without user input and the lock itself fires on an idle
-            // window. It used to be one frame every second whatever the label
-            // said, fifty-nine of every sixty of them identical to the last.
-            ctx.request_repaint_after(crate::ui::main_window::countdown_label_changes_in(
-                self.autolock.time_until_lock(),
-            ));
-
-            // Trigger one-time name-migration dialog for v1 vaults
-            if self.needs_name_migration && self.active_dialog == ActiveDialog::None {
-                self.needs_name_migration = false;
-                self.vault_name_input.clear();
-                self.vault_name_error.clear();
-                self.open_dialog(ActiveDialog::NameMigration);
-            }
+        // Trigger one-time name-migration dialog for v1 vaults
+        if self.screen == AppScreen::Main
+            && self.needs_name_migration
+            && self.active_dialog == ActiveDialog::None
+        {
+            self.needs_name_migration = false;
+            self.vault_name_input.clear();
+            self.vault_name_error.clear();
+            self.open_dialog(ActiveDialog::NameMigration);
         }
     }
 
@@ -3965,12 +4016,18 @@ impl eframe::App for App {
     /// a second `✕` or Ctrl+Q was the decision to leave without them
     /// ([`App::quit_confirmed`]).
     ///
+    /// A job that is still out holds the vault (F-01), so it is waited for first, as at
+    /// the end of a Windows session.
+    ///
     /// There is no window left to say how the save went. `main` shows the error
     /// that ended it.
     fn on_exit(&mut self) {
         let _turn = crate::security::crash_guard::turn(self);
-        if self.vault.is_some() && !self.quit_confirmed {
-            let _ = self.save_edits_unattended();
+        if self.vault.is_some() && !self.quit_confirmed && self.has_unsaved_changes() {
+            self.wait_for_the_job(&egui::Context::default());
+            if self.pending.is_none() {
+                let _ = self.save_edits_unattended();
+            }
         }
     }
 
@@ -4365,7 +4422,7 @@ mod tests {
         }
         // The two must differ, or a language change across them would not make
         // egui rebuild its glyph atlas (`sync_fonts`).
-        assert!(japanese != other);
+        assert_ne!(japanese, other);
     }
 
     /// Every language's own name, as the pickers write it, is drawable in every
@@ -4492,6 +4549,7 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
         let _ = std::fs::remove_dir_all(dir.parent().expect("a parent"));
     }
+
     /// Files that sit where a system font should be and are not one: what a disk
     /// error, an interrupted update or a "font changer" leaves behind.
     fn damaged_fonts() -> Vec<(&'static str, Vec<u8>)> {
@@ -4932,47 +4990,50 @@ mod tests {
         }
     }
 
-    /// The auto-lock timer does not fire while a job is in flight, and fires
-    /// immediately afterwards if the countdown ran out meanwhile.
+    /// The auto-lock does not interrupt a job, and the vault does not stay on the
+    /// screen for it.
     ///
-    /// A derivation can now outlive a frame, so the countdown and an
-    /// outstanding job can reach the same moment. The rule is deterministic:
-    /// **the job wins, and the lock waits.** The operation cannot be cancelled,
-    /// so locking part-way through a password change or a TPM toggle would tear
-    /// the session down while the vault was being rewritten and tell the user
-    /// nothing about how it ended. The countdown is not reset, so the delay is
-    /// bounded by the job — seconds, against an auto-lock period of at least a
-    /// minute.
+    /// A derivation outlives a frame, so the countdown can run out over an
+    /// operation. The operation cannot be cancelled, so tearing the session down
+    /// part-way through a password change or a TPM toggle would do it while the
+    /// vault is being rewritten, and tell the user nothing about how that ended.
+    /// **The job wins, and the teardown waits**, for every kind of job and for as
+    /// long as it takes — behind the screen a lock pressed by hand shows.
     #[test]
-    fn a_job_in_flight_defers_the_auto_lock_and_does_not_cancel_it() {
-        let ctx = crate::app::test_context();
-        let mut app = App::with_context(&ctx, None);
-        app.vault = Some(crate::notes::model::VaultPayload::new(0));
-        app.screen = AppScreen::Main;
-        // An expired countdown: without a job, this locks.
-        app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
-        assert!(app.autolock.should_lock());
+    fn the_auto_lock_hides_the_vault_and_waits_for_the_job() {
+        use crate::jobs::Kind;
 
-        // With one out, it does not.
-        let (_tx, rx) = std::sync::mpsc::channel::<crate::jobs::Outcome>();
-        app.pending = Some(crate::jobs::Pending::for_test(
-            crate::jobs::Kind::ChangePassword,
-            rx,
-        ));
-        assert!(
-            !app.lock_if_countdown_elapsed(),
-            "a job in flight must defer the auto-lock"
-        );
-        assert!(app.vault.is_some(), "the vault must still be open");
+        for kind in [
+            Kind::OpenBackup,
+            Kind::RestoreVault,
+            Kind::Backup,
+            Kind::ChangePassword,
+            Kind::EnableTpm,
+            Kind::DisableTpm,
+            Kind::EnableCapture,
+            Kind::DisableCapture,
+        ] {
+            let ctx = crate::app::test_context();
+            let mut app = App::with_context(&ctx, None);
+            app.vault = Some(crate::notes::model::VaultPayload::new(0));
+            app.screen = AppScreen::Main;
+            let (tx, rx) = std::sync::mpsc::channel::<crate::jobs::Outcome>();
+            app.pending = Some(crate::jobs::Pending::for_test(kind, rx));
+            assert!(!app.lock_if_countdown_elapsed(), "{kind:?}: time is left");
 
-        // The countdown was not reset, so the moment the job is collected the
-        // very next check locks.
-        app.pending = None;
-        assert!(
-            app.lock_if_countdown_elapsed(),
-            "the deferred lock must fire as soon as the job is gone"
-        );
-        assert!(app.vault.is_none());
+            app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
+            assert!(app.lock_if_countdown_elapsed(), "{kind:?}");
+            assert_eq!(app.screen, AppScreen::Locking, "{kind:?}: still on screen");
+            assert!(app.pending.is_some(), "{kind:?}: the job was abandoned");
+            assert!(app.vault.is_some(), "{kind:?}: the vault was torn down");
+            assert!(app.lock_saves_edits, "{kind:?}: the edits were given up");
+
+            // The worker goes away: the teardown has nothing left to wait for.
+            drop(tx);
+            app.poll_pending_job(&ctx);
+            assert_eq!(app.screen, AppScreen::Lock, "{kind:?}");
+            assert!(app.vault.is_none(), "{kind:?}: the vault survived the lock");
+        }
     }
 
     /// Locking by hand waits for the job, as the auto-lock does — with the
@@ -6175,169 +6236,6 @@ mod tests {
         );
     }
 
-    // ── `M-10`: the deferral is bounded, and only where it is safe ───────────
-
-    /// A job that writes defers the auto-lock for as long as it takes, however
-    /// far past the deadline the countdown is.
-    ///
-    /// **The hard guard, and it is the important half of `M-10`.** A lock
-    /// landing in the middle of a vault being rewritten is the corruption §6.7
-    /// and §7.3 are built to prevent, so an upper bound on *this* case would be
-    /// a defect with a green test beside it. The countdown here is an hour past
-    /// its deadline — two orders of magnitude beyond the bound — and the lock
-    /// still waits.
-    #[test]
-    fn a_writing_job_defers_the_auto_lock_without_any_bound() {
-        use crate::security::autolock::{AutoLockTimer, MAX_LOCK_DEFERRAL};
-
-        for kind in [
-            crate::jobs::Kind::Unlock,
-            crate::jobs::Kind::CreateVault,
-            crate::jobs::Kind::OpenBackup,
-            crate::jobs::Kind::RestoreVault,
-            crate::jobs::Kind::Backup,
-            crate::jobs::Kind::ChangePassword,
-            crate::jobs::Kind::EnableTpm,
-            crate::jobs::Kind::DisableTpm,
-        ] {
-            assert!(kind.writes(), "{kind:?} is not a writing job any more");
-
-            let ctx = test_context();
-            let mut app = App::with_context(&ctx, None);
-            app.vault = Some(crate::notes::model::VaultPayload::new(0));
-            app.screen = AppScreen::Main;
-            app.autolock = AutoLockTimer::overdue_for_test(MAX_LOCK_DEFERRAL * 120);
-
-            let (_tx, rx) = std::sync::mpsc::channel::<crate::jobs::Outcome>();
-            app.pending = Some(crate::jobs::Pending::for_test(kind, rx));
-
-            assert!(
-                !app.lock_if_countdown_elapsed(),
-                "{kind:?} writes, and the auto-lock interrupted it"
-            );
-            assert!(app.pending.is_some(), "{kind:?}: the job was abandoned");
-            assert!(app.vault.is_some(), "{kind:?}: the vault was torn down");
-        }
-    }
-
-    /// The jobs that do not write defer the auto-lock up to the bound, and no
-    /// further.
-    ///
-    /// Both halves, because either alone would be the wrong finding: inside the
-    /// bound the lock still waits — a derivation that is about to finish should
-    /// finish — and past it the vault is sealed, which is the whole of what
-    /// `M-10` asked for.
-    #[test]
-    fn a_non_writing_job_defers_the_auto_lock_only_up_to_the_bound() {
-        // The two capture jobs (`REL-04`) only verify the password — the
-        // setting is saved on the UI thread afterwards — and are the only
-        // non-writing kinds since `IMP-01` removed the import job.
-        for kind in [
-            crate::jobs::Kind::EnableCapture,
-            crate::jobs::Kind::DisableCapture,
-        ] {
-            a_non_writing_job_defers_only_up_to_the_bound(kind);
-        }
-    }
-
-    fn a_non_writing_job_defers_only_up_to_the_bound(kind: crate::jobs::Kind) {
-        use crate::security::autolock::{AutoLockTimer, MAX_LOCK_DEFERRAL};
-
-        assert!(!kind.writes(), "the bound now applies to a writing job");
-
-        // Inside the bound: the job wins and the lock waits, as it always has.
-        let ctx = test_context();
-        let mut app = App::with_context(&ctx, None);
-        app.vault = Some(crate::notes::model::VaultPayload::new(0));
-        app.screen = AppScreen::Main;
-        app.autolock = AutoLockTimer::overdue_for_test(MAX_LOCK_DEFERRAL / 2);
-        let (_tx, rx) = std::sync::mpsc::channel::<crate::jobs::Outcome>();
-        app.pending = Some(crate::jobs::Pending::for_test(kind, rx));
-        assert!(
-            !app.lock_if_countdown_elapsed(),
-            "the lock did not wait for a job that had not yet reached the bound"
-        );
-        assert!(app.vault.is_some());
-
-        // Past it: the vault is sealed and the job is let go.
-        app.autolock = AutoLockTimer::overdue_for_test(MAX_LOCK_DEFERRAL * 2);
-        assert!(
-            app.lock_if_countdown_elapsed(),
-            "the auto-lock was deferred past its bound by a job that writes \
-             nothing"
-        );
-        assert!(app.vault.is_none(), "the vault was not sealed");
-        assert!(
-            app.pending.is_none(),
-            "the abandoned job was left in the slot"
-        );
-        assert_eq!(app.screen, AppScreen::Lock);
-    }
-
-    /// The bound is measured from the countdown's deadline, not from the start
-    /// of the job.
-    ///
-    /// Which is what makes it a bound on the thing the user chose: "a vault
-    /// opened at 09:00 with a 15-minute timeout" may be open until 09:15:30 and
-    /// no longer, whatever time the job started. Measured from the job instead,
-    /// a long operation begun at 09:14 would push the ceiling to 09:14:30 —
-    /// earlier — and one begun at 09:20 would never be reached at all.
-    #[test]
-    fn the_bound_is_measured_from_the_deadline_the_user_chose() {
-        use crate::security::autolock::{AutoLockTimer, MAX_LOCK_DEFERRAL};
-
-        let timer = AutoLockTimer::overdue_for_test(MAX_LOCK_DEFERRAL * 2);
-        assert!(timer.should_lock());
-        assert!(
-            timer.overdue_by() >= MAX_LOCK_DEFERRAL,
-            "a countdown twice the bound past its deadline does not read as \
-             overdue by the bound"
-        );
-
-        // A countdown with time left is not overdue at all, so the bound can
-        // never fire before the deadline it is measured from.
-        let running = AutoLockTimer::new_with_minutes(15);
-        assert_eq!(running.overdue_by(), std::time::Duration::ZERO);
-        assert!(!running.should_lock());
-    }
-
-    /// The bound does not reach the lock a person asks for.
-    ///
-    /// `M-10` is about the auto-lock, and the deferral it names is the one that
-    /// keeps a vault **on screen** past the timeout the user chose.
-    /// `App::request_lock` has a different shape and a different exposure: the
-    /// vault leaves the screen on the frame the user presses Lock, and what is
-    /// left waiting is a teardown nobody is looking at. Bounding that would mean
-    /// abandoning a job to no benefit, so it is deliberately unbounded — for
-    /// every kind, including the one the countdown may abandon.
-    #[test]
-    fn a_lock_the_user_asked_for_is_not_bounded() {
-        use crate::security::autolock::{AutoLockTimer, MAX_LOCK_DEFERRAL};
-
-        let ctx = test_context();
-        let mut app = App::with_context(&ctx, None);
-        app.vault = Some(crate::notes::model::VaultPayload::new(0));
-        app.screen = AppScreen::Main;
-        app.autolock = AutoLockTimer::overdue_for_test(MAX_LOCK_DEFERRAL * 120);
-
-        let (_tx, rx) = std::sync::mpsc::channel::<crate::jobs::Outcome>();
-        app.pending = Some(crate::jobs::Pending::for_test(
-            crate::jobs::Kind::EnableCapture,
-            rx,
-        ));
-
-        app.request_lock(true);
-        assert!(
-            app.pending.is_some(),
-            "the Lock button abandoned a job because the countdown was overdue"
-        );
-        assert_eq!(
-            app.screen,
-            AppScreen::Locking,
-            "the vault must leave the screen at once, as it always has"
-        );
-    }
-
     // ── `M-16`: a Windows session lock seals the vault ───────────────────────
 
     /// `Win+L` locks the vault.
@@ -6417,12 +6315,8 @@ mod tests {
     /// A job in flight is not interrupted: the vault leaves the screen at once
     /// and the teardown waits for the outcome.
     ///
-    /// The rule §6.7 and §7.3 state, and the one `M-10` is held to from the
-    /// other side — no operation that writes may be interrupted by a lock. A
-    /// session lock takes the deferred route rather than the countdown's,
-    /// because somebody has pressed `Win+L` and walked away: waiting with the
-    /// vault on display is right for a timer firing on an idle window and wrong
-    /// here.
+    /// The rule §6.7 and §7.3 state: no operation that writes may be interrupted
+    /// by a lock.
     #[test]
     fn a_session_lock_with_a_job_out_defers_the_teardown_and_clears_the_screen() {
         let ctx = test_context();

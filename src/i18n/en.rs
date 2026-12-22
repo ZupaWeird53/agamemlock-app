@@ -547,6 +547,7 @@ catalogue! {
     status_saved: Text = "Saved";
     status_tag_names_saved: Text = "Tag names saved.";
     status_unsaved_before_backup: Text = "Unsaved changes: save with Ctrl+S first, or the backup will not include them.";
+    status_unsaved_before_send: Text = "Unsaved changes: save with Ctrl+S first, or the file will not include them.";
     status_unsaved_before_restore: Text = "Unsaved changes: save with Ctrl+S first, or the restore will discard them.";
     common_passwords_mismatch: Text = "Passwords do not match.";
     restore_done_enter_new: Text = "Vault restored. Enter your new password.";
