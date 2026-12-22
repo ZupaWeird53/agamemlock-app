@@ -35,7 +35,10 @@ function Watch([string]$how, [int]$seconds) {
         if ((Affinity) -ne 0) { break }
         $path += $at; $last = $ms
       }
-      if ($path.Count -eq 5 -and "$path" -notmatch '^(315/316 ?)+$' -and $script:odd -lt 3) { $script:odd++; Shot "odd-$($script:odd)" -Whole }
+      if ($path.Count -and "$path" -notmatch '^(315/316 ?)+$') {
+        "odd at $('{0:n1}' -f $clock.Elapsed.TotalSeconds) s, affinity $(Affinity) after $($since.ElapsedMilliseconds) ms: $($path -join ', ')"
+        if ($script:odd -lt 4) { $script:odd++; Shot "odd-$($script:odd)" -Whole }
+      }
       $k = if ($path.Count -eq 5) { "to the end: $($path -join ', ')" } elseif ($path.Count) { "until $last ms: $($path -join ', ')" } else { 'not seen' }
       $seen[$k] = 1 + $seen[$k]
       $now = Affinity

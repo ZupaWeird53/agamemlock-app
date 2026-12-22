@@ -1,0 +1,68 @@
+name: One-off plan and locks
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The window after endless quick changes, and after many locks.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    name: endless ${{ matrix.n }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, exe: plan, set: 'NOW=1' }
+          - { n: 2, exe: plan, set: 'NOW=1' }
+          - { n: 3, exe: toggle, set: 'AGAMEMLOCK_TOGGLE=1' }
+          - { n: 4, exe: toggle, set: 'AGAMEMLOCK_TOGGLE=1' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plan
+          path: built
+          run-id: 50995932778
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: fixed
+          path: built
+          run-id: 50991922003
+          github-token: ${{ github.token }}
+      - name: Plan
+        shell: pwsh
+        run: |
+          Copy-Item src\stress\testdata\vault-4.0.0.bin .github\scratch\vault.bin
+          .\.github\scratch\plan.ps1 -Exe "$PWD\built\${{ matrix.exe }}.exe" -Set '${{ matrix.set }}' -Plan '120,280'
+
+  locks:
+    name: locks ${{ matrix.n }}
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, set: 'NOW=1' }
+          - { n: 2, set: 'NOW=1' }
+          - { n: 3, set: 'NOW=1' }
+          - { n: 4, set: 'AGAMEMLOCK_NOT_NOW=1' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plan
+          path: built
+          run-id: 50995932778
+          github-token: ${{ github.token }}
+      - name: Locks and unlocks on a busy computer, seen over Remote Desktop
+        shell: pwsh
+        run: .\.github\scratch\remote-busy.ps1 -Exe "$PWD\built\plan.exe" -Set '${{ matrix.set }}'
