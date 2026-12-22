@@ -54,6 +54,7 @@ mod hostile_fs;
 mod jobs;
 mod lock_machine;
 mod machine_counter;
+pub(crate) mod old_files;
 pub(crate) mod recovery;
 mod replay_and_names;
 mod unlock_writes;

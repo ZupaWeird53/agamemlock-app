@@ -2426,4 +2426,27 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
+
+    /// A backup made by the released 4.0.0 opens the way the Restore dialog opens
+    /// it. The file, and why it is never regenerated: `stress::old_files`.
+    #[test]
+    fn a_backup_written_by_4_0_0_opens() {
+        use crate::stress::old_files::{assert_the_same, what_4_0_0_wrote};
+
+        let opened = match crate::jobs::run(crate::jobs::Job::OpenBackup {
+            password: zeroize::Zeroizing::new("Golden-Backup-4.0.0!".to_owned()),
+            recovery_code: Some(RecoveryCode::parse("2HM7B-M134B-NJBVW-RA13T-NCNCN-ES").unwrap()),
+            backup_bytes: include_bytes!("../stress/testdata/backup-4.0.0.bin").to_vec(),
+        }) {
+            crate::jobs::Outcome::OpenBackup(opened) => {
+                opened.expect("this build cannot open a backup written by 4.0.0")
+            }
+            _ => panic!("the wrong outcome came back"),
+        };
+
+        // The one thing a backup leaves out: the custom tag names.
+        let mut expected = what_4_0_0_wrote();
+        expected.section_names = crate::notes::model::SectionNames::default();
+        assert_the_same(&opened, &expected);
+    }
 }

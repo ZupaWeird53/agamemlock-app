@@ -2492,7 +2492,7 @@ fn the_documents_state_the_version_cargo_builds() {
 /// list against the `#[cfg(test)] mod` declarations in both directions, so a
 /// test-only file wired in without the gate fails, and so does a file left here
 /// after it became production code.
-const TEST_ONLY_FILES: [&str; 22] = [
+const TEST_ONLY_FILES: [&str; 23] = [
     "backup/secure_exchange_stress.rs",
     "docs.rs",
     "i18n/tests.rs",
@@ -2508,6 +2508,7 @@ const TEST_ONLY_FILES: [&str; 22] = [
     "stress/lock_machine.rs",
     "stress/machine_counter.rs",
     "stress/mod.rs",
+    "stress/old_files.rs",
     "stress/recovery.rs",
     "stress/replay_and_names.rs",
     "stress/unlock_writes.rs",

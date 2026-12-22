@@ -3443,6 +3443,7 @@ no `tests/` directory. The kinds:
 | Property | `proptest`, e.g. `vault::storage::tests::fuzz` | structured mutation of headers and payloads |
 | Stress / adversarial | `src/stress/*`, `*_stress.rs` | hostile inputs, hostile filesystems, counter mutation, the unlock matrix |
 | Allocator probe | `stress::alloc_probe` | a test-only global allocator recording the largest single allocation, so a decode bound is measured rather than argued |
+| Old files | `stress::old_files`, `backup::restore`, `backup::secure_exchange` | a vault, a full backup and an `.agasec` file that the source of the tag `v4.0.0` wrote open and hold what was put into them. The files (`src/stress/testdata/`) are never regenerated: every other test reads what the code beside it wrote a moment earlier, so a change to both halves of a format passes all of them and opens no existing vault |
 | Real window | `ui::device_loss` | opens a window with the renderer the application ships with, removes its graphics device and compares the pixels before and after (`BUG-26`). One test, because a process can have one event loop. It runs on `windows-latest`; elsewhere it is `#[ignore]`d and run by hand under a virtual display |
 | Scanner / pin tests | `src/docs.rs`, `src/release.rs`, `main_window`'s shortcut tests, `the_exit_code_map_is_a_stable_contract` | tie a document or a table to the constant it restates |
 
