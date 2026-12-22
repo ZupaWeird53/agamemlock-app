@@ -1,0 +1,35 @@
+name: One-off focus
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. Who has the keyboard while the program is typed in.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  focus:
+    name: focus on ${{ matrix.os }} ${{ matrix.n }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm]
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: final-arm64
+          merge-multiple: true
+          path: built
+          run-id: 50984849735
+          github-token: ${{ github.token }}
+      - name: Focus
+        shell: pwsh
+        run: |
+          .\.github\scratch\focus.ps1 -Exe "$PWD\built\new-arm64.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
