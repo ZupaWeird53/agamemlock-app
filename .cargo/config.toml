@@ -87,11 +87,15 @@
 #     the same pixel is reported again. Without that egui does not know where it is
 #     and drops every click until the mouse moves.
 #     `release::a_pointer_that_comes_back_is_reported_again`.
-#   * the same file, in `WM_SIZE` and `WM_DPICHANGED`, and `window_state.rs`, marked
-#     "AgamemLock patch (BUG-53)": a window that has no client area when the scale of
-#     the screen changes gets its last size in the new scale. Without that, one that
-#     was minimized meanwhile comes back on Windows 11 with nothing in it.
-#     `release::a_window_never_takes_its_size_from_an_empty_one`.
+#   * the same file, in `WM_SIZE`, `WM_GETDPISCALEDSIZE` and `WM_DPICHANGED`, with
+#     `window.rs` and `window_state.rs`, marked "AgamemLock patch" with "BUG-53" or
+#     "BUG-57": when the scale of the screen changes, a window gets the size it was
+#     asked to have, not one worked out from the size it has at that moment; Windows is
+#     told this size beforehand, and the window goes where Windows then puts it.
+#     Without that, on Windows 11, one that was minimized meanwhile comes back with
+#     nothing in it, and one that is dragged to another screen is pushed back to the
+#     first, ends up too small and grows with every way back.
+#     `release::a_window_keeps_its_size_when_the_scale_changes`.
 #
 # `vendor/wgpu-hal-30.0.1` (`BUG-50`, 2026-12-22). The table a shader looks its
 # sampler up in is kept in cached memory on an adapter that shares the processor's

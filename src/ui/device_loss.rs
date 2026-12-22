@@ -16,9 +16,10 @@
 //!
 //! Being the only test with a window, it also asks the two questions about the
 //! vendored `winit` that need a window: whether a click counts when the pointer has
-//! left and come back to the same place (`BUG-46`), and what becomes of a window that
-//! is empty while the scale of the screen changes (`BUG-53`). And being the only one
-//! with a device, it uses the device's few bindings up more than once (`BUG-49`).
+//! left and come back to the same place (`BUG-46`), and what size a window has after the
+//! scale of its screen has changed, also when it was empty meanwhile (`BUG-53`) or had
+//! been given a wrong one (`BUG-57`). And being the only one with a device, it uses the
+//! device's few bindings up more than once (`BUG-49`).
 
 use eframe::egui_wgpu::{RenderState, WgpuSetup};
 use eframe::wgpu;
@@ -30,6 +31,10 @@ use std::time::{Duration, Instant};
 /// Frames between two steps: more than the frames in flight.
 const SETTLE: u32 = 5;
 
+/// The client area of the window, in points. Odd, so that at most scales it comes to
+/// parts of a pixel.
+const INSIDE: [u16; 2] = [321, 201];
+
 /// What the window shows. The second line is glyphs the atlas does not hold yet,
 /// so that the first frame after the loss changes part of a texture the new device
 /// has never seen.
@@ -40,10 +45,19 @@ const LINES: [&str; 2] = ["The quick brown fox", "jumps OVER 13 lazy dogs"];
 struct Record {
     pictures: Vec<Arc<egui::ColorImage>>,
     frames_after_the_loss: u32,
-    /// The client area after each change of the scale, as if there were none.
-    sizes: Vec<[i32; 2]>,
+    scalings: Vec<Scaling>,
     /// Where egui was told that a mouse button went down.
     clicks: Vec<egui::Pos2>,
+}
+
+/// One change of the scale, as if the window had come to another screen.
+#[derive(Debug, PartialEq)]
+struct Scaling {
+    dpi: u32,
+    /// The client area the window said it would have.
+    announced: [i32; 2],
+    /// The one it has.
+    inside: [i32; 2],
 }
 
 struct Probe {
@@ -55,7 +69,7 @@ struct Probe {
     texture: egui::TextureHandle,
     frame: u32,
     /// The changes of the scale, until they are over; the rest begins at `ready_at`.
-    scales: Option<JoinHandle<Vec<[i32; 2]>>>,
+    scalings: Option<JoinHandle<Vec<Scaling>>>,
     ready_at: Option<u32>,
     asked_at: Option<Instant>,
     lost_at: Option<u32>,
@@ -85,7 +99,7 @@ impl Probe {
                 egui::TextureOptions::NEAREST,
             ),
             frame: 0,
-            scales: None,
+            scalings: None,
             ready_at: None,
             asked_at: None,
             lost_at: None,
@@ -114,11 +128,11 @@ impl eframe::App for Probe {
         frame.wgpu_render_state = None;
         self.frame += 1;
         if self.frame == 1 {
-            self.scales = Some(change_the_scale_of_an_empty_window(frame));
+            self.scalings = Some(change_the_scale(frame));
         }
         // Not joined before it is over: it waits for this thread to answer messages.
-        if let Some(scales) = self.scales.take_if(|scales| scales.is_finished()) {
-            self.record.lock().unwrap().sizes = scales.join().expect("no window to scale");
+        if let Some(scalings) = self.scalings.take_if(|scalings| scalings.is_finished()) {
+            self.record.lock().unwrap().scalings = scalings.join().expect("no window to scale");
             self.ready_at = Some(self.frame);
             #[cfg(target_os = "windows")]
             leave_come_back_and_click(frame);
@@ -237,6 +251,22 @@ impl Window {
         [area.right, area.bottom]
     }
 
+    /// How much its title bar and its borders take of it at a scale.
+    fn frame_at(self, dpi: u32) -> [i32; 2] {
+        use winapi::um::winuser::{
+            AdjustWindowRectExForDpi, GetWindowLongW, GWL_EXSTYLE, GWL_STYLE,
+        };
+
+        let mut frame = NOWHERE;
+        // SAFETY: the window exists, and so does `frame`.
+        let done = unsafe {
+            let style = |which| GetWindowLongW(self.0 as _, which).cast_unsigned();
+            AdjustWindowRectExForDpi(&raw mut frame, style(GWL_STYLE), 0, style(GWL_EXSTYLE), dpi)
+        };
+        assert_ne!(done, 0, "no frame at {dpi} dpi");
+        [frame.right - frame.left, frame.bottom - frame.top]
+    }
+
     /// Gives it another size, borders included, and returns the one it had. It never
     /// gets smaller than its title bar, and then has no client area.
     fn resize(self, [width, height]: [i32; 2]) -> [i32; 2] {
@@ -264,59 +294,79 @@ const NOWHERE: winapi::shared::windef::RECT = winapi::shared::windef::RECT {
     bottom: 0,
 };
 
-/// What Windows 11 sends a window that comes back after it was minimized while the
-/// scale of the screen changed: the new scale first, while the window has no client
-/// area yet. Then the way back, so that the rest of the test has the scale it had.
+/// What Windows sends a window whose scale changes: how large will it be, and then the
+/// new scale with a place for this size. The last scale is the one the window had, so
+/// that the rest of the test has it too.
+///
+/// Windows 11 does not leave the window alone in between. One that comes back after it
+/// was minimized has no client area yet when the new scale arrives (`BUG-53`), and one
+/// that was dragged to another screen and pushed back got the size it had divided by the
+/// scale, and again with every turn (`BUG-57`).
 ///
 /// In a thread of its own, because that is how these messages arrive: between two
 /// frames and not inside one.
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
-fn change_the_scale_of_an_empty_window(frame: &eframe::Frame) -> JoinHandle<Vec<[i32; 2]>> {
-    use winapi::shared::windef::RECT;
-    use winapi::um::winuser::{
-        GetDpiForWindow, SendMessageW, USER_DEFAULT_SCREEN_DPI, WM_DPICHANGED,
-    };
+fn change_the_scale(frame: &eframe::Frame) -> JoinHandle<Vec<Scaling>> {
+    use winapi::shared::windef::{RECT, SIZE};
+    use winapi::um::winuser::{GetDpiForWindow, SendMessageW, WM_DPICHANGED, WM_GETDPISCALEDSIZE};
 
     let window = Window::of(frame);
     std::thread::spawn(move || {
-        // Where Windows would like to have it. winit takes only the place from this.
-        let place = RECT {
-            left: 100,
-            top: 100,
-            right: 900,
-            bottom: 700,
-        };
         // SAFETY: the window exists until this thread is over.
-        let dpi = unsafe { GetDpiForWindow(window.0 as _) };
-        let mut sizes = Vec::new();
-        for dpi in [dpi * 3 / 2, dpi] {
-            window.resize([0, 0]);
-            assert!(window.inside().contains(&0), "{:?}", window.inside());
-            let both = dpi as usize * 0x1_0001;
-            // SAFETY: as above, and `place` outlives the message that points to it:
-            // this returns when the message has been answered.
-            unsafe {
-                SendMessageW(
-                    window.0 as _,
-                    WM_DPICHANGED,
-                    both,
-                    &raw const place as isize,
-                )
-            };
-            sizes.push(
-                window
-                    .inside()
-                    .map(|side| side * USER_DEFAULT_SCREEN_DPI / dpi.cast_signed()),
-            );
-        }
-        sizes
+        let own = unsafe { GetDpiForWindow(window.0 as _) };
+        let empty = [0, 0];
+        let wrong = [250, 150];
+        let changes = [
+            (own * 3 / 2, empty),
+            (own, empty),
+            (own * 5 / 4, wrong),
+            (own * 7 / 4, wrong),
+            (own * 3 / 2, wrong),
+            (own, wrong),
+        ];
+        changes
+            .map(|(dpi, meanwhile)| {
+                let mut whole = SIZE { cx: 0, cy: 0 };
+                let mut place = RECT {
+                    left: 100,
+                    top: 100,
+                    ..NOWHERE
+                };
+                // SAFETY: as above, and `whole` and `place` outlive the messages that
+                // point to them: `SendMessageW` returns when a message has been answered.
+                unsafe {
+                    SendMessageW(
+                        window.0 as _,
+                        WM_GETDPISCALEDSIZE,
+                        dpi as usize,
+                        &raw mut whole as isize,
+                    );
+                    window.resize(meanwhile);
+                    assert_eq!(window.inside().contains(&0), meanwhile == empty);
+                    place.right = place.left + whole.cx;
+                    place.bottom = place.top + whole.cy;
+                    SendMessageW(
+                        window.0 as _,
+                        WM_DPICHANGED,
+                        dpi as usize * 0x1_0001,
+                        &raw const place as isize,
+                    );
+                }
+                let [across, down] = window.frame_at(dpi);
+                Scaling {
+                    dpi,
+                    announced: [whole.cx - across, whole.cy - down],
+                    inside: window.inside(),
+                }
+            })
+            .into()
     })
 }
 
 /// Only Windows has the question.
 #[cfg(not(target_os = "windows"))]
-fn change_the_scale_of_an_empty_window(_: &eframe::Frame) -> JoinHandle<Vec<[i32; 2]>> {
+fn change_the_scale(_: &eframe::Frame) -> JoinHandle<Vec<Scaling>> {
     std::thread::spawn(Vec::new)
 }
 
@@ -436,7 +486,7 @@ fn run(refusals: usize) -> (eframe::Result<()>, Record) {
         "AgamemLock test window",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_inner_size([320.0, 200.0])
+                .with_inner_size(INSIDE.map(f32::from))
                 .with_resizable(false),
             wgpu_options,
             event_loop_builder: Some(Box::new(|builder| {
@@ -470,11 +520,18 @@ fn a_lost_graphics_device_is_replaced_in_the_same_window() {
         let (outcome, record) = run(refusals);
         outcome.expect("the window closed with an error");
         if cfg!(target_os = "windows") {
-            assert_eq!(
-                record.sizes,
-                [[320, 200]; 2],
-                "a window that was empty while the scale changed has another size"
-            );
+            assert_eq!(record.scalings.len(), 6);
+            for scaling in &record.scalings {
+                let dpi = scaling.dpi.cast_signed();
+                // Rounded to whole pixels, half of one up.
+                let expected = INSIDE.map(|side| (i32::from(side) * dpi * 2 + 96) / 192);
+                assert_eq!(
+                    (scaling.announced, scaling.inside),
+                    (expected, expected),
+                    "a window has another size once its scale has changed: {:?}",
+                    record.scalings
+                );
+            }
             assert_eq!(
                 record.clicks.len(),
                 1,

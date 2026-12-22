@@ -853,6 +853,15 @@ and the backup password in it, and the lock screen says that no file was saved
 or opened; Windows' window stays until somebody closes it, and what is chosen in
 it by then goes nowhere.
 
+**Nor does the menu of the window, or moving it** (`SEC-05`). While the menu that a
+right click on the title bar opens is up, or [Move] is chosen in it, Windows hands
+out the messages from a loop of its own, and `winit` wakes for a time in its own
+loop alone. So nothing due by the clock came: the countdown and the clipboard clear
+waited until somebody closed the menu. The session hook now sets a Windows timer
+when such a loop begins (`WM_ENTERMENULOOP`, `WM_ENTERSIZEMOVE`), has a frame run
+once a second for as long as it lasts, and stops the timer with it. The menu itself
+stays open over the lock screen, and is Windows' own.
+
 **Sleep and hibernation.** Nothing hooks the power messages; two existing
 paths cover a machine that sleeps with the vault open. Waking to the Windows
 sign-in screen is a session lock, so `WTS_SESSION_LOCK` locks the vault as
@@ -2586,7 +2595,9 @@ hooks are: the session window procedure (`security::session_lock`), which chains
 every message, and on a session lock or the end of the session records it and has
 one frame run at once (§6.3);
 `SetWindowDisplayAffinity` and the DWM transitions attribute, each set once
-(retried once a frame only until the exclusion takes). None runs on a timer. The
+(retried once a frame only until the exclusion takes). One runs on a timer, once a
+second: the first, and only while the window's menu is open or the window is being
+moved (`SEC-05`, §6.3). The
 `request_discard` calls (a window's sizing pass, a step's focus, a password
 reveal, a deferred lock, `settle_pass`) re-run a pass inside the same frame and
 present nothing extra.
@@ -2676,14 +2687,27 @@ frame has been shown an error is final, as it was (`BUG-21`, §3).
 window with this renderer, removes the device under it, and compares the pixels
 before and after; and once more while the window has no client area.
 
-**A window that comes back has its size** (`BUG-53`). A laptop put on its dock, a
-monitor plugged in or taken away, or a setting changes the scale Windows draws at,
-and a window is told with `WM_DPICHANGED`. One that was minimised meanwhile hears it
-on its way back, and on Windows 11 that is before it has a client area again. `winit`
-works the new size out from the present one, so out of nothing: the window came back
-as a title bar alone, and as its size is fixed nobody could make it larger. Windows 10
-restores the window first. The vendored `winit` is patched (§13) to remember the last
-size that was not empty. `ui::device_loss` sends a real window the same messages.
+**A window has its size at every scale** (`BUG-53`, `BUG-57`). A laptop put on its
+dock, a monitor plugged in or taken away, a window dragged to another screen, or a
+setting changes the scale Windows draws at, and the window is told with
+`WM_DPICHANGED`. `winit` works the new size out from the one the window has at that
+moment, and Windows 11 made that wrong in two ways. As the size of this window is
+fixed, nobody could put it right by hand:
+
+* A window that was minimised meanwhile hears of the scale on its way back, before it
+  has a client area again. It came back as a title bar alone (`BUG-53`).
+* A window that is dragged hears of it before it is moved. `winit` took the place
+  Windows had chosen for one on the wrong screen and pushed the window back. Windows
+  then gave it the old scale again and divided its size by the change, and so on. From
+  100 to 150 % the window ended up at two thirds of its size, and it grew with every
+  way back, to 3093 pixels across in the end (`BUG-57`).
+
+Windows 10 restores or moves the window first, and there only the rounding added up, a
+pixel or two at a time. The vendored `winit` is patched (§13): it remembers the size it
+was asked for, in points, and works every other one out from that; it tells Windows
+this size when it asks, which it does before the change (`WM_GETDPISCALEDSIZE`); and it
+leaves the window where Windows then puts it, under the cursor and on the screen that
+has the scale. `ui::device_loss` sends a real window the same messages.
 
 **The evidence run.** By hand on Windows (there is no workflow for it since
 2026-12-14): the trace is built in the `frame-evidence` profile (release
@@ -3268,8 +3292,8 @@ crates.io** (every file was compared with the published packages on 2026-12-21).
 patches: the swap chain is configured again only when its size has changed, so
 that activating the window does not flash, and a lost graphics device is replaced
 instead of ending the process (`BUG-26`, §12). `winit` has two as well: a pointer
-that has come back to where it was is reported (`BUG-46`), and a window without a
-client area gets its last size when the scale changes (`BUG-53`, both §12). `wgpu-hal`
+that has come back to where it was is reported (`BUG-46`), and a window keeps the size
+it was asked to have when the scale changes (`BUG-53`, `BUG-57`, all §12). `wgpu-hal`
 has one expression, which keeps a table of samplers in cached memory (`BUG-50`, §12).
 `.cargo/config.toml`, "LOCAL PATCHES", says what each one does, how it is marked
 in the source, and how to carry it over to a new version. Re-vendoring undoes a
@@ -3277,7 +3301,7 @@ patch without a word, so a test fails when one is lost:
 `release::n1_file_dialogs_never_add_to_windows_recent_items`,
 `release::the_painter_keeps_its_two_local_patches`,
 `release::a_pointer_that_comes_back_is_reported_again`,
-`release::a_window_never_takes_its_size_from_an_empty_one` and
+`release::a_window_keeps_its_size_when_the_scale_changes` and
 `release::a_software_renderer_finds_its_samplers_in_cached_memory`. The swap-chain
 patch had been in the tree with neither a description nor a test (`CI-05`).
 
@@ -3663,7 +3687,7 @@ no `tests/` directory. The kinds:
 | Stress / adversarial | `src/stress/*`, `*_stress.rs` | hostile inputs, hostile filesystems, counter mutation, the unlock matrix |
 | Allocator probe | `stress::alloc_probe` | a test-only global allocator recording the largest single allocation, so a decode bound is measured rather than argued |
 | Old files | `stress::old_files`, `backup::restore`, `backup::secure_exchange` | a vault, a full backup and an `.agasec` file that the source of the tag `v4.0.0` wrote open and hold what was put into them. The files (`src/stress/testdata/`) are never regenerated: every other test reads what the code beside it wrote a moment earlier, so a change to both halves of a format passes all of them and opens no existing vault |
-| Real window | `ui::device_loss` | opens a window with the renderer the application ships with, removes its graphics device and compares the pixels before and after (`BUG-26`); before that it changes the scale while the window is empty (`BUG-53`) and clicks without a move (`BUG-46`). One test, because a process can have one event loop. It runs on `windows-latest`; elsewhere it is `#[ignore]`d and run by hand under a virtual display |
+| Real window | `ui::device_loss` | opens a window with the renderer the application ships with, removes its graphics device and compares the pixels before and after (`BUG-26`); before that it changes the scale while the window is empty (`BUG-53`) or has a wrong size (`BUG-57`), and clicks without a move (`BUG-46`). One test, because a process can have one event loop. It runs on `windows-latest`; elsewhere it is `#[ignore]`d and run by hand under a virtual display |
 | Scanner / pin tests | `src/docs.rs`, `src/release.rs`, `main_window`'s shortcut tests, `the_exit_code_map_is_a_stable_contract` | tie a document or a table to the constant it restates |
 
 The stress suites are two-tiered: a **gate** tier at fixed seeds and bounded
@@ -3865,8 +3889,12 @@ with an emulated TPM 2.0 (`swtpm`). All are virtual machines without a graphics 
 * **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
   letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
   a build without `BUG-47` saved none. On Windows 11 ARM64 a click was lost when the
-  machine stood still for over a second, which is how `BUG-54` was found; the fix, and
-  those of `BUG-55` and `BUG-56`, have been checked by the suite alone.
+  machine stood still for over a second, which is how `BUG-54` was found. That fix and
+  the one of `BUG-55` were tried in the program under Wine, not on Windows, beside a
+  build without them. Stopped for a second in the middle of a click, it picked the
+  note. Closed twice at once, with `Alt+F4` or `Ctrl+Q` held down, or twice while it
+  was minimised, it asked and kept the edit. The other build did neither. `BUG-56` has
+  been checked by the suite alone.
 * **Fonts** (§12): a note in Japanese is readable in the Japanese interface with
   the face each of the three Windows brings (`BUG-45`).
 * **Typing in Japanese** (§12), with Microsoft's input method: words composed,

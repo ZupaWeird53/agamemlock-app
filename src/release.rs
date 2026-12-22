@@ -609,27 +609,39 @@ fn a_pointer_that_comes_back_is_reported_again() {
     );
 }
 
-/// `BUG-53`: the vendored `winit` still remembers the size of a window that has no
-/// client area at the moment (`.cargo/config.toml`, "LOCAL PATCHES").
+/// `BUG-53`, `BUG-57`: the vendored `winit` still works the size of a window out from the
+/// one it was asked to have, tells Windows this size before the scale changes, and does
+/// not push the window back to the screen it comes from (`.cargo/config.toml`, "LOCAL
+/// PATCHES").
 ///
-/// Without that, a window that was minimized while the scale of the screen changed
-/// comes back on Windows 11 as a title bar alone, and this one cannot be made larger.
-/// `ui::device_loss` asks a real window on Windows; this holds everywhere.
+/// Without that, Windows 11 leaves a title bar alone of a window that was minimized while
+/// the scale of the screen changed, and one that is dragged to a screen with another
+/// scale becomes too small, and larger with every way back. Neither can be mended by
+/// hand. `ui::device_loss` asks a real window on Windows; this holds everywhere.
 #[test]
-fn a_window_never_takes_its_size_from_an_empty_one() {
+fn a_window_keeps_its_size_when_the_scale_changes() {
     let lock = read("Cargo.lock").replace("\r\n", "\n");
     assert!(
         lock.contains("name = \"winit\"\nversion = \"0.30.13\"\n"),
-        "winit is no longer 0.30.13: re-apply the BUG-53 patch to the new vendored \
-         version, if it still needs it, and point this test at it"
+        "winit is no longer 0.30.13: re-apply the BUG-53 and BUG-57 patches to the new \
+         vendored version, if it still needs them, and point this test at it"
     );
-    let path = "vendor/winit-0.30.13/src/platform_impl/windows/event_loop.rs";
-    let source = read(path).replace("\r\n", "\n");
+    let windows = "vendor/winit-0.30.13/src/platform_impl/windows";
+    let path = format!("{windows}/event_loop.rs");
+    let source = read(&path).replace("\r\n", "\n");
     for (message, needle) in [
-        ("WM_SIZE", "w.last_inner_size = physical_size;"),
+        ("WM_SIZE", "w.remember_inner_size(physical_size.into());"),
+        (
+            "WM_GETDPISCALEDSIZE",
+            "window_state.inner_size_at(dpi_to_scale_factor(dpi))",
+        ),
         (
             "WM_DPICHANGED",
-            "userdata.window_state_lock().last_inner_size",
+            "window_state.inner_size_at(new_scale_factor)",
+        ),
+        (
+            "WM_DPICHANGED",
+            "MonitorFromRect(&suggested_rect, MONITOR_DEFAULTTONEAREST)",
         ),
     ] {
         let answer = source
@@ -639,9 +651,14 @@ fn a_window_never_takes_its_size_from_an_empty_one() {
             .unwrap_or_else(|| panic!("{path} no longer answers {message}"));
         assert!(
             answer.contains(needle),
-            "{path} has lost the BUG-53 patch in its answer to {message}"
+            "{path} has lost a local patch in its answer to {message}: {needle}"
         );
     }
+    let path = format!("{windows}/window.rs");
+    assert!(
+        read(&path).contains("self.window_state_lock().remember_inner_size(size);"),
+        "{path} has lost the BUG-57 patch"
+    );
 }
 
 /// `BUG-50`: the vendored `wgpu-hal` still keeps the table a shader looks its sampler

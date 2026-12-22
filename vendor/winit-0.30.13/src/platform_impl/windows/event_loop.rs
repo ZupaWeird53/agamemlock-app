@@ -18,11 +18,11 @@ use crate::utils::Lazy;
 
 use windows_sys::Win32::Devices::HumanInterfaceDevice::MOUSE_MOVE_RELATIVE;
 use windows_sys::Win32::Foundation::{
-    GetLastError, FALSE, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_FAILED, WPARAM,
+    GetLastError, FALSE, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WAIT_FAILED, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, RedrawWindow, ScreenToClient,
-    ValidateRect, MONITORINFO, MONITOR_DEFAULTTONULL, RDW_INTERNALPAINT, SC_SCREENSAVE,
+    GetMonitorInfoW, MonitorFromRect, RedrawWindow, ScreenToClient, ValidateRect, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, RDW_INTERNALPAINT, SC_SCREENSAVE,
 };
 use windows_sys::Win32::System::Ole::RevokeDragDrop;
 use windows_sys::Win32::System::Threading::{
@@ -52,15 +52,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SIZE_MAXIMIZED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WHEEL_DELTA, WINDOWPOS,
     WMSZ_BOTTOM, WMSZ_BOTTOMLEFT, WMSZ_BOTTOMRIGHT, WMSZ_LEFT, WMSZ_RIGHT, WMSZ_TOP, WMSZ_TOPLEFT,
     WMSZ_TOPRIGHT, WM_CAPTURECHANGED, WM_CLOSE, WM_CREATE, WM_DESTROY, WM_DPICHANGED,
-    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
-    WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WM_KEYDOWN,
-    WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MENUCHAR, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCACTIVATE, WM_NCCALCSIZE,
-    WM_NCCREATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_PAINT, WM_POINTERDOWN, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE,
-    WM_SIZE, WM_SIZING, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TOUCH, WM_WINDOWPOSCHANGED,
-    WM_WINDOWPOSCHANGING, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_OVERLAPPED, WS_POPUP, WS_VISIBLE,
+    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_GETDPISCALEDSIZE, WM_GETMINMAXINFO, WM_IME_COMPOSITION,
+    WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_INPUT,
+    WM_INPUT_DEVICE_CHANGE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MENUCHAR, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_PAINT,
+    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SIZING, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_TOUCH, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_OVERLAPPED, WS_POPUP,
+    WS_VISIBLE,
 };
 
 use crate::dpi::{PhysicalPosition, PhysicalSize};
@@ -1413,9 +1414,9 @@ unsafe fn public_window_callback_inner(
                     let maximized = wparam == SIZE_MAXIMIZED as usize;
                     w.set_window_flags_in_place(|f| f.set(WindowFlags::MAXIMIZED, maximized));
                 }
-                // AgamemLock patch (BUG-53): `WM_DPICHANGED` may need it.
-                if physical_size.width != 0 && physical_size.height != 0 {
-                    w.last_inner_size = physical_size;
+                // AgamemLock patch (BUG-53, BUG-57): the user may have chosen it.
+                if w.window_flags().contains(WindowFlags::RESIZABLE) {
+                    w.remember_inner_size(physical_size.into());
                 }
             }
             userdata.send_event(event);
@@ -2219,6 +2220,32 @@ unsafe fn public_window_callback_inner(
             result = ProcResult::Value(0);
         },
 
+        // AgamemLock patch (BUG-57): before `WM_DPICHANGED` Windows asks how large the window
+        // will be at the new scale, and then suggests a place for this size: under the cursor
+        // when the window is dragged, and on the monitor that has the scale. Without an answer
+        // it scales the frame like the rest, which comes out a few pixels off, and suggests a
+        // place for a size that the window does not get.
+        WM_GETDPISCALEDSIZE => {
+            let dpi = wparam as u32;
+            let (window_flags, inner_size) = {
+                let window_state = userdata.window_state_lock();
+                (window_state.window_flags, window_state.inner_size_at(dpi_to_scale_factor(dpi)))
+            };
+            let outer_rect = inner_size.and_then(|size| {
+                let (right, bottom) = (size.width as i32, size.height as i32);
+                let inner_rect = RECT { left: 0, top: 0, right, bottom };
+                window_flags.adjust_rect_for_dpi(window, inner_rect, Some(dpi)).ok()
+            });
+            result = match outer_rect {
+                Some(rect) => {
+                    let (cx, cy) = (rect.right - rect.left, rect.bottom - rect.top);
+                    unsafe { *(lparam as *mut SIZE) = SIZE { cx, cy } };
+                    ProcResult::Value(1)
+                },
+                None => ProcResult::DefWindowProc(wparam),
+            };
+        },
+
         // Only sent on Windows 8.1 or newer. On Windows 7 and older user has to log out to change
         // DPI, therefore all applications are closed while DPI is changing.
         WM_DPICHANGED => {
@@ -2232,7 +2259,8 @@ unsafe fn public_window_callback_inner(
             let new_scale_factor = dpi_to_scale_factor(new_dpi_x);
             let old_scale_factor: f64;
 
-            let (allow_resize, window_flags) = {
+            // AgamemLock patch (BUG-53, BUG-57): and the size the window is to have.
+            let (allow_resize, window_flags, inner_size) = {
                 let mut window_state = userdata.window_state_lock();
                 old_scale_factor = window_state.scale_factor;
                 window_state.scale_factor = new_scale_factor;
@@ -2245,7 +2273,9 @@ unsafe fn public_window_callback_inner(
                 let allow_resize = window_state.fullscreen.is_none()
                     && !window_state.window_flags().contains(WindowFlags::MAXIMIZED);
 
-                (allow_resize, window_state.window_flags)
+                let inner_size = window_state.inner_size_at(new_scale_factor);
+
+                (allow_resize, window_state.window_flags, inner_size)
             };
 
             // New size as suggested by Windows.
@@ -2275,25 +2305,20 @@ unsafe fn public_window_callback_inner(
                 (old_physical_inner_rect.right - old_physical_inner_rect.left) as u32,
                 (old_physical_inner_rect.bottom - old_physical_inner_rect.top) as u32,
             );
-            // AgamemLock patch (BUG-53): when the scale has changed while the window was
-            // minimized, Windows 11 sends this message before it gives the window its client
-            // area back. The new size was worked out from an empty one, and the window came
-            // back as a title bar with nothing under it.
-            let old_physical_inner_size =
-                if old_physical_inner_size.width == 0 || old_physical_inner_size.height == 0 {
-                    userdata.window_state_lock().last_inner_size
-                } else {
-                    old_physical_inner_size
-                };
 
             // `allow_resize` prevents us from re-applying DPI adjustment to the restored size after
             // exiting fullscreen (the restored size is already DPI adjusted).
             let new_physical_inner_size = match allow_resize {
                 // We calculate our own size because the default suggested rect doesn't do a great
                 // job of preserving the window's logical size.
-                true => old_physical_inner_size
-                    .to_logical::<f64>(old_scale_factor)
-                    .to_physical::<u32>(new_scale_factor),
+                // AgamemLock patch (BUG-53, BUG-57): not from the client area there is, unless no
+                // size is known. A window that was minimized while the scale changed has none yet
+                // on Windows 11, and came back as a title bar with nothing under it.
+                true => inner_size.unwrap_or_else(|| {
+                    old_physical_inner_size
+                        .to_logical::<f64>(old_scale_factor)
+                        .to_physical::<u32>(new_scale_factor)
+                }),
                 false => old_physical_inner_size,
             };
 
@@ -2352,10 +2377,12 @@ unsafe fn public_window_callback_inner(
                             as f64
                             / (suggested_rect.right - suggested_rect.left) as f64;
 
+                        // AgamemLock patch (BUG-57): rounded. Cut off, it moved a window of the
+                        // very size that was suggested by a pixel.
                         (cursor_pos.x
                             - (suggested_cursor_horizontal_ratio
                                 * (conservative_rect.right - conservative_rect.left) as f64)
-                                as i32)
+                                .round() as i32)
                             - conservative_rect.left
                     };
                     conservative_rect.left += bias;
@@ -2364,9 +2391,14 @@ unsafe fn public_window_callback_inner(
 
                 // Check to see if the new window rect is on the monitor with the new DPI factor.
                 // If it isn't, offset the window so that it is.
-                let new_dpi_monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) };
+                // AgamemLock patch (BUG-57): the monitor of the suggested place, not that of the
+                // window. Windows 11 sends this message before it moves the window, which is
+                // still on the monitor it comes from: it was pushed back there, given the old
+                // scale again, and ended up with another size each time.
+                let new_dpi_monitor =
+                    unsafe { MonitorFromRect(&suggested_rect, MONITOR_DEFAULTTONEAREST) };
                 let conservative_rect_monitor =
-                    unsafe { MonitorFromRect(&conservative_rect, MONITOR_DEFAULTTONULL) };
+                    unsafe { MonitorFromRect(&conservative_rect, MONITOR_DEFAULTTONEAREST) };
                 new_outer_rect = if conservative_rect_monitor == new_dpi_monitor {
                     conservative_rect
                 } else {

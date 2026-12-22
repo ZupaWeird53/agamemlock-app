@@ -237,6 +237,9 @@ impl Window {
         let scale_factor = self.scale_factor();
         let physical_size = size.to_physical::<u32>(scale_factor);
 
+        // AgamemLock patch (BUG-57).
+        self.window_state_lock().remember_inner_size(size);
+
         let window_flags = self.window_state_lock().window_flags;
         window_flags.set_size(self.hwnd(), physical_size);
 

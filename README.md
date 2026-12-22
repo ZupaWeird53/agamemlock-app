@@ -99,7 +99,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `security/crash_drill.rs` | Development builds only (feature `crash-drill`, refuses a release build): crashes on purpose for the manual WER dump check | `tick`, `Mode` |
 | `security/screenshot.rs` | Capture exclusion, applied while a vault whose setting is on is shown (`REL-04`) | `SetWindowDisplayAffinity` call site |
 | `security/single_instance.rs` | The SID-derived named mutex | `acquire`, `Acquisition` |
-| `security/session_lock.rs` | `M-16`, `BUG-27`: a Windows session lock (`Win+L`) seals the vault, and the end of the session saves, seals and closes — the triggers only | `watch_session_state`, `take_session_lock_signal`, `take_session_end_signal` |
+| `security/session_lock.rs` | `M-16`, `BUG-27`: a Windows session lock (`Win+L`) seals the vault, and the end of the session saves, seals and closes — the triggers only. `SEC-05`: keeps the clock going while the window's menu is open | `watch_session_state`, `take_session_lock_signal`, `take_session_end_signal` |
 | `security/app_window.rs` | `BUG-34`: which native window is the application's own, for the two modules that have to ask Windows about it | `remember`, `get` |
 | `platform/windows.rs` | Vault directory resolution, package detection | `GetCurrentPackageFamilyName` call site |
 | `platform/machine_store.rs` | DPAPI + registry for the machine-local counter | `RESTORE_ATTEMPTS_SUBKEY` |
@@ -195,7 +195,7 @@ symbol the call sites are in; the last column links to the section of
 | `DwmSetWindowAttribute` | Turning off the compositor's window transition animation once at start-up | `security::screenshot` | §12 |
 | `fileapi` / `winnt` share modes | The vault file lock and the wipe's share-mode handling | `vault::storage`, `security::wipe` | §4, §6.7 |
 | `GlobalAlloc` / `GlobalLock` / `GlobalUnlock` / `GlobalFree` | The clipboard blocks that carry the history and cloud exclusion formats | `security::clipboard` | §6.5 |
-| `WTSRegisterSessionNotification`, `SetWindowLongPtrW` | The Windows session lock (`Win+L`) and the end of the session seal the vault; both are seen by a hook on the window procedure | `security::session_lock` | §6.3 |
+| `WTSRegisterSessionNotification`, `SetWindowLongPtrW`, `SetTimer` | The Windows session lock (`Win+L`) and the end of the session seal the vault; both are seen by a hook on the window procedure. The timer runs only while the window's menu is open or the window is being moved | `security::session_lock` | §6.3 |
 
 `windows` 0.57.0 — features `Win32_Security_Cryptography`,
 `Win32_Storage_Packaging_Appx`, `Win32_System_ErrorReporting`,
