@@ -54,7 +54,8 @@ pub(crate) fn clear_undo_history(ctx: &egui::Context, id: egui::Id) {
 /// in its own password boxes. egui only says that the box holds a password, and
 /// `winit` does nothing with that on Windows: a master password typed right after a
 /// note in Japanese went into the input method, and nothing of it appeared in the
-/// box, which takes ASCII only.
+/// box, which takes ASCII only. A note that is not open for editing refuses it as
+/// well: what is typed there goes nowhere.
 ///
 /// Called after the widget has run. A pass whose output has no place for an input
 /// method makes `egui-winit` take it off the window, until another box asks for it.

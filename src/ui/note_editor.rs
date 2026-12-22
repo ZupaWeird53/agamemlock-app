@@ -1093,6 +1093,9 @@ fn render_view_mode(
             .interactive(!inert)
             .show(ui)
     });
+    // Nothing typed here goes anywhere, so no input method is asked for (`SEC-04`):
+    // with one on, its window came up over the note, and the hint below did not.
+    crate::ui::refuse_input_method(ui, &output.response);
 
     // The user typed into a note that is not open for editing.
     //
@@ -1262,9 +1265,10 @@ mod tests {
         })
     }
 
-    /// Types `text` into a main-window frame with the editor focused, and
-    /// reports whether the `[Edit]` hint was armed.
-    fn typing_in_view_mode_arms_the_hint(edit_mode: bool) -> bool {
+    /// Types into a main-window frame with the editor focused, and reports
+    /// whether the `[Edit]` hint was armed and whether the frame asked for an
+    /// input method.
+    fn typing_in_a_note(edit_mode: bool) -> (bool, bool) {
         use crate::app::{App, AppScreen};
         const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
@@ -1284,8 +1288,8 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let _ =
-                crate::app::settled(ctx.run_ui(input, |ui| crate::ui::main_window::show(ui, app)));
+            crate::app::settled(ctx.run_ui(input, |ui| crate::ui::main_window::show(ui, app)))
+                .platform_output
         };
 
         frame(&mut app, Vec::new());
@@ -1303,9 +1307,9 @@ mod tests {
             &mut app,
             vec![egui::Event::PointerMoved(pos), button(true), button(false)],
         );
-        frame(&mut app, vec![egui::Event::Text("X".to_owned())]);
+        let output = frame(&mut app, vec![egui::Event::Text("X".to_owned())]);
 
-        app.edit_hint_active()
+        (app.edit_hint_active(), output.ime.is_some())
     }
 
     /// Typing into a read-only note goes nowhere — view mode binds the widget to
@@ -1313,14 +1317,23 @@ mod tests {
     /// lights up instead of leaving the user typing into a void.
     #[test]
     fn typing_into_a_read_only_note_arms_the_edit_hint() {
-        assert!(typing_in_view_mode_arms_the_hint(false));
+        assert!(typing_in_a_note(false).0);
     }
 
     /// In edit mode the keystroke lands in the note, so there is nothing to
     /// hint at.
     #[test]
     fn typing_in_edit_mode_does_not_arm_the_hint() {
-        assert!(!typing_in_view_mode_arms_the_hint(true));
+        assert!(!typing_in_a_note(true).0);
+    }
+
+    /// An input method is for a note that is open for editing (`SEC-04`). With one
+    /// on in view mode its window came up, no key arrived here as text, and the
+    /// hint above stayed dark.
+    #[test]
+    fn only_a_note_open_for_editing_asks_for_an_input_method() {
+        assert!(!typing_in_a_note(false).1);
+        assert!(typing_in_a_note(true).1);
     }
 
     /// A note that fits the panel must not reserve or draw a scrollbar.
