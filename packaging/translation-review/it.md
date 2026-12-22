@@ -198,7 +198,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 627 keys
+## The catalogue — 628 keys
 
 From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -428,6 +428,7 @@ From `src/i18n/en.rs` and `src/i18n/it.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Salvato |
 | `status_tag_names_saved` | Tag names saved. | Nomi delle etichette salvati. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Modifiche non salvate: salva prima con Ctrl+S, o il backup non le includerà. |
+| `status_unsaved_before_send` | Unsaved changes: save with Ctrl+S first, or the file will not include them. | Modifiche non salvate: salva prima con Ctrl+S, o il file non le includerà. |
 | `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Modifiche non salvate: salva prima con Ctrl+S, o il ripristino le scarterà. |
 | `common_passwords_mismatch` | Passwords do not match. | Le password non coincidono. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Cassaforte ripristinata. Inserisci la nuova password. |

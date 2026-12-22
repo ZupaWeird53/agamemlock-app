@@ -270,6 +270,7 @@ pub static ES: Catalogue = Catalogue {
     status_saved: "Guardado",
     status_tag_names_saved: "Nombres de etiquetas guardados.",
     status_unsaved_before_backup: "Cambios sin guardar: guarda antes con Ctrl+S o la copia no los incluirá.",
+    status_unsaved_before_send: "Cambios sin guardar: guarda antes con Ctrl+S o el archivo no los incluirá.",
     status_unsaved_before_restore: "Cambios sin guardar: guarda antes con Ctrl+S o la restauración los descartará.",
     common_passwords_mismatch: "Las contraseñas no coinciden.",
     restore_done_enter_new: "Bóveda restaurada. Escribe tu contraseña nueva.",

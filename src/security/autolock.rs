@@ -16,32 +16,18 @@
 //! Settings (`AutoLockTimer::new_with_minutes`).
 //!
 //! On lock, `App` zeroizes all decrypted note data and returns to the lock
-//! screen, after one best-effort save of anything still in the editor.
+//! screen, after one best-effort save of anything still in the editor. An
+//! operation on the vault that is still running is not interrupted: the vault
+//! leaves the screen at the deadline and is torn down when that operation has
+//! ended (`App::lock_unattended`).
+//!
+//! What a password has opened on the lock screen waits there no longer than the
+//! default time either (`SEC-08`, `App::limit_the_wait_on_the_lock_screen`).
 
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
 pub const AUTO_LOCK_TIMEOUT: Duration = Duration::from_mins(15);
-
-/// `M-10` — how far past its deadline the auto-lock may be deferred behind a
-/// background operation that does **not** write.
-///
-/// The deferral itself is not new and is not a defect: an operation cannot be
-/// cancelled once it has started, and locking in the middle of one that is
-/// writing the vault contradicts §6.7 and §7.3 and leads to corruption. What was
-/// missing was a ceiling on the cases where that argument does not apply, and
-/// `jobs::Kind::writes` is what says which those are — today exactly one of the
-/// nine.
-///
-/// **Thirty seconds**, measured from the moment the countdown ran out rather
-/// than from the start of the job, so the quantity the bound controls is the one
-/// the user chose: how long past "15 minutes" a vault may still be open. The
-/// shortest auto-lock offered is one minute, so the worst overrun this permits
-/// is half of it; and the operation it bounds is one Argon2id derivation and a
-/// decode, which is under a second on a desk machine and a few seconds on the
-/// weakest ARM64 tablet the Store reaches. A job still running after thirty
-/// seconds is not a job about to finish.
-pub const MAX_LOCK_DEFERRAL: Duration = Duration::from_secs(30);
 
 /// Counts down from the moment the vault was unlocked.
 pub struct AutoLockTimer {
@@ -87,35 +73,6 @@ impl AutoLockTimer {
     pub(crate) fn expired_for_test() -> Self {
         Self {
             started_at: Instant::now(),
-            timeout: Duration::ZERO,
-        }
-    }
-
-    /// How long the countdown has been past its deadline, saturating at zero
-    /// before it.
-    ///
-    /// `M-10`'s clock. The mirror of [`Self::time_until_lock`], and measured on
-    /// the same monotonic `Instant` for the same reason: a bound an attacker
-    /// could widen by changing the system clock would not be a bound. Reading it
-    /// changes nothing — there is no operation on this timer that puts time back
-    /// on it.
-    #[must_use]
-    pub fn overdue_by(&self) -> Duration {
-        self.started_at.elapsed().saturating_sub(self.timeout)
-    }
-
-    /// A timer whose countdown ran out `overdue` ago.
-    ///
-    /// Tests only, and it exists for the same reason [`Self::expired_for_test`]
-    /// does: `M-10`'s bound is thirty seconds of real time, and a test that
-    /// waited for it would be a test nobody runs.
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn overdue_for_test(overdue: Duration) -> Self {
-        Self {
-            started_at: Instant::now()
-                .checked_sub(overdue)
-                .unwrap_or_else(Instant::now),
             timeout: Duration::ZERO,
         }
     }

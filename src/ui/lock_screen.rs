@@ -1543,6 +1543,9 @@ pub(crate) struct HeldUnlock {
 /// not the live vault. The vault stays locked, the screen stays the lock screen,
 /// and the modal disables every control on it — so the password box cannot take
 /// a second attempt while this is up, exactly as it cannot while a job is out.
+///
+/// The answer is not waited for without a limit (`SEC-08`): the auto-lock's default
+/// time, or a Windows session that locks, declines for whoever does not answer.
 fn hold_the_unlock_for_a_confirmation(
     app: &mut crate::app::App,
     opened: crate::jobs::Opened,
@@ -1550,6 +1553,7 @@ fn hold_the_unlock_for_a_confirmation(
 ) {
     app.lock_error.clear();
     app.held_unlock = Some(Box::new(HeldUnlock { opened, charged }));
+    app.limit_the_wait_on_the_lock_screen();
     app.open_dialog(crate::app::ActiveDialog::PromoteInterruptedSave);
 }
 
@@ -1635,7 +1639,10 @@ fn confirm_the_promotion(app: &mut crate::app::App) {
 /// promotion and cannot finish it still keeps its charge, in its own words: there
 /// the user asked for the promotion and the filesystem refused, which is a
 /// different fact from the user declining to ask.
-fn decline_the_promotion(app: &mut crate::app::App) {
+///
+/// [`crate::app::App::lock`] comes here as well (`SEC-08`): a question that nobody
+/// answered ends as this one does, with the charge given back.
+pub(crate) fn decline_the_promotion(app: &mut crate::app::App) {
     let Some(held) = app.held_unlock.take() else {
         return;
     };

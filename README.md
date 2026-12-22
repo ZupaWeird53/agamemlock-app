@@ -93,7 +93,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `security/wipe.rs` | The panic wipe | `execute_vault_wipe`, `begin_vault_destruction` |
 | `security/password.rs` | The password policy, and the one input rule every password goes through (GUI and decryptor) | `MIN_PASSWORD_LEN`, `MIN_LONG_PASSWORD_LEN`, `MAX_RUN`, `validate`, `check`, `normalize_input`, `MAX_PASSWORD_INPUT` |
 | `security/clipboard.rs` | Copy channel and auto-clear, and the recovery code's direct, fail-closed write | `CLIPBOARD_CLEAR_AFTER`, `write_recovery_code` |
-| `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer`, `MAX_LOCK_DEFERRAL` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
+| `security/autolock.rs` | The auto-lock countdown | `AutoLockTimer` (the choices offered are `ui::dialogs::AUTOLOCK_OPTIONS`) |
 | `security/memlock.rs` | `VirtualLock` / `VirtualUnlock` | `lock_memory`, `unlock_memory` |
 | `security/crash_guard.rs` | `PRIV-01`: crash reports without secrets — the panic-path wipe, the registered key buffers excluded from Windows Error Reporting, and no heap in a report | `install`, `register_owner`, `turn`, `register_secret`, `CrashWipe` |
 | `security/crash_drill.rs` | Development builds only (feature `crash-drill`, refuses a release build): crashes on purpose for the manual WER dump check | `tick`, `Mode` |

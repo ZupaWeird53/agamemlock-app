@@ -131,27 +131,26 @@ fn a_worker_that_panics_mid_job_still_reaches_the_teardown() {
 }
 
 /// **Forced, on one thread.** The auto-lock countdown expiring in the same frame
-/// as a Lock press, with a job out: the countdown defers (a job is out), the
-/// press takes the vault off the screen, and when the job lands exactly one
-/// teardown runs.
+/// as a Lock press, with a job out: `logic` runs first, so the countdown takes the
+/// vault off the screen, the press finds no main window, and when the job lands
+/// exactly one teardown runs.
 #[test]
 fn auto_lock_and_a_press_in_the_same_frame_tear_down_once() {
     let (ctx, mut app, dir) = unlocked("s3_autolock_and_press");
     let (tx, rx) = std::sync::mpsc::channel::<Outcome>();
     app.pending = Some(Pending::for_test(Kind::Backup, rx));
     app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
-    let _ = painted(&ctx, &mut app, vec![ctrl_l()]);
-    assert!(
-        !app.lock_if_countdown_elapsed(),
-        "the countdown must defer to the job"
-    );
+    assert!(app.lock_if_countdown_elapsed());
     assert_eq!(app.screen, crate::app::AppScreen::Locking);
+    let _ = painted(&ctx, &mut app, vec![ctrl_l()]);
+    assert_eq!(app.screen, crate::app::AppScreen::Locking);
+    assert!(app.pending.is_some(), "the job was let go");
     tx.send(Outcome::Backup(Ok(()))).unwrap();
     let _ = painted(&ctx, &mut app, Vec::new());
     assert_eq!(app.screen, crate::app::AppScreen::Lock);
     assert!(app.lock_error.is_empty(), "{}", app.lock_error);
-    // `logic` asks the countdown only on the main screen with a vault open, so
-    // no second teardown can follow.
+    // `logic` asks the countdown only while something is open, so no second
+    // teardown can follow.
     assert!(app.vault.is_none());
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
@@ -247,16 +246,12 @@ fn lock_call_sites() -> (Vec<String>, Vec<String>) {
 /// either fails this test until someone decides which one it should use.
 ///
 /// * `App::lock` tears down **now**. It is right where no job can be out
-///   (`request_lock`'s own no-job branch, the deferred completion, the auto-lock
-///   after its own job check, `cmd_lock_with_save` after its), and where the job
-///   has already been collected (`finish_restore_vault`, an outcome handler).
-/// * **Two callers can tear down with a job still running, and both are
-///   deliberate.** The second is `M-10`'s bound, and it is the narrow one: the
-///   auto-lock abandons a job whose `jobs::Kind::writes` is `false` once the
-///   countdown is `MAX_LOCK_DEFERRAL` past its deadline. Two of the ten kinds
-///   answer `false`, the gate is asserted below, and a job that writes defers
-///   the lock for as long as it takes — which is the rule, not a gap.
-/// * **The panic wipe is the other, and the older.** This list used to justify
+///   (`request_lock`'s own no-job branch, the deferred completion,
+///   `lock_unattended` and `cmd_lock_with_save` after their own job checks), and
+///   where the job has already been collected (`finish_restore_vault`, an outcome
+///   handler).
+/// * **One caller can tear down with a job still running, the panic wipe, and it
+///   is deliberate.** This list used to justify
 ///   it as "the panic wipe, which exits". That was not a reason and it was not true
 ///   enough: exiting does not stop a write that lands *before* the exit, and a
 ///   password change or a restore still deriving on its worker wrote a complete
@@ -272,15 +267,11 @@ fn lock_call_sites() -> (Vec<String>, Vec<String>) {
 ///   in that directory and makes one already inside a filesystem call undo
 ///   itself, and the wipe sweeps the directory once more after the key
 ///   deletions. See `security::wipe::execute_vault_wipe`.
-/// * `App::request_lock` is the Lock a person asks for: the Lock item and
-///   Ctrl+L through `cmd_lock_with_save`, "Lock anyway" after a failed save, and
-///   — since `M-16` — a Windows session lock, which is the one trigger that
-///   uses **both** entry points. With no job out it tears down immediately like
-///   the countdown; with one out it goes through `request_lock`, because
-///   somebody has pressed `Win+L` and walked away and the vault must leave the
-///   screen at once rather than waiting with it on display. Its own
-///   `pending.is_some()` check is what chooses, and it is checked below with
-///   the others.
+/// * `App::request_lock` is every lock that can find a job out: the Lock item and
+///   Ctrl+L through `cmd_lock_with_save`, "Lock anyway" after a failed save, the `✕`
+///   over an operation (`handle_close_requested`, `BUG-61`), and `lock_unattended`,
+///   which the auto-lock and a Windows session lock share. The vault leaves the
+///   screen at once and the teardown waits for the job, whatever kind it is.
 /// * `App::close_if_session_ending` (`BUG-27`) uses both as well, one after the
 ///   other: Windows is waiting for an answer, so with a job out it asks for the
 ///   deferred lock and waits for the job itself. It tears down only once none is
@@ -296,8 +287,7 @@ fn every_lock_call_site_uses_the_right_entry_point() {
         [
             "app.rs::close_if_session_ending",
             "app.rs::complete_deferred_lock",
-            "app.rs::lock_if_countdown_elapsed",
-            "app.rs::lock_if_session_locked",
+            "app.rs::lock_unattended",
             "app.rs::request_lock",
             "security/wipe.rs::execute_vault_wipe",
             "ui/main_window.rs::cmd_lock_with_save",
@@ -309,8 +299,9 @@ fn every_lock_call_site_uses_the_right_entry_point() {
         request,
         [
             "app.rs::close_if_session_ending",
-            "app.rs::lock_if_session_locked",
+            "app.rs::lock_unattended",
             "ui/main_window.rs::cmd_lock_with_save",
+            "ui/main_window.rs::handle_close_requested",
             "ui/main_window.rs::render_dialogs",
         ],
         "a new caller of the deferred lock"
@@ -337,21 +328,7 @@ fn every_lock_call_site_uses_the_right_entry_point() {
             "pending.is_some()",
             "self.lock()",
         ),
-        // `M-10`: the countdown's check is `self.busy()` rather than
-        // `pending.is_some()`, because it needs the *kind* as well as the
-        // presence — see the `writes()` assertions below.
-        (
-            app,
-            "lock_if_countdown_elapsed",
-            "self.busy()",
-            "self.lock()",
-        ),
-        (
-            app,
-            "lock_if_session_locked",
-            "pending.is_some()",
-            "self.lock()",
-        ),
+        (app, "lock_unattended", "pending.is_some()", "self.lock()"),
         // The check that counts is the one after the wait, not the one that asks
         // for the deferred lock before it.
         (
@@ -386,84 +363,6 @@ fn every_lock_call_site_uses_the_right_entry_point() {
         .collect();
     assert_eq!(callers.len(), 1, "{callers:?}");
     assert!(body_of(app, "poll_pending_job").contains("self.pending.take()"));
-}
-
-/// `M-10` — the auto-lock may abandon a live job, and this is what gates it.
-///
-/// Its own test rather than another paragraph of
-/// [`every_lock_call_site_uses_the_right_entry_point`], because it asks a
-/// different question: that one is "which entry point does each caller use",
-/// this one is "what must be true before the countdown is allowed to tear down
-/// over a job at all".
-///
-/// Read off the body in order: the job's kind is consulted, `jobs::Kind::writes`
-/// decides, the bound is the named constant, and only then is there a teardown.
-/// A bound applied without the classification, or applied to a job that writes,
-/// is the corruption §6.7 and §7.3 forbid — and it would compile and pass every
-/// other test in this file.
-#[test]
-fn the_bounded_deferral_is_gated_on_the_write_classification() {
-    let app = include_str!("../app.rs");
-    let body_of = |source: &'static str, func: &str| -> String {
-        let lines = production_lines(source);
-        let start = lines
-            .iter()
-            .position(|l| l.contains(&format!("fn {func}(")))
-            .unwrap_or_else(|| panic!("{func} not found"));
-        let indent = lines[start].len() - lines[start].trim_start().len();
-        let close = format!("{}}}", " ".repeat(indent));
-        let len = lines[start + 1..].iter().position(|l| *l == close).unwrap();
-        lines[start..=start + 1 + len].join("\n")
-    };
-
-    // Comments stripped first: this function's prose names the constant and the
-    // classification several lines before the code does, and a scanner that read
-    // the prose would be asserting the order of an explanation.
-    let countdown: String = body_of(app, "lock_if_countdown_elapsed")
-        .lines()
-        .map(|line| line.split("//").next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    let writes = countdown
-        .find("kind.writes()")
-        .expect("the auto-lock's bound is no longer gated on jobs::Kind::writes");
-    let bound = countdown
-        .find("MAX_LOCK_DEFERRAL")
-        .expect("the auto-lock's deferral bound is no longer the named constant");
-    let teardown = countdown.find("self.lock()").expect("no teardown");
-    assert!(
-        writes < bound,
-        "the deferral bound is applied before the write classification is \
-         consulted, so a writing job could be interrupted"
-    );
-    assert!(
-        bound < teardown,
-        "the auto-lock tears down before it has measured the deferral"
-    );
-
-    // …and the classification itself is still an exhaustive,
-    // one-answer-per-variant match rather than anything that could answer for a
-    // variant nobody has looked at.
-    // `jobs::tests::the_write_classification_cannot_answer_for_a_variant_nobody_looked_at`
-    // is the full pin; this is the half that belongs beside the lock machine.
-    assert!(
-        include_str!("../jobs.rs").contains("pub fn writes(self) -> bool {"),
-        "jobs::Kind::writes is gone, and with it the only thing that keeps a \
-         bounded deferral away from an operation that writes"
-    );
-
-    // The lock a person asks for is deliberately **not** bounded: the vault
-    // leaves the screen on the frame they press it, so what waits is a teardown
-    // nobody is looking at. Nothing in `request_lock` may consult either.
-    let requested = body_of(app, "request_lock");
-    for needle in ["writes()", "MAX_LOCK_DEFERRAL", "overdue_by"] {
-        assert!(
-            !requested.contains(needle),
-            "`request_lock` consults {needle}: the bound belongs to the \
-             auto-lock, which is the deferral `M-10` is about"
-        );
-    }
 }
 
 // ── A second real process ────────────────────────────────────────────────────

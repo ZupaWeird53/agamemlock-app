@@ -2557,3 +2557,551 @@ fn a_finger_held_down_copies_from_the_menu_of_the_text() {
     );
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
+
+// ── The last check before the release: leaving, and locks with a job out ─────
+
+/// One frame as eframe runs it, with the `✕` pressed in it or not: a window on the
+/// screen runs both halves of the application, a minimised one `App::logic` alone.
+/// Returns what it asked of the window.
+fn window_frame(
+    ctx: &egui::Context,
+    app: &mut crate::app::App,
+    close: bool,
+    minimized: bool,
+) -> Vec<egui::ViewportCommand> {
+    let viewport = egui::ViewportInfo {
+        events: close
+            .then_some(egui::ViewportEvent::Close)
+            .into_iter()
+            .collect(),
+        minimized: Some(minimized),
+        ..Default::default()
+    };
+    let mut input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::Vec2::new(599.0, 414.0),
+        )),
+        viewports: std::iter::once((egui::ViewportId::ROOT, viewport)).collect(),
+        focused: !minimized,
+        ..Default::default()
+    };
+    eframe::App::raw_input_hook(app, ctx, &mut input);
+    let mut frame = eframe::Frame::_new_kittest();
+    if minimized {
+        return ctx
+            .run_logic(&input, |ctx| eframe::App::logic(app, ctx, &mut frame))
+            .viewport_commands
+            .remove(&egui::ViewportId::ROOT)
+            .unwrap_or_default();
+    }
+    let output = crate::app::settled(ctx.run_ui(input, |ui| {
+        eframe::App::logic(app, ui.ctx(), &mut frame);
+        eframe::App::ui(app, ui, &mut frame);
+    }));
+    output.viewport_output[&egui::ViewportId::ROOT]
+        .commands
+        .clone()
+}
+
+/// Whether an operation is still out. Not for ever: an outcome that nobody takes in has
+/// to fail the test, not hang it.
+fn still_out(app: &crate::app::App, since: std::time::Instant) -> bool {
+    assert!(
+        since.elapsed() < std::time::Duration::from_mins(1),
+        "nobody took in what the operation had found"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    app.pending.is_some()
+}
+
+/// Lets `secs` seconds pass over the question that is on the screen.
+fn the_question_is_read_for(app: &mut crate::app::App, secs: f32) {
+    let shown = app
+        .quit_question
+        .as_mut()
+        .and_then(|question| question.shown.as_mut())
+        .expect("no question is on the screen");
+    *shown = shown
+        .checked_sub(std::time::Duration::from_secs_f32(secs))
+        .expect("this machine has been up for longer than that");
+}
+
+/// `BUG-60`: Ctrl+S is what the question names first, and it can fail. The reason
+/// takes the question's place in the status bar, and the next Ctrl+Q still counted as
+/// the answer to a question that was gone: it closed the window over the edits.
+#[test]
+fn a_save_that_failed_ends_the_question_about_leaving() {
+    use egui::ViewportCommand::Close;
+
+    let ctrl = egui::Modifiers::CTRL;
+    for in_one_frame in [false, true] {
+        let (ctx, mut app, dir) = unlocked("quit_after_a_failed_save");
+        edit_the_first_note(&mut app, "nowhere to go");
+        // The session's file lock first, as in the tests above.
+        drop(app.take_vault_file_lock());
+        std::fs::remove_file(dir.join(VAULT_FILE)).unwrap();
+
+        let save = press(egui::Key::S, ctrl);
+        let quit = press(egui::Key::Q, ctrl);
+        assert!(!all_at_once(&ctx, &mut app, vec![quit.clone()]).contains(&Close));
+        assert_eq!(app.status_message, t().status_unsaved_quit);
+        the_question_is_read_for(&mut app, 2.0);
+        let commands = if in_one_frame {
+            all_at_once(&ctx, &mut app, vec![save, quit])
+        } else {
+            all_at_once(&ctx, &mut app, vec![save]);
+            assert_ne!(app.status_message, t().status_unsaved_quit);
+            all_at_once(&ctx, &mut app, vec![quit])
+        };
+        assert!(
+            !commands.contains(&Close),
+            "the window closed over a save that had just failed"
+        );
+        assert!(app.has_unsaved_changes() && !app.quit_confirmed);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// …and so does anything else that leaves nobody able to read it: another message in
+/// the status bar, and a window minimised since. Its text goes with it, and the next
+/// press asks again.
+#[test]
+fn a_question_that_cannot_be_read_any_more_is_asked_again() {
+    use egui::ViewportCommand::CancelClose;
+
+    for minimised in [false, true] {
+        let (ctx, mut app, dir) = unlocked("question_out_of_sight");
+        edit_the_first_note(&mut app, "still unsaved");
+        assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+        assert_eq!(app.status_message, t().status_unsaved_quit);
+        window_frame(&ctx, &mut app, false, false);
+        the_question_is_read_for(&mut app, 2.0);
+
+        if minimised {
+            window_frame(&ctx, &mut app, false, true);
+            assert!(app.status_message.is_empty(), "{}", app.status_message);
+        } else {
+            app.set_status_for(t().status_unsaved_before_backup, 5.0);
+            window_frame(&ctx, &mut app, false, false);
+            assert_eq!(app.status_message, t().status_unsaved_before_backup);
+        }
+        assert!(
+            window_frame(&ctx, &mut app, true, false).contains(&CancelClose),
+            "minimised: {minimised}: the answer to a question nobody could see"
+        );
+        assert_eq!(app.status_message, t().status_unsaved_quit);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// A backup of the vault that is open, on its way to `dest`.
+fn a_backup_job(app: &crate::app::App, dest: &std::path::Path) -> crate::jobs::Job {
+    crate::jobs::Job::Backup {
+        payload: Box::new(fixture_a_payload()),
+        vault_uuid: app.vault_uuid.unwrap(),
+        vault_name: app.vault_name.clone(),
+        password: zeroize::Zeroizing::new(BACKUP_PW.to_owned()),
+        recovery_code: crate::crypto::recovery_code::RecoveryCode::generate().unwrap(),
+        dest: dest.to_owned(),
+    }
+}
+
+/// `BUG-61`: the `✕` pressed over an operation on the vault waits for it, as a lock
+/// does, and then closes the window. It used to end the program at once: the backup
+/// somebody had just made was nowhere, and nothing had said so.
+#[test]
+fn the_close_button_waits_for_the_operation_on_the_vault() {
+    use egui::ViewportCommand::{CancelClose, Close};
+
+    for minimized in [false, true] {
+        let (ctx, mut app, dir) = unlocked("close_over_a_backup");
+        let dest = dir.parent().unwrap().join("made.agamemlock");
+        let job = a_backup_job(&app, &dest);
+        app.pending = Some(crate::jobs::spawn(&ctx, job, None));
+
+        let commands = window_frame(&ctx, &mut app, true, minimized);
+        assert!(
+            commands.contains(&CancelClose),
+            "minimised: {minimized}: the window closed over the backup"
+        );
+        assert_eq!(app.screen, crate::app::AppScreen::Locking);
+
+        let mut commands = Vec::new();
+        let since = std::time::Instant::now();
+        while still_out(&app, since) {
+            assert!(!commands.contains(&Close), "closed before the backup ended");
+            commands = window_frame(&ctx, &mut app, false, minimized);
+        }
+        assert!(
+            commands.contains(&Close),
+            "minimised: {minimized}: the window stayed: {}",
+            app.lock_error
+        );
+        assert!(dest.exists(), "there is no backup");
+        assert!(app.vault.is_none(), "the vault was left open");
+        assert!(!window_frame(&ctx, &mut app, true, minimized).contains(&CancelClose));
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// …if it went well. Otherwise the window stays, in front, with what went wrong.
+#[test]
+fn a_window_that_was_to_close_says_what_went_wrong() {
+    use egui::ViewportCommand::{CancelClose, Close, Focus, Minimized};
+
+    for minimized in [false, true] {
+        let (ctx, mut app, dir) = unlocked("close_over_a_failure");
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Backup,
+            rx,
+        ));
+        assert!(window_frame(&ctx, &mut app, true, minimized).contains(&CancelClose));
+        tx.send(crate::jobs::Outcome::Backup(Err("the disk is full".into())))
+            .unwrap();
+        let commands = window_frame(&ctx, &mut app, false, minimized);
+        assert!(!commands.contains(&Close), "closed over a failure");
+        assert!(commands.contains(&Focus));
+        assert_eq!(commands.contains(&Minimized(false)), minimized);
+        assert_eq!(app.screen, crate::app::AppScreen::Lock);
+        assert!(
+            app.lock_error.contains("the disk is full"),
+            "{}",
+            app.lock_error
+        );
+        // Told, the user leaves with one press.
+        assert!(!window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// …and it need not be waited for: a press after the screen that says so could be read
+/// closes the window at once, a double click does not (`BUG-55`).
+#[test]
+fn a_second_press_does_not_wait_for_the_operation() {
+    use egui::ViewportCommand::CancelClose;
+
+    let (ctx, mut app, dir) = unlocked("close_at_once");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.pending = Some(crate::jobs::Pending::for_test(
+        crate::jobs::Kind::Backup,
+        rx,
+    ));
+    let refused =
+        |app: &mut crate::app::App| window_frame(&ctx, app, true, false).contains(&CancelClose);
+    assert!(refused(&mut app));
+    assert!(refused(&mut app), "the second click of a double click");
+    window_frame(&ctx, &mut app, false, false);
+    the_question_is_read_for(&mut app, 0.6);
+    assert!(refused(&mut app), "after 0.6 seconds");
+    window_frame(&ctx, &mut app, false, false);
+    the_question_is_read_for(&mut app, 30.0);
+    assert!(!refused(&mut app), "it can be left whenever that is wanted");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …unless a text would go with it. A lock over an operation saves the edits after
+/// it: the `✕` waits for that as well, however often it is pressed. The question about
+/// them used to be asked on a screen that did not show it.
+#[test]
+fn the_close_button_waits_for_the_edits_a_lock_is_to_save() {
+    use egui::ViewportCommand::{CancelClose, Close};
+
+    let (ctx, mut app, dir) = unlocked("close_over_a_lock");
+    edit_the_first_note(&mut app, "typed before the lock");
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pending = Some(crate::jobs::Pending::for_test(
+        crate::jobs::Kind::Backup,
+        rx,
+    ));
+    cmd_lock_with_save(&mut app);
+    for _ in 0..3 {
+        assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+        window_frame(&ctx, &mut app, false, false);
+        the_question_is_read_for(&mut app, 2.0);
+    }
+    assert!(app.has_unsaved_changes() && !app.quit_confirmed);
+
+    tx.send(crate::jobs::Outcome::Backup(Ok(()))).unwrap();
+    assert!(window_frame(&ctx, &mut app, false, false).contains(&Close));
+    assert_eq!(note_on_disk(&dir, PASS).1, "typed before the lock");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …but not for an operation that hangs: nothing can be saved while it is out, and a
+/// window has to close some time.
+#[test]
+fn an_operation_that_hangs_does_not_keep_the_window_for_ever() {
+    use egui::ViewportCommand::CancelClose;
+
+    let (ctx, mut app, dir) = unlocked("close_over_a_hang");
+    edit_the_first_note(&mut app, "cannot be saved");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.pending = Some(crate::jobs::Pending::for_test(
+        crate::jobs::Kind::EnableTpm,
+        rx,
+    ));
+    app.request_lock(true);
+    assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+    window_frame(&ctx, &mut app, false, false);
+    the_question_is_read_for(&mut app, 25.0);
+    assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+    window_frame(&ctx, &mut app, false, false);
+    the_question_is_read_for(&mut app, 31.0);
+    assert!(!window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-26`: a window that eframe has given up saves the edits on its way out, and it
+/// waits for an operation that is out before it does (F-01). A password change that
+/// ended after that save found the vault written once more under the old password.
+#[test]
+fn the_way_out_waits_for_the_operation_before_it_saves() {
+    let (_ctx, mut app, dir) = unlocked("exit_over_an_operation");
+    edit_the_first_note(&mut app, "typed before the window went");
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pending = Some(crate::jobs::Pending::for_test(
+        crate::jobs::Kind::Backup,
+        rx,
+    ));
+    let before = note_on_disk(&dir, PASS);
+    let disk = dir.clone();
+    let worker = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let saved_meanwhile = note_on_disk(&disk, PASS) != before;
+        tx.send(crate::jobs::Outcome::Backup(Ok(()))).unwrap();
+        saved_meanwhile
+    });
+    eframe::App::on_exit(&mut app);
+    assert!(!worker.join().unwrap(), "saved with the operation out");
+    assert_eq!(note_on_disk(&dir, PASS).1, "typed before the window went");
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// …and text the user has chosen to leave behind is left behind.
+#[test]
+fn edits_given_up_are_not_saved_by_the_wait_for_an_operation() {
+    use egui::ViewportCommand::{CancelClose, Close};
+
+    let (ctx, mut app, dir) = unlocked("close_over_a_job_and_edits");
+    let before = note_on_disk(&dir, PASS);
+    edit_the_first_note(&mut app, "thrown away on purpose");
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pending = Some(crate::jobs::Pending::for_test(
+        crate::jobs::Kind::Backup,
+        rx,
+    ));
+    assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+    assert_eq!(
+        app.screen,
+        crate::app::AppScreen::Main,
+        "the question first"
+    );
+    window_frame(&ctx, &mut app, false, false);
+    the_question_is_read_for(&mut app, 2.0);
+    assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
+    assert_eq!(app.screen, crate::app::AppScreen::Locking);
+
+    tx.send(crate::jobs::Outcome::Backup(Ok(()))).unwrap();
+    assert!(window_frame(&ctx, &mut app, false, false).contains(&Close));
+    assert_eq!(note_on_disk(&dir, PASS), before);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `BUG-62`: Exchange → Send with unsaved edits is refused, as a backup is. The file
+/// holds the note as it was saved last: the sender read one text and the recipient
+/// got another, and nothing said so.
+#[test]
+fn a_note_with_unsaved_edits_is_not_sent() {
+    let (_ctx, mut app, dir) = unlocked("send_over_edits");
+    edit_the_first_note(&mut app, "the text on the screen");
+    apply_topbar_action(&mut app, TopbarAction::Send);
+    assert_eq!(app.active_dialog, ActiveDialog::None);
+    assert_eq!(app.status_message, t().status_unsaved_before_send);
+
+    cmd_save(&mut app);
+    apply_topbar_action(&mut app, TopbarAction::Send);
+    assert_eq!(app.active_dialog, ActiveDialog::SecureSend);
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// `SEC-07`: `Win+L` while the password is still being checked. There was no vault to
+/// seal yet, so the event was spent, and the vault opened a second later in a session
+/// that was locked: it stood open until the auto-lock.
+#[test]
+fn win_l_reaches_a_vault_that_is_still_opening() {
+    for minimized in [false, true] {
+        let dir = crate::platform::redirect_vault_dir("win_l_while_opening");
+        std::fs::write(dir.join(VAULT_FILE), &fixtures().a).unwrap();
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        let _ = painted(&ctx, &mut app);
+        pass_str().clone_into(&mut app.password_input);
+        crate::stress::recovery::click_button(&ctx, &mut app, "Open vault");
+        assert!(app.busy_with(crate::jobs::Kind::Unlock));
+
+        crate::security::session_lock::signal_session_lock_for_test();
+        let since = std::time::Instant::now();
+        while still_out(&app, since) {
+            window_frame(&ctx, &mut app, false, minimized);
+            assert_ne!(app.screen, crate::app::AppScreen::Main, "it was on screen");
+        }
+        assert_eq!(app.screen, crate::app::AppScreen::Lock);
+        assert!(
+            app.vault.is_none(),
+            "minimised: {minimized}: a vault is open in a locked session"
+        );
+        assert!(app.lock_error.is_empty(), "{}", app.lock_error);
+        assert_eq!(app.failed_attempts, 0);
+
+        // The event is spent now: the next unlock is one.
+        click_open_vault(&ctx, &mut app, pass_str());
+        window_frame(&ctx, &mut app, false, minimized);
+        assert_eq!(app.screen, crate::app::AppScreen::Main);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// `SEC-07`: a minimised window runs `App::logic` alone, and what a job had found was
+/// taken in by `App::ui`. A job that ended there stayed out for the locks: they waited
+/// for it until somebody opened the window, however long after the auto-lock was due.
+#[test]
+fn a_job_that_ended_unseen_does_not_hold_up_the_locks() {
+    for win_l in [false, true] {
+        let (ctx, mut app, dir) = unlocked("job_ended_unseen");
+        edit_the_first_note(&mut app, "typed, and the window minimised");
+        window_frame(&ctx, &mut app, false, false);
+        assert!(app.edit_mode);
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Backup,
+            rx,
+        ));
+        tx.send(crate::jobs::Outcome::Backup(Ok(()))).unwrap();
+        window_frame(&ctx, &mut app, false, true);
+        assert!(app.vault.is_some(), "locked before it was time");
+
+        if win_l {
+            crate::security::session_lock::signal_session_lock_for_test();
+        } else {
+            app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
+        }
+        window_frame(&ctx, &mut app, false, true);
+        assert!(
+            app.vault.is_none(),
+            "Win+L: {win_l}: the vault is still open"
+        );
+        assert_eq!(app.screen, crate::app::AppScreen::Lock);
+        assert_eq!(
+            note_on_disk(&dir, PASS).1,
+            "typed, and the window minimised"
+        );
+        // …and egui's copies of the text went in the same frame, not whenever the
+        // window is shown again (`SEC-01`).
+        assert!(
+            !app.forget_text_edit_state,
+            "the undo history is still there"
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// `BUG-63`: an operation that is out when the auto-lock is due reports on the lock
+/// screen, as it does for the padlock and for `Win+L`. The countdown waited for it with
+/// the vault on the screen and then locked without a word: a backup that had failed
+/// looked like one that had not.
+#[test]
+fn the_auto_lock_says_what_became_of_the_operation() {
+    for outcome in [Ok(()), Err("the disk is full".to_owned())] {
+        let (ctx, mut app, dir) = unlocked("auto_lock_over_a_backup");
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.pending = Some(crate::jobs::Pending::for_test(
+            crate::jobs::Kind::Backup,
+            rx,
+        ));
+        app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
+        window_frame(&ctx, &mut app, false, false);
+        assert_eq!(app.screen, crate::app::AppScreen::Locking);
+        assert!(app.vault.is_some(), "torn down with a job out");
+        assert_nothing_from_the_vault("due", &painted(&ctx, &mut app));
+
+        let failed = outcome.is_err();
+        tx.send(crate::jobs::Outcome::Backup(outcome)).unwrap();
+        window_frame(&ctx, &mut app, false, false);
+        assert_eq!(app.screen, crate::app::AppScreen::Lock);
+        assert!(app.vault.is_none());
+        if failed {
+            assert!(
+                app.lock_error.contains("the disk is full"),
+                "{}",
+                app.lock_error
+            );
+        } else {
+            assert_eq!(app.lock_notice, t().backup_created_notice);
+            assert!(app.lock_error.is_empty(), "{}", app.lock_error);
+        }
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// `SEC-08`: a backup that has been opened on the lock screen waits there for a new
+/// password, decrypted, and nothing ended the wait: neither `Win+L` nor any time.
+/// Whoever came to the computer could give the vault in it a password of their own.
+#[test]
+fn an_opened_backup_does_not_wait_on_the_lock_screen_for_ever() {
+    for win_l in [false, true] {
+        let dir = crate::platform::redirect_vault_dir("opened_backup_waits");
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        // The countdown of the last session, long over.
+        app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
+        finish_open_backup(&mut app, Ok(Box::new(fixture_a_payload())));
+        window_frame(&ctx, &mut app, false, true);
+        assert!(app.restore_payload.is_some(), "it has to wait for a while");
+        assert_eq!(app.active_dialog, ActiveDialog::RestoreNewPassword);
+
+        if win_l {
+            crate::security::session_lock::signal_session_lock_for_test();
+        } else {
+            app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
+        }
+        window_frame(&ctx, &mut app, false, true);
+        assert!(
+            app.restore_payload.is_none(),
+            "Win+L: {win_l}: it still waits"
+        );
+        assert_eq!(app.active_dialog, ActiveDialog::None);
+        assert_eq!(app.screen, crate::app::AppScreen::Lock);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+/// `SEC-07`: another program can be holding the clipboard at the moment of a lock. The
+/// next try used to wait for the end of the copy's thirty seconds, because the lock came
+/// after the check that plans it; and in a minimised window nothing else came sooner.
+#[test]
+fn a_clipboard_that_could_not_be_cleared_at_the_lock_is_tried_again_at_once() {
+    let (ctx, mut app, dir) = unlocked("clear_after_the_lock");
+    window_frame(&ctx, &mut app, false, false);
+    // Never written, so a clipboard that can be read holds something else and is left
+    // alone. Where the tests run there is mostly none to read, and that is the case
+    // under test.
+    app.clipboard_clear = Some(crate::security::clipboard::PendingClear::for_text(
+        "a copy out of the vault",
+    ));
+    let soonest = std::sync::Arc::new(std::sync::Mutex::new(None::<std::time::Duration>));
+    let seen = std::sync::Arc::clone(&soonest);
+    ctx.set_request_repaint_callback(move |info| {
+        let mut soonest = seen.lock().unwrap();
+        *soonest = Some(soonest.map_or(info.delay, |delay| delay.min(info.delay)));
+    });
+    app.autolock = crate::security::autolock::AutoLockTimer::expired_for_test();
+    window_frame(&ctx, &mut app, false, true);
+    assert_eq!(app.screen, crate::app::AppScreen::Lock);
+    if app.clipboard_clear.is_some() {
+        let soonest = soonest.lock().unwrap().expect("no frame is coming");
+        assert!(soonest <= std::time::Duration::from_secs(1), "{soonest:?}");
+    }
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}

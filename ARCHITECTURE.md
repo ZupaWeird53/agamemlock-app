@@ -224,7 +224,8 @@ timer does not.
 them (§6.3). Two ends have nobody to ask and save them the way a lock does,
 through `App::save_edits_unattended`: the end of the Windows session (`BUG-27`,
 §6.3), and a window eframe gives up on because no graphics device can be made
-for it (`BUG-26`, §12), which reaches `App::on_exit`.
+for it (`BUG-26`, §12), which reaches `App::on_exit`. Both wait for an operation on
+the vault that is still running, 3 seconds at the most (`App::wait_for_the_job`).
 
 The release profile is `panic = "abort"`, so destructors do not run on a panic.
 What runs instead is one panic hook (`security::crash_guard`, `PRIV-01`): it
@@ -656,6 +657,10 @@ One encrypted note sent to a specific person with no shared password.
   on its metadata before reading any more (`MAX_EXCHANGE_FILE_BYTES` = 1 MiB);
   the read itself is bounded too, so a file that grows after the check is
   refused, not read whole.
+* **What is sent is what was saved** (`BUG-62`). With unsaved edits in the editor
+  Send is refused, as a backup is (`status_unsaved_before_send`): the file holds the
+  note as it was saved last, so the sender read one text on the screen and the
+  recipient got another, and nothing said so.
 * **The note has a wire type of its own.** The plaintext is
   `secure_exchange::ExchangeNote` — `id`, `title`, `content`, `created_at`,
   `modified_at`, fixint bincode — not the vault's `Note`, so a field added to
@@ -887,33 +892,45 @@ sleep, so a deadline that passed while the machine slept locks the vault on the
 first frame after waking. Both are Windows behaviour no test here can produce;
 the hand-run Windows test pass checks them on a real machine.
 
-**No operation that writes may be interrupted by a lock** (`M-10`): a lock
-landing inside one leads to corruption and no operation can be cancelled once
-started. So a job in flight defers the lock — the vault leaves the screen at
-once (`App::request_lock`) and the teardown waits for the outcome.
-`jobs::Kind::writes` answers which jobs write, one arm per variant and no
-wildcard, so an eleventh kind does not compile until somebody has decided.
-**Today eight of the ten write and two do not:**
+**No operation is interrupted by a lock.** One that writes would leave the vault
+half changed, and none can be cancelled once it has started. So with an operation
+running every lock is the same two steps (`App::request_lock`): the vault leaves the
+screen at once, and it is torn down when the operation has ended, however long that
+takes. The lock screen then says how it ended. That holds for the padlock and
+`Ctrl+L`, for the countdown and `Win+L` (`App::lock_unattended`), and for the `✕`,
+which closes the window afterwards (§12). The countdown used to wait with the vault on
+the screen, which is why its wait had to be bounded (`M-10`), and then to lock without
+a word: a backup that had failed looked like one that had not (`BUG-63`). Pinned by
+`app::tests::the_auto_lock_hides_the_vault_and_waits_for_the_job` for every kind of
+job and by `stress::lock_machine::every_lock_call_site_uses_the_right_entry_point`.
 
-| Job | Writes? | What is written, and when |
-|---|---|---|
-| `Unlock` | **yes** | The counter trailer, charged into the vault file *before* the job is spawned and put back by the outcome. The body is a derivation and a decode and touches no file — a lock between those two points would leave the counter charged for an attempt that was in fact succeeding |
-| `CreateVault` | **yes** | The new vault file |
-| `OpenBackup` | **yes** | The backup's own trailer and the machine-local Restore counter, both charged before the spawn and refunded or cleared by the outcome — the same bracket as `Unlock`, one layer over |
-| `RestoreVault` | **yes** | The new vault, and the safety copy of the one it replaces |
-| `Backup` | **yes** | The backup file |
-| `ChangePassword` | **yes** | The vault, re-encrypted |
-| `EnableTpm` | **yes** | The vault, and a TPM key created before it |
-| `DisableTpm` | **yes** | The vault, then a TPM key deleted and the orphan sweep |
-| `EnableCapture`, `DisableCapture` | **no** | Nothing. Each only proves the master password; nothing is charged before the spawn, and the setting is saved on the UI thread *after* the outcome (`REL-04`) |
+**All of it works in a minimised window** (`SEC-07`). eframe runs only `App::logic`
+there, never `App::ui`, and a wake that has been used does not come again. Three
+things were left to a frame that did not come until somebody opened the window:
 
-For the two that do not, the deferral is capped at **30 seconds past the
-countdown's deadline** (`autolock::MAX_LOCK_DEFERRAL`), measured from the
-deadline so the quantity bounded is the one the user chose. Past it the job is
-abandoned the way a closed window abandons one — its outcome is dropped and
-wiped — and what is lost is a toggle the user can ask for again. **A lock the
-user asks for is not bounded**: the vault is already off the screen, and
-bounding the teardown would abandon work for no gain.
+* **What an operation had found.** One that had ended still counted as running, so the
+  countdown and `Win+L` waited for it, and the vault stayed open for hours; a vault
+  that had been unlocked there had no countdown over it at all. `App::logic` now
+  applies the outcome itself, before the locks when no vault is open and right after
+  a lock that has to wait.
+* **egui's copies of the text boxes**, the undo history of the note among them
+  (`SEC-01`, §6.4).
+* **A clipboard clear that failed at the lock**, because another program was holding
+  the clipboard. The next try waited for the end of the copy's 30 seconds.
+
+And `Win+L` pressed while the password was still being checked found no vault to seal
+and was spent, so the vault opened a second later in a session that was locked. The
+event now waits until that operation has reported.
+
+**What a password has opened on the lock screen does not wait there for ever**
+(`SEC-08`). Two windows hold decrypted notes with no vault open: the question whether
+an interrupted save may take the vault's place (§7.1), and a restored backup that
+waits for its new password (§7.5). No countdown ran over either and `Win+L` passed
+them by. Whoever came to the computer an hour later could answer the first and be in
+the vault, or give the vault in the backup a password of their own. Both now have the
+auto-lock's default time, 15 minutes, and a session lock ends them as well: the
+question as [Cancel] does, with the attempt given back, the restore by closing its
+window.
 
 ### 6.4 Memory hygiene
 
@@ -966,7 +983,7 @@ Three rules now keep those copies away:
   carries the note and the session, as the body's does, so Ctrl+Z in one note's
   title can no longer bring back the title typed into another.
 * **A lock forgets every box.** `App::lock` sets `forget_text_edit_state`, and the
-  first frame after it (`App::show_current_screen`) drops every `TextEditState`
+  first frame after it (`App::forget_text_boxes_after_a_lock`) drops every `TextEditState`
   egui holds (`ui::forget_every_text_edit_state`): titles, search queries, contact
   names, caret positions. Pinned by
   `app::tests::a_lock_forgets_every_text_box_egui_remembers`.
@@ -2448,9 +2465,11 @@ measured at the full-area rectangle (the ignored
   its own; the open window's own trigger closes it.
 * **Lock and auto-lock** — `Ctrl+L`, the padlock, the countdown — close any
   window with its cleanup (`App::lock` wipes every buffer); nothing reopens after
-  unlock. Their in-flight-job behaviour is unchanged.
+  unlock. An operation that is running ends first, behind the screen that says so
+  (§6.3).
 * **Quit**: the application's own `✕` quits as it always does, behind the same
-  confirmation when there are unsaved edits.
+  confirmation when there are unsaved edits, and after an operation that is running
+  ("Closing the window", below).
 * **Copies** inside a window go only through egui's copy channel — except the
   recovery code's Copy (§5.3) — and the status line they write moves nothing.
 * **The recovery-code screen, while its box is unticked** (D7), refuses more:
@@ -2923,6 +2942,25 @@ that is minimised or behind another one comes to the front with the question. An
 was typed right before the close is in the note only when a frame has drawn it, so the
 close waits for the one after.
 
+**And only while it is there** (`BUG-60`). `Ctrl+S` is what the question names first,
+and a save can fail. The status bar then says why, in the question's place, and the
+next `Ctrl+Q` still counted as the answer: it closed the window over the edits that had
+just failed to be saved. Any other message ends the question now, and so does
+minimising the window, which takes the text with it.
+
+**An operation on the vault is waited for** (`BUG-61`,
+`main_window::may_leave_the_operation`). The `✕` used to end the program in the middle
+of a backup or of a change of the master password. The vault was whole (§7.3), but the
+backup somebody had just asked for was nowhere, and nothing had said so. Now the vault
+leaves the screen as for a lock (§6.3), and the window closes when the operation has
+ended. If it failed, or the edits after it could not be saved, or a restore asks about
+its safety copy, the window stays and comes to the front with that on the lock screen,
+and the next `✕` closes it. Nobody has to wait: a press after the screen could be read
+for a second closes at once, except over edits the lock has yet to save. Those are
+given up only for an operation that has not ended in 30 seconds (`OPERATION_HANGS`).
+An unlock, a new vault and a restore begun on the lock screen are not waited for: what
+they had not finished can be asked for again.
+
 **`✕` is not in the shortcut table above, and must not be added to it**: the
 table is pinned against `main_window::shortcuts`, and `✕` is a viewport event,
 not a binding the dispatcher contains.
@@ -2981,8 +3019,9 @@ unchanged where they are shown elsewhere (the lock screen, the dialogs).
 | Security notice | 5 s (`SECURITY_NOTICE_SECS`) — and every save failure, §7.3 |
 | Capture-exclusion retry | while wanted (§6.6): once a frame until it takes; 120 consecutive failures (≈2 s, the frames for them asked for) before anything is said |
 | Capture-exclusion release | 2 painted frames after it stops being wanted (`CAPTURE_RELEASE_FRAMES`) |
-| Auto-lock deferral ceiling | 30 s past the deadline (`MAX_LOCK_DEFERRAL`), and only for a job that does not write — §6.3 |
-| Job in flight at the end of a Windows session | waited for 3 s at the most (`SESSION_END_JOB_WAIT`) — §6.3 |
+| A question or an opened backup on the lock screen | 15 min, the auto-lock's default (`App::limit_the_wait_on_the_lock_screen`) — §6.3 |
+| `✕` over a running operation | a press closes at once from 1 s (`QUIT_QUESTION_READ`) after the screen that says so came up, from 30 s (`OPERATION_HANGS`) with edits still to be saved |
+| Job in flight at the end of a Windows session, or of a window that is given up | waited for 3 s at the most (`SESSION_END_JOB_WAIT`) — §6.3 |
 | Replacing a lost graphics device | at once, then every 500 ms, 60 attempts (`egui-wgpu`, `TRY_AGAIN_AFTER`, `ATTEMPTS`) |
 | Persistent indicator | **no timer** — see above |
 
@@ -4024,7 +4063,7 @@ at all.
 | `M-04` | Medium, **closed** | A failed capture exclusion raises one notice and a persistent indicator; the vault still opens (§6.6) |
 | `M-05` | Medium, **closed** | The startup self-test covers all six primitives, four of them with published vectors (§6.8) |
 | `M-14` | Medium, **closed** (option B) | The owner compares a local build of the tag against the CI artefact and records the result; reproducibility is not claimed (§13) |
-| `M-10` | Low, **closed** | The auto-lock deferral is bounded at 30 s only for a job that does not write (§6.3) |
+| `M-10` | Low, **closed** | An operation that is running does not keep the vault on the screen past the auto-lock (§6.3) |
 | `M-11` | Low, **accepted** (2026-12-14) | The vault's display name is stored in the clear in the header, so the lock screen can show it. It is no longer in the window title (`N2`) |
 | `M-16` | Low, **closed** | `Win+L` locks the vault, and the end of the session saves and seals it (`BUG-27`); console and remote disconnects are not wired (§6.3) |
 | `M-19` | Low, **closed** | A logo that will not decode leaves a working lock screen without one (§12) |

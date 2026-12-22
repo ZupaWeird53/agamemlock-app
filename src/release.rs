@@ -2703,9 +2703,6 @@ const TEST_ONLY_FILES: [&str; 23] = [
 ///   answer, and `#[cfg(test)]` on the function keeps it out of every build that
 ///   ships. `memlock`'s tests use it to pin that every locked buffer is a
 ///   registered secret until it is unlocked.
-/// * `security::autolock::overdue_for_test` — a countdown that ran out a given
-///   while ago. `M-10`'s bound is thirty seconds of real time, so a test that
-///   reached it by waiting would be a test nobody runs.
 /// * `security::single_instance::Acquisition::into_guard` — collapses the three
 ///   answers `acquire` returns into an `Option`, discarding *why* there is no
 ///   guard. What it opens is the one reading production code must never make:
@@ -2739,7 +2736,7 @@ const TEST_ONLY_FILES: [&str; 23] = [
 ///   user's place. The window itself needs a desktop and somebody at it; what it
 ///   opens is only the answer, and everything done with one is the production
 ///   `take_answer`.
-const TEST_ONLY_DOORS: [(&str, &str); 32] = [
+const TEST_ONLY_DOORS: [(&str, &str); 31] = [
     ("app.rs", "copied_text_of"),
     ("app.rs", "settle_pending_job"),
     ("app.rs", "settled"),
@@ -2765,7 +2762,6 @@ const TEST_ONLY_DOORS: [(&str, &str); 32] = [
     ("platform/mod.rs", "vault_dir_override"),
     ("security/autolock.rs", "AUTO_LOCK_TIMEOUT"),
     ("security/autolock.rs", "expired_for_test"),
-    ("security/autolock.rs", "overdue_for_test"),
     ("security/clipboard.rs", "exclusion_writes_on_this_thread"),
     (
         "security/clipboard.rs",

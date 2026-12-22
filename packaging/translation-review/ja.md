@@ -178,7 +178,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 627 keys
+## The catalogue — 628 keys
 
 From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -408,6 +408,7 @@ From `src/i18n/en.rs` and `src/i18n/ja.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | 保存しました |
 | `status_tag_names_saved` | Tag names saved. | タグ名を保存しました。 |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | 未保存の変更があります。先に Ctrl+S で保存しないとバックアップに含まれません。 |
+| `status_unsaved_before_send` | Unsaved changes: save with Ctrl+S first, or the file will not include them. | 未保存の変更があります。先に Ctrl+S で保存しないとファイルに含まれません。 |
 | `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | 未保存の変更があります。先に Ctrl+S で保存しないと、復元で失われます。 |
 | `common_passwords_mismatch` | Passwords do not match. | パスワードが一致しません。 |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | 保管庫を復元しました。新しいパスワードを入力してください。 |

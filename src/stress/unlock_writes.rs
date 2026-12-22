@@ -2347,6 +2347,51 @@ fn repeated_declines_change_nothing_and_cost_nothing() {
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
+/// `SEC-08`: a confirmation nobody answers ends with `Win+L`, or with the auto-lock's
+/// default time, as Cancel ends it. The unlock behind it holds a
+/// decrypted vault, and one click on [Confirm] is all it takes to be in.
+#[test]
+fn a_confirmation_nobody_answers_ends_as_declined() {
+    use crate::security::autolock::AutoLockTimer;
+
+    for win_l in [false, true] {
+        let dir = only_the_save_opens_with_pass("s2_confirm_unanswered");
+        let before = snapshot(&dir);
+        let ctx = crate::app::test_context();
+        let mut app = crate::app::App::with_context(&ctx, None);
+        // The countdown of the last session, long over.
+        app.autolock = AutoLockTimer::expired_for_test();
+        click_open_vault(&ctx, &mut app, pass_str());
+        let minimised_pass = |app: &mut crate::app::App| {
+            let mut frame = eframe::Frame::_new_kittest();
+            let input = egui::RawInput::default();
+            let _ = ctx.run_logic(&input, |ctx| eframe::App::logic(app, ctx, &mut frame));
+        };
+        minimised_pass(&mut app);
+        assert!(app.held_unlock.is_some(), "it has to wait for a while");
+        assert_ne!(snapshot(&dir), before, "the attempt was charged");
+
+        if win_l {
+            crate::security::session_lock::signal_session_lock_for_test();
+        } else {
+            app.autolock = AutoLockTimer::expired_for_test();
+        }
+        minimised_pass(&mut app);
+        assert!(app.held_unlock.is_none(), "Win+L: {win_l}: it still waits");
+        assert_eq!(app.active_dialog, crate::app::ActiveDialog::None);
+        assert_eq!(app.screen, crate::app::AppScreen::Lock);
+        assert_eq!(
+            app.lock_error,
+            crate::vault::recovery::NOTICE_PROMOTION_DECLINED
+        );
+        // Not a guess, so not charged, and nothing moved.
+        assert_eq!(app.failed_attempts, 0);
+        assert_eq!(snapshot(&dir), before, "the folder is not as it was");
+        drop(app);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
 /// Nothing from either vault is on screen while the confirmation is open.
 ///
 /// The unlock has decrypted a payload by this point — that is what makes the

@@ -217,7 +217,7 @@ legal line was shortened with every fact kept (es, uk, de).
 
 <!-- Generated below by release::translation_review; do not edit by hand. -->
 
-## The catalogue — 627 keys
+## The catalogue — 628 keys
 
 From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists each form the language uses (one, few, many, other) on a line of its own.
 
@@ -447,6 +447,7 @@ From `src/i18n/en.rs` and `src/i18n/uk.rs`, in catalogue order. A plural lists e
 | `status_saved` | Saved | Збережено |
 | `status_tag_names_saved` | Tag names saved. | Назви міток збережено. |
 | `status_unsaved_before_backup` | Unsaved changes: save with Ctrl+S first, or the backup will not include them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше копія їх не міститиме. |
+| `status_unsaved_before_send` | Unsaved changes: save with Ctrl+S first, or the file will not include them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше файл їх не міститиме. |
 | `status_unsaved_before_restore` | Unsaved changes: save with Ctrl+S first, or the restore will discard them. | Є незбережені зміни: спершу збережіть їх (Ctrl+S), інакше відновлення їх відкине. |
 | `common_passwords_mismatch` | Passwords do not match. | Паролі не збігаються. |
 | `restore_done_enter_new` | Vault restored. Enter your new password. | Сховище відновлено. Введіть новий пароль. |

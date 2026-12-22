@@ -2356,6 +2356,7 @@ pub(crate) fn finish_open_backup(
             // trailer.
             clear_restore_counter(app);
             app.restore_payload = Some(*payload);
+            app.limit_the_wait_on_the_lock_screen();
             app.restore_new_pw_buf.zeroize();
             app.restore_new_pw_confirm.zeroize();
             app.restore_new_pw_error.clear();
@@ -2463,6 +2464,7 @@ pub(crate) fn finish_restore_vault(
             // `restore_payload` empty and did nothing at all.
             let crate::jobs::RestoreFailed { message, payload } = failed;
             app.restore_payload = Some(*payload);
+            app.limit_the_wait_on_the_lock_screen();
             app.open_dialog(ActiveDialog::RestoreNewPassword);
             app.restore_new_pw_error =
                 fill(t().restore_error, &[("error", &core_message(&message))]);
@@ -2713,7 +2715,19 @@ pub(crate) fn finish_backup(app: &mut crate::app::App, result: Result<(), String
     }
 }
 
+/// Exchange → Send: opens the window that asks for the recipient.
+///
+/// `BUG-62`: refused over unsaved edits, as a backup and a restore are. The file is
+/// made from the vault, so it held the note as it was saved last: the sender read one
+/// text in the editor, and the recipient got another.
 fn cmd_secure_send_prompt(app: &mut crate::app::App) {
+    if app.has_unsaved_changes() {
+        app.set_status_for(
+            t().status_unsaved_before_send,
+            crate::app::SECURITY_NOTICE_SECS,
+        );
+        return;
+    }
     app.secure_send_contact_idx = 0;
     app.open_dialog(ActiveDialog::SecureSend);
 }
@@ -4807,8 +4821,14 @@ const QUIT_CONFIRM_WINDOW: std::time::Duration = std::time::Duration::from_secs(
 /// down that long goes on pressing itself. Both times can be set to about twice that.
 const QUIT_QUESTION_READ: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The question a first `✕` or Ctrl+Q asks over unsaved edits
-/// ([`may_quit_now`]).
+/// How long an operation on the vault may keep a window open that somebody wants to
+/// close, with edits waiting to be saved after it (`BUG-61`). Every one of them ends
+/// in seconds. One that has not by now hangs, in a TPM driver or in a folder on a
+/// network that is gone, and the edits cannot be saved while it does.
+const OPERATION_HANGS: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The question a first `✕` or Ctrl+Q asks over unsaved edits ([`may_quit_now`]),
+/// or a first `✕` over an operation on the vault ([`may_leave_the_operation`]).
 pub(crate) struct QuitQuestion {
     /// The frame that draws it, by [`egui::Context::cumulative_frame_nr`].
     asked_in: u64,
@@ -4817,6 +4837,27 @@ pub(crate) struct QuitQuestion {
     shown: Option<std::time::Instant>,
     /// Whether the keys that asked it have been held down ever since.
     held: bool,
+}
+
+impl QuitQuestion {
+    /// Asked in the frame that is being worked out.
+    fn asked_now(ctx: &egui::Context) -> Self {
+        // The frame after the one that draws it starts the clock.
+        ctx.request_repaint();
+        Self {
+            asked_in: ctx.cumulative_frame_nr(),
+            shown: None,
+            held: the_keys_are_down(ctx),
+        }
+    }
+
+    /// How long it could be read by now, or `None` when a press cannot be the answer
+    /// to it: it has not been up for [`QUIT_QUESTION_READ`], or the keys that asked it
+    /// are still down (`BUG-55`).
+    fn read_for(&self) -> Option<std::time::Duration> {
+        let read = self.shown?.elapsed();
+        (!self.held && read >= QUIT_QUESTION_READ).then_some(read)
+    }
 }
 
 /// The one decision behind both ways out of this window, and the only place
@@ -4838,6 +4879,11 @@ pub(crate) struct QuitQuestion {
 /// ([`QUIT_QUESTION_READ`]) since the last press, and the keys that asked it have to
 /// have been let go. A press before that asks again.
 ///
+/// **And only while it is there** (`BUG-60`). Ctrl+S is what the question names first,
+/// and a save can fail: the status bar then says why, in the question's place. The
+/// next Ctrl+Q still counted as the answer to a question that was gone, and the edits
+/// that had just failed to be saved went with the window.
+///
 /// The answer holds from then on ([`crate::app::App::quit_confirmed`]): a
 /// Ctrl+Q that may go comes back here a frame later, as the close it asked for.
 fn may_quit_now(ctx: &egui::Context, app: &mut crate::app::App) -> bool {
@@ -4845,26 +4891,56 @@ fn may_quit_now(ctx: &egui::Context, app: &mut crate::app::App) -> bool {
         return true;
     }
 
-    let answered = app.quit_question.as_ref().is_some_and(|question| {
-        let read = question.shown.is_some_and(|since| {
-            (QUIT_QUESTION_READ..QUIT_CONFIRM_WINDOW).contains(&since.elapsed())
-        });
-        read && !question.held
-    });
+    let answered = the_status_bar_asks(app)
+        && app
+            .quit_question
+            .as_ref()
+            .and_then(QuitQuestion::read_for)
+            .is_some_and(|read| read < QUIT_CONFIRM_WINDOW);
     if answered {
         app.quit_question = None;
         app.quit_confirmed = true;
         return true;
     }
 
-    app.quit_question = Some(QuitQuestion {
-        asked_in: ctx.cumulative_frame_nr(),
-        shown: None,
-        held: the_keys_are_down(ctx),
-    });
+    app.quit_question = Some(QuitQuestion::asked_now(ctx));
     app.set_status_for(t().status_unsaved_quit, crate::app::SECURITY_NOTICE_SECS);
-    // The frame after the one that draws it starts the clock.
-    ctx.request_repaint();
+    false
+}
+
+/// Whether the status bar shows the question about unsaved edits.
+fn the_status_bar_asks(app: &crate::app::App) -> bool {
+    app.status_message == t().status_unsaved_quit
+}
+
+/// Whether the window may go while an operation on the vault is still running.
+///
+/// `BUG-61`. The `✕` ended the program in the middle of it, so a backup somebody had
+/// just made, or a new master password, was not there, and nothing had said so. Now it
+/// does what every lock does with an operation out: the vault leaves the screen
+/// ([`crate::app::App::request_lock`]), and the window closes when the operation has
+/// ended — or stays, in front, with what went wrong
+/// ([`crate::app::App::close_when_locked`]).
+///
+/// That screen says what the window waits for, and has a [Quit]. So a press after it
+/// could be read, by the rule of [`may_quit_now`], is the answer: the window goes at
+/// once. Unless edits would go with it: the lock saves them after the operation, and
+/// nothing on that screen says that they are at stake. Those it leaves behind only
+/// once the operation cannot be expected to end ([`OPERATION_HANGS`]).
+fn may_leave_the_operation(ctx: &egui::Context, app: &mut crate::app::App) -> bool {
+    let long_enough = if app.lock_saves_edits && app.has_unsaved_changes() {
+        OPERATION_HANGS
+    } else {
+        QUIT_QUESTION_READ
+    };
+    let read = app.quit_question.as_ref().and_then(QuitQuestion::read_for);
+    if read.is_some_and(|read| read >= long_enough) {
+        app.quit_question = None;
+        app.quit_confirmed = true;
+        return true;
+    }
+    app.close_when_locked = true;
+    app.quit_question = Some(QuitQuestion::asked_now(ctx));
     false
 }
 
@@ -4888,16 +4964,23 @@ fn the_keys_are_down(ctx: &egui::Context) -> bool {
     })
 }
 
-/// Notes when the question of [`may_quit_now`] came onto the screen and when the keys
-/// that asked it were let go.
+/// Notes when the question about leaving came onto the screen and when the keys that
+/// asked it were let go.
 ///
 /// Forgets it once the edits are saved, because later ones are not those it was asked
-/// about, and in a window minimised since, where nobody can read it any more.
+/// about, once something else stands in its place (`BUG-60`), and in a window
+/// minimised since, where nobody can read it any more. Its text goes with it.
 fn follow_the_quit_question(ctx: &egui::Context, app: &mut crate::app::App) {
     let Some(mut question) = app.quit_question.take() else {
         return;
     };
-    if !app.has_unsaved_changes() || (question.shown.is_some() && !is_drawn(ctx)) {
+    // Over an operation the whole screen is the question.
+    let asked = app.screen == crate::app::AppScreen::Locking
+        || (app.has_unsaved_changes() && the_status_bar_asks(app));
+    if !asked || (question.shown.is_some() && !is_drawn(ctx)) {
+        if the_status_bar_asks(app) {
+            app.clear_status();
+        }
         return;
     }
     question.held &= the_keys_are_down(ctx);
@@ -4915,6 +4998,15 @@ fn follow_the_quit_question(ctx: &egui::Context, app: &mut crate::app::App) {
 /// alone.
 fn is_drawn(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().visible()) != Some(false)
+}
+
+/// Puts the window where the user sees it: it has something to say to somebody who
+/// has just closed it, perhaps from the taskbar.
+pub(crate) fn come_to_the_front(ctx: &egui::Context) {
+    if !is_drawn(ctx) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+    }
+    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
 }
 
 /// Quits, but not on top of unsaved edits.
@@ -4960,24 +5052,44 @@ fn cmd_quit(ctx: &egui::Context, app: &mut crate::app::App) {
 /// `BUG-55`: the question is in the window, so a window that is minimised or behind
 /// another one comes to the front with it. And what was typed right before the close is
 /// not in the note until a frame has drawn it, so the close waits for the one after.
+///
+/// `BUG-61`: and it waits for an operation on the open vault that is still running
+/// ([`may_leave_the_operation`]). One started on the lock screen — an unlock, a new
+/// vault, a restore — it does not wait for: what that has not finished by then can be
+/// asked for again, and the file it writes is there whole or not at all.
 pub(crate) fn handle_close_requested(ctx: &egui::Context, app: &mut crate::app::App) {
+    use crate::app::AppScreen;
+
     follow_the_quit_question(ctx, app);
     if !ctx.input(|i| i.viewport().close_requested()) {
         return;
     }
+    if app.screen == AppScreen::Locking {
+        if !may_leave_the_operation(ctx, app) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        return;
+    }
     let wait = app.edit_mode && app.waiting_input.has_typing() && !app.has_unsaved_changes();
     if !wait && may_quit_now(ctx, app) {
+        if app.screen == AppScreen::Main && app.pending.is_some() {
+            // Edits there may be are the ones just given up.
+            app.request_lock(false);
+            if !may_leave_the_operation(ctx, app) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+        }
         return;
     }
     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-    if !is_drawn(ctx) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-    }
-    ctx.send_viewport_cmd(if wait {
-        egui::ViewportCommand::Close
+    if wait {
+        if !is_drawn(ctx) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     } else {
-        egui::ViewportCommand::Focus
-    });
+        come_to_the_front(ctx);
+    }
 }
 
 // ── Misc helpers ──────────────────────────────────────────────────────────────
