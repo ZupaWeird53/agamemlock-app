@@ -1,0 +1,39 @@
+name: One-off input method
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The program with a real Japanese input method, and what
+# Windows' clipboard history keeps of it.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  type:
+    name: typing on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ime-${{ matrix.target }}
+          path: built
+          run-id: 51003987424
+          github-token: ${{ github.token }}
+      - name: Type
+        shell: pwsh
+        run: .\.github\scratch\ime.ps1 -Exe "$PWD\built\ime.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
