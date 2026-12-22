@@ -1,0 +1,47 @@
+diff --git a/src/app.rs b/src/app.rs
+index 47c13a5..3ba815a 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -3916,6 +3916,15 @@ impl eframe::App for App {
+         // is the one thing that changes: `App::rest_the_caret`.)
+ 
+         self.waiting_input.drawn(ui.ctx());
++        if std::env::var_os("AGAM_NOBLINK").is_some() {
++            ui.ctx().all_styles_mut(|s| s.visuals.text_cursor.blink = false);
++        }
++        if let Some(ms) = std::env::var("AGAM_TICK").ok().and_then(|n| n.parse().ok()) {
++            ui.ctx().request_repaint_after(std::time::Duration::from_millis(ms));
++        }
++        if std::env::var_os("AGAM_EMPTY").is_some() {
++            return;
++        }
+ 
+         self.show_current_screen(ui);
+ 
+diff --git a/src/main.rs b/src/main.rs
+index 9fcb5d3..ca26380 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -364,6 +364,14 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
+                 display: None,
+             },
+             power_preference: wgpu::PowerPreference::None,
++            device_descriptor: std::sync::Arc::new(|adapter| {
++                let stock = WgpuSetupCreateNew::without_display_handle();
++                let mut descriptor = (stock.device_descriptor)(adapter);
++                if let Some(n) = std::env::var("AGAM_BINDINGS").ok().and_then(|n| n.parse().ok()) {
++                    descriptor.required_limits.max_non_sampler_bindings = n;
++                }
++                descriptor
++            }),
+             // eframe supplies the display handle; the device descriptor is
+             // egui-wgpu's own (default limits, 8192 px textures).
+             ..WgpuSetupCreateNew::without_display_handle()
+@@ -560,6 +568,7 @@ fn main() -> eframe::Result<()> {
+         // the screen size.
+         centered: true,
+         wgpu_options: wgpu_options(),
++        dithering: std::env::var_os("AGAM_NODITHER").is_none(),
+         ..Default::default()
+     };
+ 
