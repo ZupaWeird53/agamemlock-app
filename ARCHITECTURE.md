@@ -3561,7 +3561,8 @@ is the gate `App::logic` and `App::ui` drive.
 
 ### What cannot be verified off Windows, or at all here
 
-Stated so that nothing in this document implies it was observed:
+Stated so that nothing in this document implies it was observed. What was
+observed, once and by hand, is in "Observed on real Windows" below.
 
 * **Every TPM path.** Every `security::tpm` test that needs a key store is
   `#[ignore]`d and none has run in CI; no seal, unseal or delete has run
@@ -3585,9 +3586,8 @@ Stated so that nothing in this document implies it was observed:
   (`backup::restore::tests::a_restored_backup_keeps_the_capture_setting_it_carries`);
   and a version-6 payload still reads off
   (`vault::format::tests::a_version_6_payload_reads_with_capture_protection_off`).
-  That Windows honours `WDA_EXCLUDEFROMCAPTURE` and `WDA_NONE`, a display that
-  refuses them, and whether Windows Recall honours the exclusion, are manual
-  checks.
+  A display that refuses the exclusion, and whether Windows Recall honours it,
+  are manual checks.
 * **The clipboard exclusion formats** (`M-03`). That a copy reaches the function
   which sets them, their spelling and their place in the clipboard session are
   pinned; that Windows honours them, and the fallback when another process holds
@@ -3597,9 +3597,8 @@ Stated so that nothing in this document implies it was observed:
   through a test-only door. On `windows-latest` the two messages are sent to a
   hooked window, and the frame has to come before the answer
   (`security::session_lock::tests::a_hooked_window_runs_a_frame_before_it_answers_that_the_session_ends`).
-  That Windows sends them at a real `Win+L` and a real shutdown, and that the
-  hook co-exists with `winit`'s message handling (input, IME, window behaviour),
-  are manual checks.
+  A real shutdown, and text composed with an input method (IME) while the hook is
+  in place, are manual checks.
 * **A lost graphics device on real hardware** (`BUG-26`). `windows-latest` has no
   GPU: the test there removes a WARP device. A driver update, a driver reset
   (`Win+Ctrl+Shift+B`) and a docked GPU being pulled out are manual checks.
@@ -3614,7 +3613,8 @@ Stated so that nothing in this document implies it was observed:
   halves of the panic wipe, the single-instance mutex, DPAPI and the registry
   record — Windows-only; the host clippy run cannot see inside them, the
   Windows-target one type-checks them, and only `windows-latest` executes them.
-* **Packaged-mode behaviour** — the four differences in §14.
+* **Packaged-mode behaviour** — the four differences in §14. No workflow installs
+  the package and uses it.
 * **The crash-report protection** (`PRIV-01`). Pinned off Windows: the table
   wipe, the owner's turn across threads, the timeouts, the `App`'s crash wipe,
   every locked buffer being registered, and the wiring
@@ -3623,10 +3623,9 @@ Stated so that nothing in this document implies it was observed:
   lacks a decrypted note's text is a manual procedure (`security::crash_drill`),
   and has not been run.
 * **ARM64.** `release.yml` cross-builds `aarch64-pc-windows-msvc` and runs no
-  tests on it, and no workflow runs them on an ARM64 host since 2026-12-14.
-  **No test has run on an ARM64 host**; a run by hand on ARM64 Windows would be
-  the first, and a server-class runner is not the low-end ARM64 tablet the Store
-  reaches.
+  tests on it, and no workflow runs them on an ARM64 host since 2026-12-14. The
+  one run there was is below, on a server-class machine: not the low-end ARM64
+  tablet the Store reaches.
 * **Reproducibility of the signed artefact** — `M-14`.
 * **FAT32**, the filesystem the directory `fsync` in §7.3 exists for. Pinned:
   that the call is made, that it stands after the rename, and that it returns
@@ -3634,6 +3633,41 @@ Stated so that nothing in this document implies it was observed:
   (`vault::storage::tests::the_directory_sync_succeeds_on_this_platform`). A
   rename surviving power loss on a volume with no metadata journal has not been
   observed.
+
+### Observed on real Windows
+
+Once, on 2026-12-22, and by no workflow since: release builds of this code on
+GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 ARM64 (25H2),
+driven with the mouse and the keyboard as a user drives them. The three are
+virtual machines without a graphics card, and no TPM path ran on them.
+
+* **It starts without the Visual C++ runtime**, where the builds of 4.0.0 end
+  before their first line (`BUG-42`), and opens a vault that 4.0.0 wrote.
+* **Left alone it uses no processor time**: 0.00 % of one core over 45 seconds on
+  the lock screen, with a vault and with a note open, and minimised. Over 5,600
+  moves of the pointer its memory, handles, GDI and USER objects stayed where
+  they were.
+* **Capture exclusion** (§6.6): the window of an open vault reported
+  `WDA_EXCLUDEFROMCAPTURE` and was missing from a picture of the screen; that of a
+  locked one reported `WDA_NONE`.
+* **The locks** (§6.3): locking the desktop locked the vault within 0.3 seconds,
+  with a file window open too, and behind a file window the auto-lock and the
+  30-second clipboard clear kept their time (`SEC-03`).
+* **The end of the session** (§6.3, `BUG-27`): an edit was in the vault before
+  `WM_ENDSESSION` had been answered, in less than 0.2 seconds. Windows 11 also sent
+  the messages for a forced update of the package; the servers did not.
+* **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
+  letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
+  a build without `BUG-47` saved none.
+* **Fonts** (§12): a note in Japanese is readable in the Japanese interface with
+  the face each of the three Windows brings (`BUG-45`).
+* **The package**: it installs, starts, keeps the vault in `LocalState`, answers a
+  second start with a message, opens an `.agasec` file from a double-click, and
+  takes its folder with it when it is removed.
+* **A display adapter switched off and on again** under an open editor, on Server
+  2025: the window went on and the edit was saved (`BUG-26`).
+* **The suite**: 1610 passed, 0 failed, 29 ignored on Windows 11 ARM64, the first
+  run on that architecture, and the same on `windows-latest`.
 
 ---
 

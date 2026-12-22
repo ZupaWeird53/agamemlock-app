@@ -2623,6 +2623,7 @@ mod tests {
             ("ui/file_window.rs", include_str!("file_window.rs")),
             ("ui/info_screen.rs", include_str!("info_screen.rs")),
             ("ui/identity_dialog.rs", include_str!("identity_dialog.rs")),
+            ("ui/input_order.rs", include_str!("input_order.rs")),
             ("ui/main_window.rs", include_str!("main_window.rs")),
             ("ui/note_list.rs", include_str!("note_list.rs")),
             ("ui/note_editor.rs", include_str!("note_editor.rs")),
