@@ -1,0 +1,101 @@
+diff --git a/src/app.rs b/src/app.rs
+index 47c13a51..47685a8c 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -3255,6 +3255,10 @@ impl App {
+     pub(crate) fn sync_capture_protection(&mut self, ctx: &egui::Context) {
+         let wanted = self.capture_protection_wanted();
+         let frame = ctx.cumulative_frame_nr();
++        #[cfg(target_os = "windows")]
++        if crate::security::screenshot::cure::frame(frame) {
++            ctx.request_repaint();
++        }
+         let exclude = if wanted {
+             self.capture_release_at = None;
+             true
+@@ -3287,6 +3291,11 @@ impl App {
+             });
+             if accepted {
+                 self.capture_affinity = target;
++                #[cfg(target_os = "windows")]
++                {
++                    crate::security::screenshot::cure::changed(frame);
++                    ctx.request_repaint();
++                }
+                 if !exclude {
+                     self.capture_release_at = None;
+                 }
+diff --git a/src/security/screenshot.rs b/src/security/screenshot.rs
+index fb8113a7..428fea82 100644
+--- a/src/security/screenshot.rs
++++ b/src/security/screenshot.rs
+@@ -524,3 +524,69 @@ mod tests {
+         assert!(watch.not_in_effect());
+     }
+ }
++
++/// SCRATCH: ways of putting a shifted picture right, chosen by a variable.
++#[cfg(target_os = "windows")]
++#[allow(unsafe_code, clippy::all, clippy::pedantic, missing_docs)]
++pub mod cure {
++    use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
++    use winapi::shared::windef::{HWND, RECT};
++    use winapi::um::winuser::{
++        GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
++    };
++    #[repr(C)]
++    struct Margins(i32, i32, i32, i32);
++    #[link(name = "dwmapi")]
++    unsafe extern "system" {
++        fn DwmFlush() -> i32;
++        fn DwmExtendFrameIntoClientArea(h: HWND, m: *const Margins) -> i32;
++        fn DwmSetWindowAttribute(h: HWND, what: u32, value: *const core::ffi::c_void, size: u32) -> i32;
++    }
++    static STEP: AtomicU32 = AtomicU32::new(0);
++    static LAST: AtomicU64 = AtomicU64::new(0);
++    pub fn which() -> u32 {
++        std::env::var("AGAMEMLOCK_CURE").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
++    }
++    fn own() -> HWND {
++        super::super::app_window::get().map_or(std::ptr::null_mut(), |h| h.get() as HWND)
++    }
++    fn by(dx: i32) {
++        unsafe {
++            let mut r: RECT = std::mem::zeroed();
++            GetWindowRect(own(), &mut r);
++            SetWindowPos(own(), std::ptr::null_mut(), r.left + dx, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
++        }
++    }
++    fn policy(v: u32) -> i32 {
++        unsafe { DwmSetWindowAttribute(own(), 2, (&raw const v).cast(), 4) }
++    }
++    pub fn changed(nr: u64) {
++        LAST.store(nr, Ordering::Relaxed);
++        let answer = match which() {
++            1 => { by(1); by(-1); 0 }
++            2 => { by(1); let a = unsafe { DwmFlush() }; by(-1); a }
++            3 => { by(1); STEP.store(1, Ordering::Relaxed); 0 }
++            4 => { STEP.store(2, Ordering::Relaxed); 0 }
++            5 => unsafe { DwmExtendFrameIntoClientArea(own(), &Margins(0, 0, 0, 0)) },
++            6 => { let a = policy(1); a | policy(0) }
++            7 => { let a = unsafe { DwmFlush() }; by(1); let b = unsafe { DwmFlush() }; by(-1); a | b }
++            8 => { STEP.store(3, Ordering::Relaxed); 0 }
++            _ => 0,
++        };
++        eprintln!("CURE {} at frame {nr}: {answer:#x}", which());
++    }
++    /// One step a painted frame; whether another frame is wanted.
++    pub fn frame(nr: u64) -> bool {
++        let step = STEP.load(Ordering::Relaxed);
++        if step == 0 { return false; }
++        if nr <= LAST.load(Ordering::Relaxed) { return true; }
++        LAST.store(nr, Ordering::Relaxed);
++        match step {
++            3 => { by(1); by(-1); STEP.store(0, Ordering::Relaxed); }
++            2 => { by(1); STEP.store(1, Ordering::Relaxed); }
++            _ => { by(-1); STEP.store(0, Ordering::Relaxed); }
++        }
++        eprintln!("CURE step {step} at frame {nr}");
++        STEP.load(Ordering::Relaxed) != 0
++    }
++}

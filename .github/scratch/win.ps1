@@ -155,7 +155,7 @@ function Fresh([string]$vault) {
   Set-Content (Join-Path $dir 'language') 'en' -NoNewline
 }
 function Open-App([string]$exe) {
-  $script:p = Start-Process $exe -PassThru
+  $script:p = Start-Process $exe -PassThru -RedirectStandardError (Join-Path $env:TEMP "err.txt")
   $null = $p.Handle
   $clock = [Diagnostics.Stopwatch]::StartNew()
   while (($script:h = [W]::Main($p.Id)) -eq 0) {
