@@ -201,6 +201,14 @@ so a machine whose graphics driver refuses Direct3D 12 used to show nothing at
 all. The box carries the reason; the process then exits non-zero. A window that
 eframe gives up on later (`BUG-26`, §12) ends in the same box.
 
+**So is a panic before the window has opened** (`BUG-43`), with the panic's words
+and its place in the source as the reason. It used to look like a double-click
+that did nothing. `main` puts this in front of the crash guard's hook, which runs
+first, and the box is shown by a thread that owns no other window, so it cannot
+wait for one the panic left half-made. It ends with the first painted frame:
+nothing in the process is secret before that, and a panic after it ends the
+process at once (§6.4).
+
 9. **The lock screen.** From step 8 on, this is an ordinary lock screen, and it
    is the first thing a user sees. It is not excluded from capture — no open
    vault, no protection (§6.6).
@@ -3179,6 +3187,22 @@ so a machine without the resource compiler can still build and test. The
 warning used to be written to stderr, where Cargo does not read it, so a failed
 resource compile was silent.
 
+**The executables need nothing but Windows** (`BUG-42`). `.cargo/config.toml`
+links the C runtime into them (`+crt-static`, both architectures). Built without
+that they load `VCRUNTIME140.dll`, which is not part of Windows, and the package
+neither carried it nor named Microsoft's framework package for it: on a computer
+where no other program had installed it, neither the application nor the decryptor
+started. A computer that builds or certifies AgamemLock always has the DLL, so
+starting the program there proves nothing, and `packaging/check-runtime.ps1` reads
+the executable's imports instead. `build-msix.ps1` runs it before it packages one,
+`release.yml` before it keeps one and `ci.yml` on every commit;
+`release::the_shipped_executables_need_nothing_that_windows_lacks` holds the flags
+and those three calls. Everything else the application imports is part of Windows
+in every version the package allows: compared on 2026-12-22 with the versions
+stated in Microsoft's Win32 metadata, the newest functions it cannot start without
+(`WerRegisterExcludedMemoryBlock` and its counterpart) came with Windows 10
+build 15063, and the package asks for 19041.
+
 ### CI (`.github/workflows/ci.yml`)
 
 **A pull request's own earlier runs are cancelled; a push to `main` is not.**
@@ -3211,13 +3235,14 @@ Three jobs. `ci` on **windows-latest** (x86-64), 45-minute timeout:
 1. `cargo fmt --check`
 2. `cargo clippy --all-targets --frozen -- -D warnings`
 3. `cargo build --release --frozen`
-4. `cargo build --frozen --bins` — builds the decryptor on every commit, because
+4. `packaging/check-runtime.ps1` on both executables step 3 built (`BUG-42`, above)
+5. `cargo build --frozen --bins` — builds the decryptor on every commit, because
    its whole value is that it still compiles when the UI stack does not
-5. `cargo test --frozen --bin agamemlock`
-6. `cargo test --frozen --bin agamemlock-decrypt --` with
+6. `cargo test --frozen --bin agamemlock`
+7. `cargo test --frozen --bin agamemlock-decrypt --` with
    `--skip crypto:: --skip notes:: --skip platform:: --skip security:: --skip vault::`
 
-The split in 5/6 is deliberate: the decryptor re-declares the shared modules by
+The split in 6/7 is deliberate: the decryptor re-declares the shared modules by
 `#[path]`, so its harness contains their unit tests too and the great majority of
 what it would run is repeats. Building that harness is still worth it — it is
 what proves the shared modules and the `decrypt_security` shim compile into the
@@ -3225,7 +3250,7 @@ GUI-free binary — so only the duplicates are skipped.
 
 `test-linux` on **ubuntu-latest**, 45-minute timeout: `cargo clippy --all-targets
 --frozen -- -D warnings`, then `cargo test --frozen --bin agamemlock`, then the
-decryptor with the same five `--skip` prefixes as step 6 above and for the same
+decryptor with the same five `--skip` prefixes as step 7 above and for the same
 reason. The job exists so a Linux-only or unprivileged-only failure lands on the
 pull request that causes it: its runner is GitHub-hosted and unprivileged, the
 identity §15 requires a permission-bit test to be run under.

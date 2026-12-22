@@ -49,6 +49,7 @@ verified in the code, in [ARCHITECTURE.md](ARCHITECTURE.md) §1.
 | `assets/icons/` | `agamemlock.ico` and PNGs at 16–512 px; the MSIX build generates Store assets from `agamemlock_512.png`. Roman Ivat's own work, like `Logo_Agam.png` |
 | `assets/fonts/OFL.txt` | The SIL Open Font License 1.1 with the bundled fonts' copyright and Reserved Font Name lines; generated, packaged in the MSIX |
 | `packaging/msix/` | `AppxManifest.xml` and `build-msix.ps1` — the Microsoft Store package |
+| `packaging/check-runtime.ps1` | Refuses an executable that needs a DLL Windows does not have (`BUG-42`) |
 | `packaging/PRIVACY.md` | The Partner Center privacy statement: the English text to paste, above a rule, and below it every claim with the code it rests on |
 | `packaging/STORE_LISTING.md` | The Store listing in the six interface languages — description, short description, features, keywords, copyright line — each within Partner Center's field limits, with Microsoft's sources |
 | `packaging/translation-review/` | One file per translated language: the reviewer's notes, then every catalogue key and the Store listing beside the English, generated from the catalogues and held to them by a test |

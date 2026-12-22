@@ -84,3 +84,17 @@ replace-with = "vendored-sources"
 
 [source.vendored-sources]
 directory = "vendor"
+
+# `BUG-42`: the C runtime is linked into the executables. An MSVC build otherwise
+# loads `VCRUNTIME140.dll`, which is not part of Windows: it arrives with the
+# Visual C++ Redistributable that some other program installed, and on a computer
+# without it neither AgamemLock nor the emergency decryptor starts. Both have to
+# run on a freshly installed Windows with nothing else on it, for as long as
+# there are such computers. `packaging/check-runtime.ps1` looks at every
+# executable before it is shipped;
+# `release::the_shipped_executables_need_nothing_that_windows_lacks`.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

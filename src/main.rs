@@ -394,6 +394,67 @@ fn instance_flags() -> eframe::wgpu::InstanceFlags {
     }
 }
 
+/// Whether the window has opened: [`the_window_has_opened`] has been called.
+static WINDOW_OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Called by `App` on the first pass after a painted frame, before the self-test
+/// and so before any vault is opened.
+pub(crate) fn the_window_has_opened() {
+    WINDOW_OPENED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// `BUG-43`: a panic before the window has opened is shown to the user.
+///
+/// The application has no console, so such a panic looked like a double-click
+/// that did nothing, on every attempt, with nothing to tell anyone about it. A
+/// damaged system font used to cause one (`BUG-25`). It gets the box of a window
+/// that could not be opened (`BUG-21`), with the panic's own words as the reason.
+///
+/// Only until the window has opened. Nothing in the process is secret before that;
+/// afterwards the vault may be open, and a panic ends the process at once
+/// (`security::crash_guard`, whose hook this one runs first).
+///
+/// The box has a thread to itself. A message box hands messages to every window
+/// of the thread that shows it, and here that could be a window its own code has
+/// left half-made and locked: a process that waits for itself, unseen, with the
+/// single-instance mutex in its hands. If the thread cannot start, there is no
+/// box.
+#[cfg(target_os = "windows")]
+fn show_a_panic_before_the_window() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        previous(panic);
+        if WINDOW_OPENED.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
+        let place = panic.location().map(|at| (at.file(), at.line()));
+        let text = i18n::fill(
+            i18n::t().window_failed,
+            &[("error", &panic_reason(panic.payload_as_str(), place))],
+        );
+        let shown = std::thread::Builder::new()
+            .spawn(move || security::single_instance::show_error_box(&text));
+        if let Ok(shown) = shown {
+            let _ = shown.join();
+        }
+    }));
+}
+
+/// What a panic said and where it was raised: the file as this repository names
+/// it, without the folders of the computer it was built on.
+#[cfg(any(target_os = "windows", test))]
+fn panic_reason(message: Option<&str>, place: Option<(&str, u32)>) -> String {
+    let message = message.unwrap_or("panic");
+    let Some((file, line)) = place else {
+        return message.to_owned();
+    };
+    let file = file.replace('\\', "/");
+    let file = file
+        .rsplit_once("/vendor/")
+        .map_or(file.as_str(), |(_, inside)| inside);
+    format!("{message} ({file}:{line})")
+}
+
 /// `argument`, the first on the command line, as the path of an `.agasec` file:
 /// what Windows starts the application with when one is double-clicked. `None`
 /// for anything else.
@@ -415,6 +476,8 @@ fn main() -> eframe::Result<()> {
     // then hands the panic to the standard hook unchanged
     // (`security::crash_guard`).
     security::crash_guard::install();
+    #[cfg(target_os = "windows")]
+    show_a_panic_before_the_window();
 
     let pending_file = std::env::args_os().nth(1).and_then(exchange_file);
     #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
@@ -574,6 +637,89 @@ mod tests {
                 lang.code()
             );
         }
+    }
+
+    /// `BUG-43`: a panic before the window has opened reaches the user, after the
+    /// crash guard has done its part and from a thread that owns no window, and
+    /// one after it does not hold the process up. Read off the source: a panic
+    /// hook belongs to the whole process, the test harness included.
+    #[test]
+    fn a_panic_before_the_window_is_shown() {
+        let source = include_str!("main.rs").replace("\r\n", "\n");
+        let body = |from: &str| {
+            let Some((body, _)) = source
+                .split_once(from)
+                .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            else {
+                panic!("main.rs has no {from:?}");
+            };
+            body
+        };
+        let in_order = |body: &str, parts: &[&str]| {
+            let mut from = 0;
+            for part in parts {
+                let at = body[from..]
+                    .find(part)
+                    .unwrap_or_else(|| panic!("{part:?} is missing or out of its place"));
+                from += at + part.len();
+            }
+        };
+        in_order(
+            body("\nfn show_a_panic_before_the_window() {"),
+            &[
+                "previous(panic);",
+                "if WINDOW_OPENED.load(",
+                "return;",
+                ".spawn(move || security::single_instance::show_error_box(&text))",
+                "shown.join()",
+            ],
+        );
+        in_order(
+            body("\nfn main() -> eframe::Result<()> {"),
+            &[
+                "security::crash_guard::install();",
+                "show_a_panic_before_the_window();",
+                "exchange_file",
+            ],
+        );
+        let app = include_str!("app.rs").replace("\r\n", "\n");
+        let gate = app
+            .split_once("fn run_self_test_if_armed(&mut self) {")
+            .and_then(|(_, rest)| rest.split_once("\n    }\n"))
+            .map(|(body, _)| body)
+            .expect("the self-test's gate is in app.rs");
+        in_order(
+            gate,
+            &[
+                "if self.startup != Startup::Painted {",
+                "crate::the_window_has_opened();",
+                "crate::verify_crypto_or_exit();",
+                "self.finish_startup();",
+            ],
+        );
+    }
+
+    /// The reason names the file without the building computer's folders, and
+    /// says something whatever the panic carried.
+    #[test]
+    fn the_reason_of_a_panic_is_what_it_said_and_where() {
+        use super::panic_reason;
+        assert_eq!(
+            panic_reason(
+                Some("a font no parser accepts"),
+                Some((r"D:\a\app\vendor\epaint-0.36.2\src\text\fonts.rs", 7)),
+            ),
+            "a font no parser accepts (epaint-0.36.2/src/text/fonts.rs:7)"
+        );
+        assert_eq!(
+            panic_reason(Some("no"), Some((r"src\app.rs", 12))),
+            "no (src/app.rs:12)"
+        );
+        assert_eq!(
+            panic_reason(None, Some(("src/app.rs", 12))),
+            "panic (src/app.rs:12)"
+        );
+        assert_eq!(panic_reason(Some("no"), None), "no");
     }
 
     /// `BUG-39`: the file Windows starts the application with is taken by its

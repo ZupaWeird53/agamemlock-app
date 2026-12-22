@@ -187,6 +187,14 @@ jobs:
           }
           Write-Host "OK: $exe reports $reported"
 
+      # `BUG-42`: this runner has the Visual C++ Redistributable, so running the
+      # executables here could not show that they start without it.
+      - name: The executables need nothing but Windows
+        shell: pwsh
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: .\packaging\check-runtime.ps1 "target\$env:TRIPLE\release\agamemlock.exe" "target\$env:TRIPLE\release\agamemlock-decrypt.exe"
+
       - name: Stage the executables
         shell: pwsh
         env:

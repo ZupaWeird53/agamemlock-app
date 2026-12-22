@@ -69,11 +69,12 @@ fn read(rel: &str) -> String {
 /// Every packaging file that could carry a version literal.
 ///
 /// Six until `REL-01` (2026-12-06) removed the Inno Setup script and its two
-/// PowerShell companions with the installer channel; the three left are every
-/// packaging file there is.
-const PACKAGING_FILES: [&str; 3] = [
+/// PowerShell companions with the installer channel; these are every packaging
+/// file there is.
+const PACKAGING_FILES: [&str; 4] = [
     "packaging/msix/AppxManifest.xml",
     "packaging/msix/build-msix.ps1",
+    "packaging/check-runtime.ps1",
     ".github/workflows/release.yml",
 ];
 
@@ -3860,6 +3861,56 @@ fn toml_table<'a>(manifest: &'a str, header: &str) -> Vec<&'a str> {
         .skip(1)
         .take_while(|l| !l.starts_with('['))
         .collect()
+}
+
+/// `BUG-42`: the shipped executables start on a computer that has Windows and
+/// nothing else.
+///
+/// An MSVC build imports `VCRUNTIME140.dll` unless the C runtime is linked in, and
+/// Windows does not include it. Neither did the package, nor did its manifest
+/// name the framework that brings it, and nothing here could have noticed: every
+/// computer that builds or certifies AgamemLock has the DLL. So what is held is
+/// that both architectures link it in, that nothing replaces those flags — a
+/// `RUSTFLAGS` variable does, silently — and that the executables themselves are
+/// looked at wherever one is built to be handed out.
+#[test]
+fn the_shipped_executables_need_nothing_that_windows_lacks() {
+    let config = read(".cargo/config.toml");
+    for triple in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
+        let table = toml_table(&config, &format!("[target.{triple}]"));
+        assert!(
+            table.contains(&r#"rustflags = ["-C", "target-feature=+crt-static"]"#),
+            ".cargo/config.toml no longer links the C runtime into the {triple} \
+             executables: they would need VCRUNTIME140.dll, which is not part of \
+             Windows"
+        );
+    }
+
+    for (rel, check) in [
+        (
+            "packaging/msix/build-msix.ps1",
+            r#"& "packaging\check-runtime.ps1" "target\$Triple\release\agamemlock.exe""#,
+        ),
+        (
+            ".github/workflows/release.yml",
+            r#".\packaging\check-runtime.ps1 "target\$env:TRIPLE\release\agamemlock.exe" "target\$env:TRIPLE\release\agamemlock-decrypt.exe""#,
+        ),
+        (
+            ".github/workflows/ci.yml",
+            r".\packaging\check-runtime.ps1 target\release\agamemlock.exe target\release\agamemlock-decrypt.exe",
+        ),
+    ] {
+        let source = read(rel);
+        assert!(
+            source.contains(check),
+            "{rel} hands out an executable nobody checked for DLLs that Windows \
+             does not have"
+        );
+        assert!(
+            !source.contains("RUSTFLAGS"),
+            "{rel} sets RUSTFLAGS, which replaces the flags in .cargo/config.toml"
+        );
+    }
 }
 
 /// Whether some line of `text` is `first` (trimmed) and the line after it

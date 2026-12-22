@@ -195,6 +195,10 @@ try {
     cargo build --release --frozen --target $Triple
     if ($LASTEXITCODE -ne 0) { throw "Cargo build failed with exit code $LASTEXITCODE" }
 
+    # `BUG-42`: the package carries no DLL and names no framework package, so the
+    # application has to start with what Windows itself has.
+    & "packaging\check-runtime.ps1" "target\$Triple\release\agamemlock.exe"
+
     # ------------------------------------------------------------
     # [4/5] Lay out the package.
     # ------------------------------------------------------------

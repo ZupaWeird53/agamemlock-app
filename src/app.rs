@@ -1928,6 +1928,7 @@ impl App {
         if self.startup != Startup::Painted {
             return;
         }
+        crate::the_window_has_opened();
         // Exits the process on failure, after naming every primitive that
         // failed on stderr. No vault has been opened at this point — see
         // `App::finish_startup`.
