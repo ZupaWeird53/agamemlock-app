@@ -1,0 +1,79 @@
+name: One-off package walk
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The MSIX package, installed and driven on real Windows.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build the packages
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: pwsh
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          .\packaging\msix\build-msix.ps1 -Architecture x64 -SignForLocalTest
+          .\packaging\msix\build-msix.ps1 -Architecture arm64 -SignForLocalTest
+          New-Item -ItemType Directory out | Out-Null
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64"
+          $makeappx = Get-ChildItem "$kits\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          $signtools = Get-ChildItem "$kits\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending
+          $certs = Get-ChildItem Cert:\CurrentUser\My | Where-Object FriendlyName -eq 'AgamemLock LOCAL TEST ONLY'
+          foreach ($cert in $certs) { Export-Certificate -Cert $cert -FilePath "out\$($cert.Thumbprint).cer" | Out-Null }
+          foreach ($arch in 'x64', 'arm64') {
+            Copy-Item "dist\msix\AgamemLock-*-$arch.msix" "out\this-$arch.msix"
+            # The same package with a higher version, for the update.
+            $manifest = "dist\msix\layout-$arch\AppxManifest.xml"
+            $text = [IO.File]::ReadAllText((Resolve-Path $manifest)) -replace 'Version="\d+\.\d+\.\d+\.0"', 'Version="9.9.9.0"'
+            [IO.File]::WriteAllText((Resolve-Path $manifest), $text)
+            & $makeappx.FullName pack /d "dist\msix\layout-$arch" /p "out\next-$arch.msix" /o | Select-Object -Last 1
+            foreach ($signtool in $signtools) {
+              & $signtool.FullName sign /fd SHA256 /sha1 @($certs)[0].Thumbprint "out\next-$arch.msix"
+              if ($LASTEXITCODE -eq 0) { break }
+            }
+          }
+          Get-ChildItem out | Format-Table Name, Length
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: out
+          retention-days: 1
+
+  walk:
+    name: Package on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: x64
+          - os: windows-2025
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: built
+      - name: Walk
+        shell: pwsh
+        run: >-
+          .\.github\scratch\package.ps1 -Packages "$PWD\built" -Arch ${{ matrix.arch }}
+          -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
+          -Note "$PWD\src\stress\testdata\note-4.0.0.bin"

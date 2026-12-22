@@ -1,0 +1,93 @@
+name: One-off walk
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The release build, driven with real input on three real
+# versions of Windows, and the whole suite on the oldest one GitHub offers.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  walk:
+    name: Walk on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            exe: x64
+          - os: windows-2025
+            exe: x64
+          - os: windows-11-arm
+            exe: arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+          run-id: 50958242471
+          github-token: ${{ github.token }}
+      - name: Walk
+        shell: pwsh
+        run: >-
+          .\.github\scratch\walk.ps1 -Exe "$PWD\built\new\${{ matrix.exe }}.exe"
+          -Old "$PWD\built\old\${{ matrix.exe }}.exe"
+          -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
+
+  adapter:
+    name: Display adapter on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            exe: x64
+          - os: windows-11-arm
+            exe: arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: built
+          run-id: 50958242471
+          github-token: ${{ github.token }}
+      - name: Off and on
+        shell: pwsh
+        run: >-
+          .\.github\scratch\adapter.ps1 -Exe "$PWD\built\new\${{ matrix.exe }}.exe"
+          -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
+
+  suite:
+    name: Lost device on Server 2022
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: cargo test --frozen --bin agamemlock --no-run
+      - name: The lost device beside other work, again and again
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem target\debug\deps\agamemlock-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          $codes = foreach ($i in 1..40) {
+            $p = Start-Process $exe -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\o.txt" -RedirectStandardError "$env:RUNNER_TEMP\e.txt" -ArgumentList '--exact', 'ui::device_loss::a_lost_graphics_device_is_replaced_in_the_same_window', 'stress::unlock_writes::unlock_matrix_live_torn', 'stress::unlock_writes::unlock_matrix_live_under_another_password', 'stress::vault_decode::parse_header_never_allocates_from_a_field', '--test-threads', '4'
+            $null = $p.Handle
+            if ($p.WaitForExit(150000)) { '{0:x8}' -f $p.ExitCode } else { $p.Kill(); 'timeout' }
+          }
+          "RESULT, lost device: " + (($codes | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
+          $codes = foreach ($i in 1..60) {
+            & $exe --exact 'stress::lock_machine::an_unlock_while_another_process_holds_the_vault_file_lock' 'stress::lock_machine::another_process_never_sees_the_live_path_empty_during_a_promotion' *> "$env:RUNNER_TEMP\o.txt"
+            '{0:x8}' -f $LASTEXITCODE
+          }
+          "RESULT, second process: " + (($codes | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
