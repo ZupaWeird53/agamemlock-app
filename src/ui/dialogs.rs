@@ -717,6 +717,8 @@ pub fn password_field(
             // the lock screen. Here, in the one helper every password box goes
             // through, so no box can be added without it.
             crate::ui::clear_undo_history(ui.ctx(), field_id);
+            // SECURITY (`SEC-04`): the keys come here directly, masked or not.
+            crate::ui::refuse_input_method(ui, &resp);
             let eye = ui.add_enabled(
                 interactive,
                 egui::Button::new(
@@ -2750,10 +2752,12 @@ pub fn show_restore_password_dialog(
                         .hint_text(t().restore_code_hint)
                         .desired_width(f32::INFINITY),
                 );
-                // SECURITY (`SEC-01`): the code is the second secret of a
-                // backup, and it gets the password box's treatment — no undo
-                // history for Ctrl+Z to bring back once the buffer is wiped.
+                // SECURITY (`SEC-01`, `SEC-04`): the code is the second secret of
+                // a backup, and it gets the password box's treatment — no undo
+                // history for Ctrl+Z to bring back once the buffer is wiped, and
+                // no input method that sees it first.
                 crate::ui::clear_undo_history(ui.ctx(), code.id);
+                crate::ui::refuse_input_method(ui, &code);
             });
         }
         // The error line and the lockout warning share one reserved block,
@@ -7653,6 +7657,83 @@ mod tests {
             buf.is_empty(),
             "Ctrl+Z put a wiped password back into the box: {buf:?}"
         );
+    }
+
+    /// `SEC-04`: a box for a secret asks Windows for no input method, which would
+    /// show, remember and perhaps send away what is typed in it. The restore window
+    /// has both kinds, the password's, masked and with the eye held down, and the
+    /// recovery code's. An ordinary box asks for one.
+    #[test]
+    fn a_box_for_a_secret_asks_for_no_input_method() {
+        /// Whether that pass asked for an input method. Without the keyboard no
+        /// box asks for one, so that has to be somewhere.
+        fn asks(ctx: &egui::Context, out: &egui::FullOutput) -> bool {
+            assert!(
+                ctx.memory(egui::Memory::focused).is_some(),
+                "no box has the keyboard"
+            );
+            out.platform_output.ime.is_some()
+        }
+
+        let context = ctx();
+        let mut note = String::new();
+        let mut ordinary = |ctx: &egui::Context| {
+            egui::Area::new(egui::Id::new("ordinary")).show(ctx, |ui| {
+                ui.text_edit_singleline(&mut note).request_focus();
+            });
+        };
+        let _ = run(&context, Vec::new(), &mut ordinary);
+        let out = run(&context, Vec::new(), &mut ordinary);
+        assert!(asks(&context, &out), "an ordinary box asks for none");
+
+        let context = ctx();
+        let (mut pw, mut code) = (String::new(), String::new());
+        let mut show = |ctx: &egui::Context| {
+            let view = RestorePasswordView {
+                vault_name: "v",
+                file_date: "",
+                needs_recovery_code: true,
+                error: "",
+                delay_remaining: None,
+                failed_attempts: 0,
+                busy: None,
+                from_settings: false,
+                placement: AREA,
+            };
+            let _ = show_restore_password_dialog(ctx, &view, &mut pw, &mut code);
+        };
+        let _ = run(&context, Vec::new(), &mut show);
+        let out = run(&context, Vec::new(), &mut show);
+        let hint = |hint: &str| at(&out, hint).expect("the box shows its hint").center();
+        let boxes = [
+            hint(crate::i18n::t().restore_code_hint),
+            hint(crate::i18n::t().common_backup_password_hint),
+        ];
+        let eye = at(&out, "\u{1F441}").expect("the eye is there").center();
+        for (what, pos) in ["the recovery code", "the password"].into_iter().zip(boxes) {
+            let [press, release] = click_events(pos);
+            let _ = run(&context, press, &mut show);
+            let _ = run(&context, release, &mut show);
+            let typed = run(
+                &context,
+                vec![egui::Event::Text("Abc-1".to_owned())],
+                &mut show,
+            );
+            assert!(!asks(&context, &typed), "{what} asks for an input method");
+        }
+        let [hold, _] = click_events(eye);
+        let _ = run(&context, hold, &mut show);
+        let revealed = run(&context, Vec::new(), &mut show);
+        assert!(
+            at(&revealed, "Abc-1").is_some_and(|text| text.center().y < boxes[0].y - 5.0),
+            "the password is not shown: {:?}",
+            texts(&revealed)
+        );
+        assert!(
+            !asks(&context, &revealed),
+            "the password in plain sight asks for an input method"
+        );
+        assert_eq!((pw.as_str(), code.as_str()), ("Abc-1", "Abc-1"));
     }
 
     /// The overrides are scoped to the widget: a label added after one is still

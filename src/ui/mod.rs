@@ -45,6 +45,25 @@ pub(crate) fn clear_undo_history(ctx: &egui::Context, id: egui::Id) {
     }
 }
 
+/// Keeps an input method, which is what Japanese, Chinese and Korean are typed
+/// with, away from the box that drew `field` while that box has the keyboard.
+///
+/// SECURITY (`SEC-04`). An input method gets each key before the application does.
+/// It shows what was typed in a window of its own, in clear text, remembers it to
+/// suggest it again, and may ask a server for suggestions. Windows switches it off
+/// in its own password boxes. egui only says that the box holds a password, and
+/// `winit` does nothing with that on Windows: a master password typed right after a
+/// note in Japanese went into the input method, and nothing of it appeared in the
+/// box, which takes ASCII only.
+///
+/// Called after the widget has run. A pass whose output has no place for an input
+/// method makes `egui-winit` take it off the window, until another box asks for it.
+pub(crate) fn refuse_input_method(ui: &egui::Ui, field: &egui::Response) {
+    if field.has_focus() {
+        ui.output_mut(|o| o.ime = None);
+    }
+}
+
 /// Drops every `TextEdit` state egui holds — caret, selection and undo history
 /// of every text box the application has drawn.
 ///
