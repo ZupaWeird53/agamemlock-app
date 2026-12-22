@@ -2458,11 +2458,24 @@ presented — the Locking or Lock screen is.
 popup, no growing scroll bar. The mouse wheel's own smooth scroll is a motion
 the user is making, not a transition between states, and is unchanged.
 
+**A caret comes to rest** (`BUG-48`). egui asks for a frame at every half second in
+which a caret has to appear or go, and gets three or four, because it is woken one
+predicted frame early and draws until the time has come. A note left in edit mode
+therefore kept the whole window being drawn, eight frames a second, for as long as it
+was open; on a machine without a graphics card, where Windows draws in software, that
+was between two and three processor cores. Windows' own caret stops blinking five
+seconds after the last input (`SPI_GETCARETTIMEOUT`, to save power), and this one now
+does the same: `App::rest_the_caret` turns egui's blinking off
+`theme::CARET_BLINKS_FOR` seconds after the last key, click, paste, composed text or
+return to the window, and the next of these turns it on again. A caret at rest is
+drawn, not hidden (`a_caret_nobody_types_at_comes_to_rest`).
+
 **Repaints.** An idle main window asks for no frame of its own; the auto-lock
 countdown asks for one when its label next changes (each minute, each second
 in the last); the clipboard auto-clear for one at its deadline (1 s retries
 only after a failed clear); a status message for one at its expiry; the `✕`
-hint for one when it goes out. The one condition that asks for frames in a row is
+hint for one when it goes out; a caret for those of its blinking, for five seconds
+after the last input. The one condition that asks for frames in a row is
 a capture exclusion that is missing, until the warning is on screen, about two
 seconds (`BUG-36`, §6.6). **A switch is presented once**: opening, switching
 or closing a window asks for no frame after its own, and a note switch asks for
@@ -2497,7 +2510,8 @@ Settings costs more because Settings now carries the help row and Vault Info.
 on a 3–4 s period. The only repaint requests are: the auto-lock countdown (once
 a minute, once a second in the last minute), a status message's expiry (one
 frame), the clipboard clear (one frame at 30 s; 1 s retries only after a failed
-clear), the `✕` and `[Edit]` hints (one frame at 600 ms), the countdown labels
+clear), the `✕` and `[Edit]` hints (one frame at 600 ms), a caret for five seconds
+after the last input (`BUG-48`), the countdown labels
 of the two wait dialogs (at label granularity), a running job's 1 s backstop
 poll and its worker's one `request_repaint` on completion, an answered file
 window's one frame, the startup self-test's one frame, a missing capture
@@ -3597,8 +3611,9 @@ observed, once and by hand, is in "Observed on real Windows" below.
   through a test-only door. On `windows-latest` the two messages are sent to a
   hooked window, and the frame has to come before the answer
   (`security::session_lock::tests::a_hooked_window_runs_a_frame_before_it_answers_that_the_session_ends`).
-  A real shutdown, and text composed with an input method (IME) while the hook is
-  in place, are manual checks.
+  A sign-out has been observed once (below). A shutdown, which sends the same two
+  messages, and text composed with an input method (IME) while the hook is in place,
+  are manual checks.
 * **A lost graphics device on real hardware** (`BUG-26`). `windows-latest` has no
   GPU: the test there removes a WARP device. A driver update, a driver reset
   (`Win+Ctrl+Shift+B`) and a docked GPU being pulled out are manual checks.
@@ -3654,8 +3669,11 @@ virtual machines without a graphics card, and no TPM path ran on them.
   with a file window open too, and behind a file window the auto-lock and the
   30-second clipboard clear kept their time (`SEC-03`).
 * **The end of the session** (§6.3, `BUG-27`): an edit was in the vault before
-  `WM_ENDSESSION` had been answered, in less than 0.2 seconds. Windows 11 also sent
-  the messages for a forced update of the package; the servers did not.
+  `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
+  Windows then signed an account out for real, in a session of its own, while a note
+  was being edited: the edit was in the vault, on Server 2025 also from a minimised
+  window, and with a build without `BUG-27` it was gone. Windows 11 also sent the
+  messages for a forced update of the package; the servers did not.
 * **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
   letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
   a build without `BUG-47` saved none.
