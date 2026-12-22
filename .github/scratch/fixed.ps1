@@ -1,6 +1,6 @@
 # Ways, inside the program, of putting right a picture that Server 2022 draws over
 # its own title bar once the capture exclusion is taken away.
-param([string]$Exe, [string]$Cure)
+param([string]$Exe, [string]$Cure = "new")
 . (Join-Path $PSScriptRoot 'win.ps1')
 Add-Type -TypeDefinition @'
 using System;
@@ -11,7 +11,6 @@ public static class D {
 }
 '@
 $mine = 'Walk-Horse-9!x'
-$env:AGAMEMLOCK_CURE = $Cure
 "$([Environment]::OSVersion.VersionString), cure $Cure"
 function Line-At {
   $o = New-Object W+POINT; [void][W]::ClientToScreen($h, [ref]$o)

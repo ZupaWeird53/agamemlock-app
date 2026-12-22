@@ -1,0 +1,30 @@
+diff --git a/src/app.rs b/src/app.rs
+index 47c13a51..88803215 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -150,6 +150,16 @@ enum JobEnd {
+     Lost,
+ }
+ 
++#[allow(missing_docs)]
++fn scratch_toggle(ctx: &egui::Context) -> bool {
++    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
++    if std::env::var_os("AGAMEMLOCK_TOGGLE").is_none() {
++        return false;
++    }
++    ctx.request_repaint();
++    START.get_or_init(std::time::Instant::now).elapsed().as_millis() % 400 < 120
++}
++
+ /// The window capture affinity Windows last accepted (`REL-04`).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub(crate) enum CaptureAffinity {
+@@ -3253,7 +3263,7 @@ impl App {
+     /// ([`App::note_capture_exclusion`]) because off Windows the call always
+     /// answers `true`, so a test could never reach the failure path through it.
+     pub(crate) fn sync_capture_protection(&mut self, ctx: &egui::Context) {
+-        let wanted = self.capture_protection_wanted();
++        let wanted = self.capture_protection_wanted() || scratch_toggle(ctx);
+         let frame = ctx.cumulative_frame_nr();
+         let exclude = if wanted {
+             self.capture_release_at = None;

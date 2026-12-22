@@ -1,7 +1,7 @@
 # The same window seen the way a person sees it: the program runs in a session of its
 # own over Remote Desktop, and the pictures are taken of the Remote Desktop window
 # here, which shows a window that is excluded from capture there.
-param([string]$Exe, [string]$Cure)
+param([string]$Exe, [string]$Cure = 'new')
 . (Join-Path $PSScriptRoot 'win.ps1')
 "$([Environment]::OSVersion.VersionString), cure $Cure"
 Clear-Desk
@@ -64,6 +64,11 @@ try {
   [void][W]::ShowWindow($h, 9); Start-Sleep 1; State 'restored-locked'
   To-Front; Unlock $mine
   [void][W]::ShowWindow($h, 6); Start-Sleep 1; [void][W]::ShowWindow($h, 9); Start-Sleep 1; State 'restored-open'
+  Ctrl 'L'; Start-Sleep 1
+  Click 280 205; Ctrl 'A'; Write-Keys $mine; [W]::Press(@(0x0D)); [void][W]::ShowWindow($h, 6)
+  "minimised at once, affinity 0x$('{0:x}' -f (Affinity))"
+  Start-Sleep 6; "still minimised, affinity 0x$('{0:x}' -f (Affinity))"
+  [void][W]::ShowWindow($h, 9); Start-Sleep 1; State 'opened-while-minimised'
   State 'disconnect'
   Start-Sleep 2; State 'after-disconnect'
   "open: affinity 0x$('{0:x}' -f (Affinity))"
@@ -107,7 +112,6 @@ while ($clock.Elapsed.TotalSeconds -lt 420) {
   Picture "$('{0:00}' -f [int]$n)-$name"
   if ($name -eq 'win-l') {
     Front
-    [W]::Press(@(0x0D)); Start-Sleep 3; Picture 'the-password-is-asked'
     [W]::Type($word, 30); [W]::Press(@(0x0D)); Start-Sleep 5
   }
   if ($name -eq 'disconnect') { $remote.Kill(); Start-Sleep 4; Connect; Start-Sleep 6; Front }

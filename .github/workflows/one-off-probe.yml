@@ -1,0 +1,37 @@
+name: One-off probe
+
+# Not kept: this file is removed from the branch again once its run has started.
+# Whether a Linux runner can start a virtual machine with Windows 10 in it.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Probe
+        run: |
+          ls -l /dev/kvm; id; nproc; free -g; df -h / /mnt; lsb_release -d; grep -m1 'model name' /proc/cpuinfo
+          sudo apt-get update -q > /dev/null
+          apt-cache policy qemu-system-x86 swtpm ovmf genisoimage xorriso | grep -E '^[a-z]|Candidate'
+          ua='Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'
+          for page in download-windows-10-enterprise download-windows-11-enterprise; do
+            echo "== $page"
+            curl -sL -A "$ua" "https://www.microsoft.com/en-us/evalcenter/$page" -o page.html -w '%{http_code} %{url_effective}\n'
+            grep -oE 'https://go\.microsoft\.com/fwlink[^"]+' page.html | sort -u | grep -iE 'en-us' | head -20 | while read -r link; do
+              echo "$link -> $(curl -sIL -A "$ua" -o /dev/null -w '%{http_code} %{url_effective}' "$link")"
+            done
+          done
+          for u in \
+            https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/19045.2006.220908-0225.22h2_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso \
+            https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/19044.1288.211006-0501.21h2_release_svc_refresh_CLIENT_LTSC_EVAL_x64FRE_en-us.iso; do
+            echo "== $u"; curl -sIL -A "$ua" "$u" | tr -d '\r' | grep -iE '^HTTP|^content-length|^location|^last-modified'
+          done
+          curl -sL -A "$ua" https://download.microsoft.com/download/c/1/1/c11d2ca5-967c-45c0-bc7d-2d9ca3f1fe07/Windows10Enterprise22H2HashValues.pdf -o hashes.pdf; ls -l hashes.pdf
+          sudo apt-get install -y -q poppler-utils > /dev/null; pdftotext -layout hashes.pdf - | grep -iE 'en-us|english|x64|sha' | head -30
