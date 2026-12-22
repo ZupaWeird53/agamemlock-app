@@ -1,0 +1,172 @@
+name: One-off verification
+
+# Not kept: this file is removed from the branch again once its run has started.
+# It runs, on real Windows, what `ci.yml` deliberately does not: the whole suite on
+# ARM64, the heavy tier, and the TPM tests if the runner has a TPM.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  arm64:
+    name: ARM64 suite
+    runs-on: windows-11-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit before this file and the crash tracer.
+          ref: 7f8933b55b12e051e196dda67721e2bb541c262c
+      - name: Toolchain
+        shell: pwsh
+        run: |
+          Get-ComputerInfo OsName, OsVersion, OsArchitecture, CsTotalPhysicalMemory | Format-List
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest https://win.rustup.rs/aarch64 -OutFile "$env:RUNNER_TEMP\rustup-init.exe"
+            & "$env:RUNNER_TEMP\rustup-init.exe" -y --default-toolchain none --profile minimal
+            "$env:USERPROFILE\.cargo\bin" >> $env:GITHUB_PATH
+            $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+          }
+          rustup show
+      - name: Release build
+        run: cargo build --release --frozen
+      - name: Imports
+        shell: pwsh
+        run: .\packaging\check-runtime.ps1 target\release\agamemlock.exe target\release\agamemlock-decrypt.exe
+      - name: Suite
+        run: cargo test --frozen --bin agamemlock
+      - name: Decryptor
+        run: >-
+          cargo test --frozen --bin agamemlock-decrypt --
+          --skip crypto:: --skip notes:: --skip platform:: --skip security::
+          --skip vault::
+
+  heavy:
+    name: Heavy tier
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit before this file and the crash tracer.
+          ref: 7f8933b55b12e051e196dda67721e2bb541c262c
+      - name: Build
+        run: cargo test --frozen --bin agamemlock --no-run
+      - name: TPM
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-ComputerInfo OsName, OsVersion, CsTotalPhysicalMemory | Format-List
+          try { Get-Tpm | Format-List } catch { "Get-Tpm: $_" }
+          tpmtool getdeviceinformation
+      - name: TPM tests
+        continue-on-error: true
+        run: cargo test --frozen --bin agamemlock -- --ignored security::tpm --test-threads 1 --nocapture
+      - name: Clipboard tests
+        continue-on-error: true
+        run: cargo test --frozen --bin agamemlock -- --ignored security::clipboard --test-threads 1 --nocapture
+      - name: Heavy tier
+        shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table -AutoSize
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\t" | Out-Null
+          $env:TEMP = "$env:RUNNER_TEMP\t"; $env:TMP = $env:TEMP
+          cargo test --frozen --bin agamemlock -- --ignored heavy_ --nocapture
+
+  crash:
+    name: Lost device, ${{ matrix.crt }} runtime
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crt: static
+            flags: "-C target-feature=+crt-static"
+          - crt: dynamic
+            flags: "-C target-feature=-crt-static"
+    env:
+      RUSTFLAGS: ${{ matrix.flags }}
+      RUST_BACKTRACE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: cargo test --frozen --bin agamemlock --no-run
+      - name: A debugger, if there is one
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          if (-not (Test-Path $cdb)) {
+            $setup = Get-ChildItem 'C:\ProgramData\Package Cache' -Recurse -Filter 'winsdksetup.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            "SDK setup: $($setup.FullName)"
+            if ($setup) { Start-Process $setup.FullName -ArgumentList '/features', 'OptionId.WindowsDesktopDebuggers', '/quiet', '/norestart' -Wait }
+          }
+          "cdb: $(Test-Path $cdb)"
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item $key -Force | Out-Null
+          New-Item -ItemType Directory -Force D:\dumps | Out-Null
+          Set-ItemProperty $key DumpFolder D:\dumps
+          Set-ItemProperty $key DumpType 2 -Type DWord
+          Set-ItemProperty $key DumpCount 6 -Type DWord
+      - name: Repeat
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem target\debug\deps\agamemlock-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          $name = 'ui::device_loss::a_lost_graphics_device_is_replaced_in_the_same_window'
+          New-Item -ItemType Directory -Force D:\runs | Out-Null
+          function Once($log, $arguments) {
+            $p = Start-Process $exe -ArgumentList $arguments -PassThru -NoNewWindow -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+            $null = $p.Handle
+            if (-not $p.WaitForExit(150000)) { $p.Kill(); return 'timeout' }
+            return '{0:x8}' -f $p.ExitCode
+          }
+          $shown = 0
+          foreach ($mode in 'alone', 'loaded', 'idle first, loaded') {
+            $env:AGAM_IDLE = $null
+            if ($mode -like 'idle*') { $env:AGAM_IDLE = '1' }
+            $arguments = @('--exact', $name, '--nocapture')
+            $times = 30
+            if ($mode -like '*loaded') {
+              # The tests that were running beside it when it crashed.
+              $arguments += 'stress::unlock_writes::unlock_matrix_live_torn', 'stress::unlock_writes::unlock_matrix_live_under_another_password', 'stress::vault_decode::parse_header_never_allocates_from_a_field', '--test-threads', '4'
+              $times = 15
+            }
+            $codes = @()
+            foreach ($i in 1..$times) {
+              $log = "D:\runs\$($mode -replace '[ ,]', '')-$i"
+              $code = Once $log $arguments
+              $codes += $code
+              if ($code -ne '00000000' -and $shown -lt 6) {
+                $shown++
+                "::group::$mode, run ${i}: $code"
+                Get-Content "$log.err" | Select-Object -First 220
+                Get-Content "$log.out" | Select-Object -Last 30
+                "::endgroup::"
+              }
+            }
+            "RESULT ${{ matrix.crt }}, ${mode}: " + (($codes | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
+          }
+          "One good run:"
+          Get-Content D:\runs\alone-1.err | Select-Object -First 60
+      - name: Dumps
+        if: always()
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          $dumps = Get-ChildItem D:\dumps -ErrorAction SilentlyContinue
+          $dumps | Format-Table Name, Length
+          if (Test-Path $cdb) {
+            foreach ($dump in $dumps | Select-Object -First 3) {
+              "::group::$($dump.Name)"
+              & $cdb -z $dump.FullName -y "srv*D:\symbols*https://msdl.microsoft.com/download/symbols;$PWD\target\debug\deps" -c ".ecxr; kn 60; ~*kn 40; lm; q" | Select-Object -First 700
+              "::endgroup::"
+            }
+          }

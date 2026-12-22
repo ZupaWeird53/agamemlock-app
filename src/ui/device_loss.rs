@@ -95,6 +95,8 @@ impl eframe::App for Probe {
                 .collect()
         });
         if !arrived.is_empty() {
+            #[cfg(target_os = "windows")]
+            trace::say(&format!("a picture at frame {}", self.frame));
             self.asked_at = None;
             self.record.lock().unwrap().pictures.extend(arrived);
             if let Some(state) = self.state.take() {
@@ -128,6 +130,14 @@ fn lose(device: &wgpu::Device) {
     use direct3d::core::Interface as _;
     use direct3d::Win32::Graphics::Direct3D12::ID3D12Device5;
 
+    trace::say("losing the device");
+    if std::env::var_os("AGAM_IDLE").is_some() {
+        let polled = device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        });
+        trace::say(&format!("waited for the device: {polled:?}"));
+    }
     // SAFETY: the device is used for the two calls below and is not destroyed
     // through this handle.
     let hal = unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }.expect("a Direct3D 12 device");
@@ -140,6 +150,7 @@ fn lose(device: &wgpu::Device) {
             "the device is still there"
         );
     }
+    trace::say("lost the device");
 }
 
 /// The nearest thing elsewhere: from here on every call on the device fails.
@@ -159,6 +170,11 @@ fn run(refusals: usize) -> (eframe::Result<()>, Record) {
         let asked = AtomicUsize::new(0);
         setup.native_adapter_selector = Some(Arc::new(move |adapters, surface| {
             let asked = asked.fetch_add(1, Ordering::Relaxed);
+            #[cfg(target_os = "windows")]
+            trace::say(&format!(
+                "adapter asked for, time {asked}: {:?}",
+                adapters.iter().map(wgpu::Adapter::get_info).collect::<Vec<_>>()
+            ));
             if (1..=refusals).contains(&asked) {
                 return Err("the driver is being replaced".to_owned());
             }
@@ -192,6 +208,8 @@ fn run(refusals: usize) -> (eframe::Result<()>, Record) {
         }),
     );
     let record = std::mem::take(&mut *record.lock().unwrap());
+    #[cfg(target_os = "windows")]
+    trace::say("the window is closed");
     (outcome, record)
 }
 
@@ -204,7 +222,11 @@ fn run(refusals: usize) -> (eframe::Result<()>, Record) {
 fn a_lost_graphics_device_is_replaced_in_the_same_window() {
     // Once with a new device to be had at once, once after a few tries: a driver
     // update leaves seconds in which there is none.
+    #[cfg(target_os = "windows")]
+    trace::install();
     for refusals in [0, 3] {
+        #[cfg(target_os = "windows")]
+        trace::say(&format!("refusals {refusals}"));
         let (outcome, record) = run(refusals);
         outcome.expect("the window closed with an error");
         let [before, after] = &record.pictures[..] else {
@@ -224,5 +246,105 @@ fn a_lost_graphics_device_is_replaced_in_the_same_window() {
             .filter(|(a, b)| a != b)
             .count();
         assert_eq!(changed, 0, "refusals {refusals}: the picture changed");
+    }
+}
+
+/// Scratch, for one run in CI: says where an access violation happened.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+mod trace {
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::OnceLock;
+    use std::time::Instant;
+
+    #[repr(C)]
+    struct ExceptionRecord {
+        code: u32,
+        flags: u32,
+        inner: *mut c_void,
+        address: *mut c_void,
+        parameters: u32,
+        information: [usize; 15],
+    }
+    #[repr(C)]
+    struct Pointers {
+        record: *const ExceptionRecord,
+        context: *mut c_void,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AddVectoredExceptionHandler(
+            first: u32,
+            handler: unsafe extern "system" fn(*mut Pointers) -> i32,
+        ) -> *mut c_void;
+        fn GetModuleHandleExW(flags: u32, name: *const u16, module: *mut *mut c_void) -> i32;
+        fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
+        fn GetCurrentThreadId() -> u32;
+        fn RtlCaptureStackBackTrace(
+            skip: u32,
+            count: u32,
+            frames: *mut *mut c_void,
+            hash: *mut u32,
+        ) -> u16;
+    }
+
+    static START: OnceLock<Instant> = OnceLock::new();
+    static SEEN: AtomicU32 = AtomicU32::new(0);
+
+    pub fn say(what: &str) {
+        let at = START.get_or_init(Instant::now).elapsed().as_millis();
+        // SAFETY: no precondition.
+        let thread = unsafe { GetCurrentThreadId() };
+        eprintln!("[{at:>6} ms, thread {thread}] {what}");
+    }
+
+    fn place(address: *mut c_void) -> String {
+        let mut module = std::ptr::null_mut();
+        let mut name = [0u16; 512];
+        // SAFETY: the address is only looked up; the buffer has the size given.
+        let len = unsafe {
+            // FROM_ADDRESS | UNCHANGED_REFCOUNT
+            if GetModuleHandleExW(6, address.cast(), &raw mut module) == 0 {
+                return format!("{address:p} in no module");
+            }
+            GetModuleFileNameW(module, name.as_mut_ptr(), 512)
+        };
+        let name = String::from_utf16_lossy(&name[..len as usize]);
+        let name = name.rsplit('\\').next().unwrap_or_default().to_owned();
+        format!("{name}+{:#x}", address as usize - module as usize)
+    }
+
+    unsafe extern "system" fn handler(pointers: *mut Pointers) -> i32 {
+        // SAFETY: the system passes a valid record.
+        let record = unsafe { &*(*pointers).record };
+        if record.code == 0xC000_0005 && SEEN.fetch_add(1, Ordering::SeqCst) < 3 {
+            say(&format!(
+                "ACCESS VIOLATION: {} of {:#x} at {}",
+                match record.information[0] {
+                    0 => "read",
+                    1 => "write",
+                    _ => "execution",
+                },
+                record.information[1],
+                place(record.address)
+            ));
+            let mut frames = [std::ptr::null_mut(); 62];
+            // SAFETY: the buffer has the size given.
+            let count = unsafe {
+                RtlCaptureStackBackTrace(0, 62, frames.as_mut_ptr(), std::ptr::null_mut())
+            };
+            for frame in &frames[..usize::from(count)] {
+                eprintln!("    {}", place(*frame));
+            }
+            eprintln!("{}", std::backtrace::Backtrace::force_capture());
+        }
+        0
+    }
+
+    pub fn install() {
+        say("the handler is in place");
+        // SAFETY: the handler has the signature asked for and lives for ever.
+        unsafe { AddVectoredExceptionHandler(1, handler) };
     }
 }
