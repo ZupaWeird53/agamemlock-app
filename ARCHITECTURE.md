@@ -950,6 +950,22 @@ What this cannot do is overwrite them: egui gives no mutable access to the state
 it holds, so the cleared ones are freed, not zeroed — the same footing as the
 galley cache and a reallocated `String` in the table below.
 
+**An input method never gets a secret** (`SEC-04`). Japanese, Chinese and Korean
+are typed with one: a program that gets each key before the application does,
+shows what was typed in a window of its own, in clear text, remembers words to
+suggest them again, and may ask a server for suggestions. Windows switches it off
+in its own password boxes. egui asks for one in every box that has the keyboard;
+for a password it only adds that the box holds one, which `winit` ignores on
+Windows. So a master password typed with Japanese input still on went into the
+input method, which on Windows 11 showed it in clear text on the lock screen, and
+the box, which takes ASCII only, stayed empty.
+`ui::refuse_input_method` takes the request back: in `ui::dialogs::password_field`,
+masked or with the eye held down, in the Restore recovery-code box, and in a note
+that is not open for editing, where typing goes nowhere. Pinned by
+`ui::dialogs::tests::a_box_for_a_secret_asks_for_no_input_method` and
+`ui::note_editor::tests::only_a_note_open_for_editing_asks_for_an_input_method`.
+Every other box, the text of a note included, is typed with it (§9).
+
 **The Argon2id working set is wiped as well** (`P-06`) — 256 MiB of 1 KiB blocks
 at the profile every file this build writes, which the crate's `zeroize` feature
 does not reach. `crypto::kdf::Argon2Arena` **owns that allocation** and
@@ -1083,11 +1099,27 @@ zeroed key and save under it.
 * **The clipboard.** A note copied less than 30 seconds before a crash stays
   on the clipboard, which outlives the process (§6.5); only a lock or a clean
   close clears it.
-* **Untested on Windows.** Whether a fail-fast (which is how a Rust panic ends
-  on Windows) honours the no-heap flag and the excluded blocks has not been
-  observed here (§15). A hand-run WER check observes it, with the development-only crash drill (`security::crash_drill`,
-  feature `crash-drill`), which `release::the_crash_drill_is_absent_from_every_release_artefact`
-  keeps out of every release artefact.
+
+**Seen on Windows** (2026-12-22, Windows Server 2022 and 2025). The
+development-only crash drill (`security::crash_drill`, feature `crash-drill`),
+which `release::the_crash_drill_is_absent_from_every_release_artefact` keeps out of
+every release artefact, ended the program on purpose with a note open: by a panic,
+a panic on the worker thread, an abort and an access violation, each as released
+and, in a scratch build, with the three layers switched off.
+
+* **The report Windows makes by itself** held stacks and no heap: nothing of the
+  note, the password or the session key, with the layers or without.
+* **The memory a reporting service may ask for afterwards**
+  ([MS-CER2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cer2/5f3ccbc1-84ec-4235-ba0b-9a8ac6fcc00e)).
+  A stand-in for the service asked. Without the layers Windows sent it 50 to 66 MB,
+  with the text of the note in there 60 to 104 times and the session key once. As
+  released it sent no heap and nothing of either. The same held for a report another
+  program requests about the running application.
+* **It is the no-heap flag that decides it**: Windows made no heap dump at all, so
+  the excluded blocks were never put to the test.
+* **A full dump set up with `LocalDumps` heeds neither**, as said above. Taken from
+  the program as released, it held the note, and after the access violation the
+  session key; after a panic, where the hook had wiped it, not the key.
 
 Sources (Microsoft Learn, read 2026-12-06 through the `MicrosoftDocs` sources
 on GitHub; page dates in brackets): [WerSetFlags](https://learn.microsoft.com/en-us/windows/win32/api/werapi/nf-werapi-wersetflags)
@@ -1153,8 +1185,8 @@ formats and nothing to exclude from.
 `SetClipboardData` on Linux. The suite proves that a real editor copy reaches the
 function that sets the formats, that the three names are spelled as Windows
 registers them, that they are set inside the session that wrote the text, and
-every arm of the `ARCH-03` decision. That Windows honours the formats is a manual
-check on Windows 11 (§15).
+every arm of the `ARCH-03` decision. That Windows 11 keeps such a copy out of its
+history was seen once, by hand (§15).
 
 ### 6.6 Screen-capture exclusion
 
@@ -1922,11 +1954,25 @@ common dialogs do. The window title is "AgamemLock" and carries no vault name
 (`N2`). The interface is exposed to UI Automation for screen readers (`N4`), so
 another program running as the same user can read the open note's text — the
 same attacker who can read the process's memory. Screen-capture protection is
-on by default for a new vault (`N3`), which asks Windows to leave the window out
-of what Windows Recall, where the user has turned Recall on, would store; that
-Recall honours the exclusion is not verified (§15). With protection turned off
+on by default for a new vault (`N3`), which keeps the window out of what Windows
+Recall, where the user has turned Recall on, stores: with that flag "the window
+content won't show up in Recall or any other screenshot application"
+([Manage Recall](https://learn.microsoft.com/en-us/windows/client-management/manage-recall),
+read 2026-12-22). It has not been seen here (§15). With protection turned off
 in Settings — or on a vault created before `N3` that never had it on — Recall
 can store images of the window.
+
+**An input method reads the words it types, and remembers them.** Japanese,
+Chinese and Korean text reaches a note through the input method chosen in Windows,
+a program of its own that keeps the words it has converted, offers them again in
+every program, and may look them up online, by its own settings. AgamemLock keeps it
+away from passwords and the recovery code (`SEC-04`, §6.4), and cannot do the same
+for a note typed with it. Windows has a call that declares typing private
+(`SetInputScope` with `IS_PRIVATE`). With Microsoft's Japanese input method, on
+Windows Server 2022, Windows Server 2025 and Windows 11, it succeeded, Windows 11
+showed its sign for it, and a made-up word typed under it was offered again
+afterwards all the same (2026-12-22). The application does not make that call: it
+would promise what it does not do.
 
 **Native file-picker dialogs are not screen-capture protected.** Exclusion is
 applied to the windows this process owns; the OS-owned pickers are created
@@ -2751,6 +2797,28 @@ typing, or something that acts on what was typed (a shortcut, a click, `Escape`,
 the rest waits for the next frame, which is asked for at once. The order is kept
 and nothing is dropped; a lock wipes what waits. The same cut gives what is typed
 right after `Ctrl+N` or `Tab` to the field that got the focus from it.
+
+### Input methods
+
+Japanese, Chinese and Korean are typed with one. The word being composed is in the
+note from its first letter, highlighted, and a window of the input method offers
+ways to write it.
+
+**That window stands under the word** (`BUG-52`, `ui::input_method_at_the_word`).
+egui tells the system the rectangle of the whole text box, and Windows' input
+methods keep off the rectangle they are given. The box of a note fills the window,
+so the suggestions stood in one place for the whole note: over the title and the
+menu, or over its first lines, whatever line was being typed. The editor now gives
+the rectangle of the word itself. Pinned by
+`ui::note_editor::tests::an_input_method_is_told_where_the_word_being_typed_is`.
+
+**An open word is not lost.** While one is open every key goes to the input method,
+as in any Windows program, so `Ctrl+L` does nothing until Enter or `Escape` has
+closed it. A click on [Save], `Win+L` and the auto-lock do not wait for that: the
+note is saved with the word as it stands.
+
+The boxes for a password and for the recovery code take no input method (`SEC-04`,
+§6.4). The touch keyboard of Windows types in them all the same.
 
 ### Closing the window
 
@@ -3620,11 +3688,12 @@ Stated so that nothing in this document implies it was observed. What was
 observed, once and by hand, is in "Observed on real Windows" below.
 
 * **Every TPM path.** Every `security::tpm` test that needs a key store is
-  `#[ignore]`d and none has run in CI; no seal, unseal or delete has run
-  against hardware in an automated run. What runs without hardware is the
-  mechanism around it: the failed rename, the recovery branch, the binding read
-  back off the header (`T-08`), and on `windows-latest` the refusal of a vault
-  bound to a key the runner does not have (`P-09`).
+  `#[ignore]`d and none has run in CI. They, and the binding in the running
+  program, were run once by hand against an emulated TPM 2.0 (below); no seal,
+  unseal or delete has run against a chip of real hardware. What runs without
+  either is the mechanism around it: the failed rename, the recovery branch, the
+  binding read back off the header (`T-08`), and on `windows-latest` the refusal
+  of a vault bound to a key the runner does not have (`P-09`).
 * **Screen-capture exclusion** (`M-04`, `REL-04`). The reporting is pinned — the
   120-frame threshold, the one-shot sentence, the indicator that does not blink,
   the vault opening anyway — and so is the `REL-04` wiring: applied in the pass
@@ -3641,27 +3710,26 @@ observed, once and by hand, is in "Observed on real Windows" below.
   (`backup::restore::tests::a_restored_backup_keeps_the_capture_setting_it_carries`);
   and a version-6 payload still reads off
   (`vault::format::tests::a_version_6_payload_reads_with_capture_protection_off`).
-  A display that refuses the exclusion, and whether Windows Recall honours it,
-  are manual checks.
+  A display that refuses the exclusion is a manual check, and so is a look into
+  Windows Recall, which honours it by Microsoft's documentation (§9).
 * **The clipboard exclusion formats** (`M-03`). That a copy reaches the function
   which sets them, their spelling and their place in the clipboard session are
-  pinned; that Windows honours them, and the fallback when another process holds
-  the clipboard, need Windows 11 with Clipboard History on.
+  pinned. That Windows 11 keeps such a copy out of its history was seen once
+  (below); the sync to other devices, and the fallback when another process holds
+  the clipboard, are manual checks.
 * **The Windows session lock and the end of a session** (`M-16`, `BUG-27`).
   Off Windows, nothing before the flag executes; everything after it is pinned
   through a test-only door. On `windows-latest` the two messages are sent to a
   hooked window, and the frame has to come before the answer
   (`security::session_lock::tests::a_hooked_window_runs_a_frame_before_it_answers_that_the_session_ends`).
-  A sign-out has been observed once (below). A shutdown, which sends the same two
-  messages, and text composed with an input method (IME) while the hook is in place,
-  are manual checks.
+  A sign-out and a shutdown have been observed once (below).
 * **A lost graphics device on real hardware** (`BUG-26`). `windows-latest` has no
   GPU: the test there removes a WARP device. A driver update, a driver reset
   (`Win+Ctrl+Shift+B`) and a docked GPU being pulled out are manual checks.
 * **What a TPM says when it cannot be used** (`BUG-32`). The status codes come
   from `winerror.h` and Microsoft's documentation and are compared by name on
-  `windows-latest`; a TPM that is off, locked out or resetting has not been
-  observed.
+  `windows-latest`. One that is switched off was seen once (below); one that is
+  locked out or resetting has not been observed.
 * **A removed file association** (`P-05`). The three declarations are pinned
   against each other; what a double-click on a `.agamemlock` or `.zeldasec` file
   now does needs Windows with the package installed.
@@ -3675,9 +3743,9 @@ observed, once and by hand, is in "Observed on real Windows" below.
   wipe, the owner's turn across threads, the timeouts, the `App`'s crash wipe,
   every locked buffer being registered, and the wiring
   (`release::the_crash_report_protection_is_wired_and_terminates_as_before`).
-  That Windows accepts the flags is a Windows-target test; that a real WER dump
-  lacks a decrypted note's text is a manual procedure (`security::crash_drill`),
-  and has not been run.
+  That Windows accepts the flags is a Windows-target test. That a real report lacks
+  a decrypted note's text was seen once, with `security::crash_drill` (§6.4), and no
+  workflow repeats it.
 * **ARM64.** `release.yml` cross-builds `aarch64-pc-windows-msvc` and runs no
   tests on it, and no workflow runs them on an ARM64 host since 2026-12-14. The
   one run there was is below, on a server-class machine: not the low-end ARM64
@@ -3694,11 +3762,21 @@ observed, once and by hand, is in "Observed on real Windows" below.
 
 Once, on 2026-12-22, and by no workflow since: release builds of this code on
 GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 ARM64 (25H2),
-driven with the mouse and the keyboard as a user drives them. The three are
-virtual machines without a graphics card, and no TPM path ran on them.
+driven with the mouse and the keyboard as a user drives them, and on Windows 11
+(26H2) installed for this from Microsoft's disc image, with an emulated TPM 2.0
+(`swtpm`). All are virtual machines without a graphics card.
 
 * **It starts without the Visual C++ runtime**, where the builds of 4.0.0 end
-  before their first line (`BUG-42`), and opens a vault that 4.0.0 wrote.
+  before their first line (`BUG-42`); the new Windows 11 never had it. It opens a
+  vault that 4.0.0 wrote.
+* **TPM protection** (§5.4), on the emulated chip. The seven `security::tpm` tests
+  that need a key store passed. Turned on in Settings, it put one key into the chip,
+  and the vault opened after a lock, in a new process, after a restart and in the
+  decryptor. With the chip switched off the vault stayed shut and the lock screen
+  said that no TPM 2.0 is available (`BUG-32`); it opened again as soon as the chip
+  was back. With another chip in its place, as after a new mainboard, the lock
+  screen said that the key is not there. Turned off again, it left no key behind,
+  and the vault opened without the chip.
 * **Left alone it uses no processor time**: 0.0 % of one core on the lock screen, with
   a vault, with a note and with a note in edit mode (after `BUG-48`; before it, the
   last was 246 to 290 %). Over 5,600 moves of the pointer its memory, handles, GDI and
@@ -3724,13 +3802,28 @@ virtual machines without a graphics card, and no TPM path ran on them.
   `WM_ENDSESSION` had been answered, in less than 0.2 seconds. On both servers
   Windows then signed an account out for real, in a session of its own, while a note
   was being edited: the edit was in the vault, on Server 2025 also from a minimised
-  window, and with a build without `BUG-27` it was gone. Windows 11 also sent the
-  messages for a forced update of the package; the servers did not.
+  window, and with a build without `BUG-27` it was gone. A Windows 11 that was shut
+  down while a note was being edited had the edit in the vault after its next start.
+  Windows 11 also sent the messages for a forced update of the package; the servers
+  did not.
 * **Input** (§12): a click where the pointer already was counts (`BUG-46`), and
   letters sent together with the `Ctrl+S` after them are saved, 132 of 132, where
   a build without `BUG-47` saved none.
 * **Fonts** (§12): a note in Japanese is readable in the Japanese interface with
   the face each of the three Windows brings (`BUG-45`).
+* **Typing in Japanese** (§12), with Microsoft's input method: words composed,
+  converted, chosen from the list and saved, with the suggestions right under the
+  word (`BUG-52`). A desktop locked while a word was open left the note saved with
+  the word in it, once, and the note took the input method again afterwards. With it
+  still on, the master password opened the vault at the first Enter; in a build
+  without `SEC-04` Enter only closed the word and the vault stayed shut.
+* **Typing without keys**, on Server 2022 and Windows 11: an emoji picked in the panel
+  of `Win+.`, with Enter or with the mouse, was in the note, and a vault opened with a
+  password typed on the touch keyboard alone.
+* **The clipboard history of Windows 11** (`M-03`, §6.5), turned on: what another
+  program copied before and after was in it, and the note copied with `Ctrl+C` in
+  between was not, though it was on the clipboard.
+* **Crash reports** (`PRIV-01`), on the two servers: §6.4 has what they held.
 * **The package**: it installs, starts, keeps the vault in `LocalState`, answers a
   second start with a message, opens an `.agasec` file from a double-click, and
   takes its folder with it when it is removed.
@@ -3770,7 +3863,7 @@ at all.
 | `M-02` | High, **closed** | Subkeys live for one encode or decode and are wiped; not page-locked (§6.4) |
 | `T-05` | Low, **closed** | The unsealed TPM supplement is wiped after the HKDF mix on all four paths; not page-locked (§6.4) |
 | `P-06` | High, **closed** (option B, kept 2026-12-06) | `crypto::kdf::Argon2Arena` owns and wipes the 256 MiB block array; kept on a bound — one write pass against three Argon2id passes (§6.4, §17) |
-| `PRIV-01` | High, **closed** (option (б), 2026-12-06) | A crash report should not carry secrets: the panic hook wipes the `App` and every registered key buffer before the abort, those buffers are excluded from WER reports, and WER is asked for no heap; stack temporaries and dumps WER does not control remain, and the Windows check is manual (§6.4, §15) |
+| `PRIV-01` | High, **closed** (option (б), 2026-12-06) | A crash report should not carry secrets: the panic hook wipes the `App` and every registered key buffer before the abort, those buffers are excluded from WER reports, and WER is asked for no heap. Seen on two Windows servers: a report carries nothing of the note, where without this it did. Stack temporaries and dumps WER does not control remain (§6.4) |
 | `M-18` | Low, **closed** (2026-12-14) | No production code draws randomness through a call that panics on an entropy failure; everything goes through `crypto::random`, which returns the error (§9) |
 
 ### Backup
@@ -3820,7 +3913,7 @@ at all.
 | `P-05` | Low, **closed** | `.agasec` is the only file association the manifest declares (§14) |
 | `N1` | Medium, **closed** (2026-12-14) | A file picked or saved in a native dialog is not added to Windows' recent items (`FOS_DONTADDTORECENT`, a patch to the vendored `rfd`); the dialog's own last-folder memory remains (§9) |
 | `N2` | Low, **closed** (2026-12-14) | The window title is "AgamemLock" alone; it carried the vault's name to the taskbar, Alt+Tab and screen shares |
-| `N3` | Medium, **closed** (2026-12-15) | Screen-capture protection is **on by default for every new vault** (the owner's decision of 2026-12-15; `REL-04` had made it optional and off by default), so a new vault asks Windows to leave its window out of capture — Windows Recall included, where it honours the exclusion — from its first frame; it can be turned off in Settings. Existing vaults and restored backups keep their stored value, and a version-6 payload still reads as off. Whether Recall honours `WDA_EXCLUDEFROMCAPTURE` is not verified (§6.6, §15) |
+| `N3` | Medium, **closed** (2026-12-15) | Screen-capture protection is **on by default for every new vault** (the owner's decision of 2026-12-15; `REL-04` had made it optional and off by default), so a new vault asks Windows to leave its window out of capture — Windows Recall included — from its first frame; it can be turned off in Settings. Existing vaults and restored backups keep their stored value, and a version-6 payload still reads as off. That Recall honours `WDA_EXCLUDEFROMCAPTURE` is Microsoft's word, not an observation (§9, §15) |
 | `N4` | Low, **accepted** (2026-12-14) | The interface, note text included, is exposed to UI Automation for screen readers (egui's AccessKit); any program running as the same user can read it — the same attacker who can already read the process's memory (§9) |
 | `N5` | Low, **accepted** (2026-12-14) | A release binary carries the source paths of the machine that built it; Store packages are built by CI, so those are the runner's paths |
 
