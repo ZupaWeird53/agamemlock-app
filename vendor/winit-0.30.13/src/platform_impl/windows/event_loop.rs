@@ -1714,6 +1714,10 @@ unsafe fn public_window_callback_inner(
             {
                 let mut w = userdata.window_state_lock();
                 w.mouse.set_cursor_flags(window, |f| f.set(CursorFlags::IN_WINDOW, false)).ok();
+                // AgamemLock patch (BUG-46): a pointer that comes back to the pixel it
+                // left from is reported again. `CursorLeft` makes egui forget where it
+                // is, and without a position every click is dropped.
+                w.mouse.last_position = None;
             }
 
             userdata.send_event(Event::WindowEvent {

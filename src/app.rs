@@ -1208,10 +1208,16 @@ pub struct App {
 /// Name the system fallback face is registered under, when one is found.
 pub(crate) const SYSTEM_FALLBACK_FONT: &str = "SystemFallback";
 
+/// Name Windows' own Japanese face is registered under, when one is found.
+const SYSTEM_JAPANESE_FONT: &str = "SystemJapanese";
+
 /// Names the bundled Japanese faces are registered under (see
 /// [`build_font_definitions`]).
 pub(crate) const JAPANESE_FONT: &str = "AgamemLockSansJP";
 pub(crate) const JAPANESE_FONT_MEDIUM: &str = "AgamemLockSansJP-Medium";
+
+/// The regular one of them.
+const JAPANESE_FACE: &[u8] = include_bytes!("../assets/fonts/AgamemLockSansJP-Regular.ttf");
 
 /// Windows system fonts that carry the symbol ranges IBM Plex does not, best
 /// first.
@@ -1225,14 +1231,26 @@ pub(crate) const JAPANESE_FONT_MEDIUM: &str = "AgamemLockSansJP-Medium";
 /// Empty off Windows: `WINDIR` is not set, and there is nothing at these paths
 /// to read.
 fn system_fallback_font_paths() -> Vec<std::path::PathBuf> {
+    windows_fonts(&["seguisym.ttf", "seguiemj.ttf", "segoeui.ttf", "arial.ttf"])
+}
+
+/// Windows' own Japanese fonts, the closest in weight to the bundled face first.
+///
+/// Yu Gothic and MS Gothic are on every Windows 10 and 11, whatever its language
+/// ("Windows 10 font list" and "Windows 11 font list" on learn.microsoft.com).
+/// Meiryo comes with the Japanese language, and stands in should a later Windows
+/// make the other two optional as well.
+fn japanese_font_paths() -> Vec<std::path::PathBuf> {
+    windows_fonts(&["YuGothM.ttc", "YuGothR.ttc", "meiryo.ttc", "msgothic.ttc"])
+}
+
+/// Where the Windows fonts of these `names` are. None off Windows.
+fn windows_fonts(names: &[&str]) -> Vec<std::path::PathBuf> {
     let Some(windir) = std::env::var_os("WINDIR").map(std::path::PathBuf::from) else {
         return Vec::new();
     };
     let fonts = windir.join("Fonts");
-    ["seguisym.ttf", "seguiemj.ttf", "segoeui.ttf", "arial.ttf"]
-        .iter()
-        .map(|name| fonts.join(name))
-        .collect()
+    names.iter().map(|name| fonts.join(name)).collect()
 }
 
 /// Reads the first system fallback font that can be used, or `None`.
@@ -1282,8 +1300,66 @@ fn is_a_font(bytes: &[u8]) -> bool {
 /// needs them rebuilt.
 pub(crate) fn install_fonts(ctx: &egui::Context) {
     let japanese = crate::i18n::current() == crate::i18n::Lang::Ja;
-    ctx.set_fonts(build_font_definitions(system_fallback_font(), japanese));
+    ctx.set_fonts(fonts_of_an_interface(japanese));
     ctx.data_mut(|d| d.insert_temp(fonts_installed_for(), japanese));
+}
+
+/// Every face an interface draws with: the bundled ones, and Windows' own for
+/// what those cannot draw.
+///
+/// `BUG-45`: the Japanese interface takes a Japanese face from Windows as well.
+/// The bundled one is a subset with the characters of the interface and no
+/// others. A third of the kana are missing from it, so a *note* in Japanese was
+/// broken up by empty boxes until it could not be read. It stays in front: the
+/// interface looks the same with or without Windows' face.
+fn fonts_of_an_interface(japanese: bool) -> egui::FontDefinitions {
+    let mut fonts = build_font_definitions(system_fallback_font(), japanese);
+    if japanese {
+        if let Some(face) = first_usable_font(japanese_font_paths()) {
+            append_to_every_family(&mut fonts, SYSTEM_JAPANESE_FONT, japanese_face(face));
+        }
+    }
+    fonts
+}
+
+/// `face`, lowered or raised so that its characters stand on the same line as
+/// those of the bundled Japanese face beside them.
+///
+/// egui centres the row of a fallback face on the row of the family's first
+/// (`epaint`'s `text_layout`), and counts the face's line gap as a part of its
+/// row. Yu Gothic's is half an em, so left alone its characters would float
+/// above their neighbours by almost a quarter of their size.
+fn japanese_face(face: Vec<u8>) -> egui::FontData {
+    // How far the baseline is below the middle of the face's row, in ems.
+    let baseline = |font: &[u8]| {
+        use skrifa::MetadataProvider as _;
+        let font = skrifa::FontRef::from_index(font, 0).ok()?;
+        let m = font.metrics(
+            skrifa::instance::Size::new(1.0),
+            skrifa::instance::LocationRef::default(),
+        );
+        Some((m.ascent + m.descent - m.leading) / 2.0)
+    };
+    let y_offset_factor = match (baseline(JAPANESE_FACE), baseline(&face)) {
+        (Some(bundled), Some(system)) => bundled - system,
+        _ => 0.0,
+    };
+    egui::FontData::from_owned(face).tweak(egui::FontTweak {
+        y_offset_factor,
+        ..Default::default()
+    })
+}
+
+/// Registers `face` as `name` and puts it last in every family, where it is
+/// reached only for a codepoint no face before it carries: no text they can draw
+/// changes shape because it is there.
+fn append_to_every_family(fonts: &mut egui::FontDefinitions, name: &str, face: egui::FontData) {
+    fonts
+        .font_data
+        .insert(name.to_owned(), std::sync::Arc::new(face));
+    for family in fonts.families.values_mut() {
+        family.push(name.to_owned());
+    }
 }
 
 /// Where [`install_fonts`] records whether the installed fonts are the
@@ -1432,9 +1508,7 @@ pub(crate) fn build_font_definitions(
     // (`build_font_definitions`).
     fonts.font_data.insert(
         JAPANESE_FONT.to_owned(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/fonts/AgamemLockSansJP-Regular.ttf"
-        ))),
+        std::sync::Arc::new(egui::FontData::from_static(JAPANESE_FACE)),
     );
     fonts.font_data.insert(
         JAPANESE_FONT_MEDIUM.to_owned(),
@@ -1457,19 +1531,12 @@ pub(crate) fn build_font_definitions(
         );
     }
 
-    // The system fallback goes last in every family: it is only ever reached for
-    // a codepoint none of the faces before it carry, so nothing that Plex can
-    // draw changes shape because this font is installed.
     if let Some(bytes) = fallback {
-        fonts.font_data.insert(
-            SYSTEM_FALLBACK_FONT.to_owned(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        append_to_every_family(
+            &mut fonts,
+            SYSTEM_FALLBACK_FONT,
+            egui::FontData::from_owned(bytes),
         );
-        for family in fonts.families.values_mut() {
-            if !family.iter().any(|name| name == SYSTEM_FALLBACK_FONT) {
-                family.push(SYSTEM_FALLBACK_FONT.to_owned());
-            }
-        }
     }
 
     fonts
@@ -4351,18 +4418,14 @@ mod tests {
             (crate::i18n::Lang::Uk, true),
             (crate::i18n::Lang::De, false),
         ] {
-            // Compared with the set `install_fonts` builds, system fallback
-            // included: on Windows that face is there, and off it, `None`.
+            // Compared with the set `install_fonts` builds, Windows' own faces
+            // included where there are any.
             let before = ctx.fonts(|f| f.definitions().clone());
             crate::i18n::set(lang);
             let whole = frame(&mut app);
             let after = ctx.fonts(|f| f.definitions().clone());
             assert!(
-                after
-                    == build_font_definitions(
-                        system_fallback_font(),
-                        lang == crate::i18n::Lang::Ja
-                    ),
+                after == fonts_of_an_interface(lang == crate::i18n::Lang::Ja),
                 "{lang:?}: the frame was drawn with another interface's fonts"
             );
             if rebuilt {
@@ -4470,6 +4533,100 @@ mod tests {
             refused += usize::from(!accepted);
         }
         assert!(refused >= 6, "only {refused} damaged files were refused");
+    }
+
+    /// `BUG-45`: the Japanese interface ends every family with Windows' Japanese
+    /// face when there is one, after the bundled faces and the symbols, so it
+    /// draws only what nothing else can. No other interface has it.
+    #[test]
+    fn only_the_japanese_interface_takes_a_japanese_face_from_windows() {
+        let found = first_usable_font(japanese_font_paths()).is_some();
+        for (japanese, expected) in [(true, found), (false, false)] {
+            let fonts = fonts_of_an_interface(japanese);
+            assert_eq!(fonts.font_data.contains_key(SYSTEM_JAPANESE_FONT), expected);
+            for (family, faces) in &fonts.families {
+                let last = faces.last().is_some_and(|f| f == SYSTEM_JAPANESE_FONT);
+                assert_eq!(last, expected, "{family:?}: {faces:?}");
+            }
+        }
+    }
+
+    /// `BUG-45`: a face with Yu Gothic's row — 0.88 em up, 0.222 em down and a
+    /// line gap of half an em — is lowered on to the line the bundled Japanese
+    /// face stands on, and the bundled face itself is left where it is.
+    #[test]
+    fn a_face_with_a_line_gap_is_lowered_to_the_bundled_one() {
+        let mut yu_gothic = include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf").to_vec();
+        let entry = yu_gothic
+            .windows(4)
+            .position(|tag| tag == b"hhea")
+            .expect("a table directory names `hhea`");
+        let at = u32::from_be_bytes(yu_gothic[entry + 8..entry + 12].try_into().unwrap());
+        let at = usize::try_from(at).unwrap() + 4;
+        for (i, value) in [880_i16, -222, 500].into_iter().enumerate() {
+            yu_gothic[at + 2 * i..at + 2 * i + 2].copy_from_slice(&value.to_be_bytes());
+        }
+        for (face, expected) in [(yu_gothic, 0.231), (JAPANESE_FACE.to_vec(), 0.0)] {
+            let tweak = japanese_face(face).tweak;
+            assert!(
+                (tweak.y_offset_factor - expected).abs() < 1e-4,
+                "{} instead of {expected}",
+                tweak.y_offset_factor
+            );
+        }
+    }
+
+    /// `BUG-45`, with the font Windows really has: a note in Japanese has no
+    /// empty boxes in it, and the characters Windows' face draws stand level with
+    /// the bundled one's.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_japanese_note_is_drawn_whole() {
+        assert!(
+            first_usable_font(japanese_font_paths()).is_some(),
+            "no Japanese font where every Windows 10 and 11 has two"
+        );
+        let kana: String = ('\u{3041}'..='\u{3096}')
+            .chain('\u{30A1}'..='\u{30FA}')
+            .collect();
+        let note = "\u{660E}\u{65E5}\u{306E}\u{4F1A}\u{8B70}\u{306F}\u{9280}\u{884C}\u{3067}\
+                    \u{5348}\u{5F8C}\u{4E09}\u{6642}\u{304B}\u{3089}\u{3002}\u{6697}\u{8A3C}\
+                    \u{756A}\u{53F7}\u{3092}\u{5FD8}\u{308C}\u{306A}\u{3044}\u{3053}\u{3068}\u{3002}";
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts_of_an_interface(true));
+        let _ = settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
+        for family in fonts_of_an_interface(true).families.into_keys() {
+            let font = egui::FontId::new(14.5, family);
+            for text in [kana.as_str(), note] {
+                assert!(
+                    ctx.fonts_mut(|f| f.has_glyphs(&font, text)),
+                    "{font:?} draws boxes in {text}"
+                );
+            }
+        }
+
+        // The ink of one character, drawn by the first face that has it.
+        let ink = |fonts: egui::FontDefinitions| {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(fonts);
+            let _ = settled(ctx.run_ui(egui::RawInput::default(), |_| {}));
+            let font = egui::FontId::proportional(14.5);
+            let galley = ctx
+                .fonts_mut(|f| f.layout_no_wrap("\u{65E5}".to_owned(), font, egui::Color32::BLACK));
+            let glyph = &galley.rows[0].glyphs[0];
+            let top = glyph.pos.y + glyph.uv_rect.offset.y;
+            (top, top + glyph.uv_rect.size.y)
+        };
+        let bundled = ink(fonts_of_an_interface(true));
+        let mut without = fonts_of_an_interface(true);
+        for faces in without.families.values_mut() {
+            faces.retain(|name| name != JAPANESE_FONT && name != JAPANESE_FONT_MEDIUM);
+        }
+        let system = ink(without);
+        assert!(
+            (bundled.0 - system.0).abs() <= 1.0 && (bundled.1 - system.1).abs() <= 1.0,
+            "bundled {bundled:?}, Windows' {system:?}"
+        );
     }
 
     /// The candidate list is Windows-only and symbol-font-first.

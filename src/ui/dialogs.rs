@@ -1185,10 +1185,11 @@ pub fn display_time(ts: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
 /// for `zone` in that year.
 ///
 /// `BUG-44`: `chrono` asks Windows for the rules with
-/// `GetTimeZoneInformationForYear`, which fails when the timezone the registry
-/// names is not in its own list. The conversion from UTC has no way to say so and
-/// panics, and a panic ends the release build: the first note opened would have
-/// closed the application, on every start. The conversion the other way does say
+/// `GetTimeZoneInformationForYear`, a call that can fail. The conversion from UTC
+/// has no way to say so and panics, and a panic ends the release build: the first
+/// note opened would have closed the application, on every start. Seen under Wine,
+/// which has no list of timezones there; Windows Server 2022 and 2025 answered
+/// even when the registry named a timezone they do not have. The conversion the other way does say
 /// so, with the answer it also gives for an hour that the clocks skipped. Hence
 /// two days half a year apart: no year skips both.
 fn in_zone<Z: chrono::TimeZone>(

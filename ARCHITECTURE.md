@@ -2668,6 +2668,13 @@ decrypted text) among them (`main_window::handle_shortcuts`). An `Escape` that
 closes a window is spent on it (`BUG-20`, `ui::window::show`), so it does not
 also close an active search, exactly as the window's `✕` does not.
 
+**A click counts where the pointer is, moved or not** (`BUG-46`). When a file
+window, a notification or the screen of `Win+L` covers the window, Windows says
+that the pointer has left it. Once the window was back, `winit` reported the
+pointer only after it had moved by a pixel; until then egui knew of none, and
+every click — a tap on a touchpad moves nothing — was dropped without a sign.
+The vendored `winit` is patched (§13).
+
 ### Closing the window
 
 The title-bar **`✕` asks the same question `Ctrl+Q` asks** (`R-02`), through
@@ -2852,6 +2859,23 @@ carries every Latin and Cyrillic character es, uk, de and it paint
 font's `cmap` table directly: egui's `has_glyph` answers "no" for a face that
 is its family's only member and also its replacement-character face.
 
+**A note in Japanese takes more than the subset** (`BUG-45`). It has 119 of the
+176 kana and 285 kanji, so everyday Japanese was broken up by empty boxes until
+it could not be read — in an application the Store offers in Japanese. In the
+Japanese interface every family therefore ends with a Japanese font of Windows'
+own, read at runtime like the symbol font and passed over like it when it is not
+a font (`app::fonts_of_an_interface`): Yu Gothic Medium or Regular, Meiryo or MS
+Gothic, the first there is. Yu Gothic and MS Gothic are on every Windows 10 and
+11 whatever its language. The subset stays in front of it, so the interface looks
+the same on every machine and is complete on one with no Japanese font at all.
+egui counts a font's line gap when it places a fallback face, and Yu Gothic's is
+half an em; `app::japanese_face` takes that out again, so the two faces stand on
+one line. The cost is about 14 MB of memory, in the Japanese interface only.
+
+What a note may hold is not limited by any of this: text no face here can draw —
+Chinese, Korean, Hebrew, Arabic, Thai, or Japanese in an interface other than the
+Japanese — is stored, copied and exported whole, and shown as boxes.
+
 **The fonts follow the interface language** (2026-12-17, the fix for specks
 drawn over the text after leaving Japanese). That order holds **for the
 Japanese interface**; every other interface installs the regular Japanese face
@@ -2872,10 +2896,7 @@ from exactly the uploads an integration applies, at 100, 125, 150 and 200 %
 scale through EN → JA → EN → UK → JA → EN, and the two were identical texel for
 texel — the same check is in that test — so the fault is in the texture on the
 GPU, which nothing here can observe. Whether the specks are gone is a manual
-check on Windows. A side of it: Japanese typed into a note was only ever
-drawn where the subset happens to carry its characters, and outside the
-Japanese interface it is now drawn only in proportional text — the note
-editor (monospace) shows the replacement box for it there.
+check on Windows.
 
 ### Languages
 
@@ -3054,16 +3075,19 @@ in a diff.**
 pass it.** `.cargo/config.toml` documents the deliberately explicit procedure for
 adding or bumping a dependency.
 
-**Two vendored crates are patched, and nothing else in `vendor/` differs from
+**Three vendored crates are patched, and nothing else in `vendor/` differs from
 crates.io** (every file was compared with the published packages on 2026-12-21).
 `rfd` keeps picked files out of Windows' recent items (`N1`). `egui-wgpu` has two
 patches: the swap chain is configured again only when its size has changed, so
 that activating the window does not flash, and a lost graphics device is replaced
-instead of ending the process (`BUG-26`, §12). `.cargo/config.toml`, "LOCAL
-PATCHES", says what each one does, how it is marked in the source, and how to
-carry it over to a new version. Re-vendoring undoes a patch without a word, so a
-test per crate fails when one is lost: `release::n1_file_dialogs_never_add_to_windows_recent_items`
-and `release::the_painter_keeps_its_two_local_patches`. The swap-chain patch had
+instead of ending the process (`BUG-26`, §12). `winit` has one line, which
+reports a pointer that has come back to where it was (`BUG-46`, §12).
+`.cargo/config.toml`, "LOCAL PATCHES", says what each one does, how it is marked
+in the source, and how to carry it over to a new version. Re-vendoring undoes a
+patch without a word, so a test per crate fails when one is lost:
+`release::n1_file_dialogs_never_add_to_windows_recent_items`,
+`release::the_painter_keeps_its_two_local_patches` and
+`release::a_pointer_that_comes_back_is_reported_again`. The swap-chain patch had
 been in the tree with neither a description nor a test (`CI-05`).
 
 **A crate that is already here can be named here.** `skrifa`, the font parser
@@ -3228,8 +3252,8 @@ and proc-macro, with the token `actions/checkout` leaves in `.git/config`.
 **The build-directory caches are keyed on the vendored sources** (`CI-02`), not
 on `Cargo.lock` alone: `hashFiles('vendor/*/.cargo-checksum.json')` is in every
 key and every restore prefix. Cargo fingerprints a registry crate by its
-version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — the
-`rfd` and `egui-wgpu` patches (§13) are — used to restore a `target/` holding the
+version, so a local patch to `vendor/` that leaves `Cargo.lock` unchanged — all
+the patches of §13 do — used to restore a `target/` holding the
 unpatched build, and a release or dev build could ship it. A `target/` on a
 developer's machine has the same trap: `cargo clean -p <crate>` after editing a
 vendored file.

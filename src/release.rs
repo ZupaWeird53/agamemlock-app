@@ -582,6 +582,32 @@ fn the_painter_keeps_its_two_local_patches() {
     );
 }
 
+/// `BUG-46`: the vendored `winit` still forgets where the pointer was once it has
+/// left the window (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Without that, a click made on the pixel the pointer left from reaches nobody.
+/// `ui::device_loss` asks a real window on Windows; this holds everywhere.
+#[test]
+fn a_pointer_that_comes_back_is_reported_again() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"winit\"\nversion = \"0.30.13\"\n"),
+        "winit is no longer 0.30.13: re-apply the BUG-46 patch to the new vendored \
+         version, if it still needs it, and point this test at it"
+    );
+    let path = "vendor/winit-0.30.13/src/platform_impl/windows/event_loop.rs";
+    let source = read(path).replace("\r\n", "\n");
+    let left = source
+        .split("\n        WM_MOUSELEAVE => {\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n        },\n").next())
+        .unwrap_or_else(|| panic!("{path} no longer answers WM_MOUSELEAVE"));
+    assert!(
+        left.contains("w.mouse.last_position = None;"),
+        "{path} has lost the BUG-46 patch"
+    );
+}
+
 /// `BUG-25`: `app::is_a_font` asks a Windows font file the question egui will ask
 /// it, which holds only while both use one parser. One `skrifa` in `Cargo.lock`
 /// is that: `epaint` and this package then share it.

@@ -13,6 +13,10 @@
 //! One test, because one process can have one event loop. It needs a desktop and
 //! Direct3D 12, which the Windows runner has (its adapter is WARP). On Linux it is
 //! for running by hand, under `xvfb-run` with a Vulkan driver installed.
+//!
+//! Being the only test with a window, it also asks the one question about the
+//! mouse that needs a window: whether a click counts when the pointer has left and
+//! come back to the same place (`BUG-46`, the patch in the vendored `winit`).
 
 use eframe::egui_wgpu::{RenderState, WgpuSetup};
 use eframe::wgpu;
@@ -33,6 +37,8 @@ const LINES: [&str; 2] = ["The quick brown fox", "jumps OVER 13 lazy dogs"];
 struct Record {
     pictures: Vec<Arc<egui::ColorImage>>,
     frames_after_the_loss: u32,
+    /// Where egui was told that a mouse button went down.
+    clicks: Vec<egui::Pos2>,
 }
 
 struct Probe {
@@ -84,6 +90,23 @@ impl eframe::App for Probe {
         // As `App::logic` does, and for the same reason.
         frame.wgpu_render_state = None;
         self.frame += 1;
+        #[cfg(target_os = "windows")]
+        if self.frame == 1 {
+            leave_come_back_and_click(frame);
+        }
+
+        let pressed = ui.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::PointerButton {
+                        pos, pressed: true, ..
+                    } => Some(*pos),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        self.record.lock().unwrap().clicks.extend(pressed);
 
         let arrived: Vec<_> = ui.input(|i| {
             i.events
@@ -118,6 +141,36 @@ impl eframe::App for Probe {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
         ui.ctx().request_repaint();
+    }
+}
+
+/// What Windows sends a window when the pointer rests on it, something covers the
+/// window for a moment, and the user then clicks without having moved the mouse.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn leave_come_back_and_click(frame: &eframe::Frame) {
+    use eframe::wgpu::rwh::{HasWindowHandle as _, RawWindowHandle};
+    use winapi::um::winuser::{
+        PostMessageW, MK_LBUTTON, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
+    };
+
+    let handle = frame.window_handle().expect("the window has a handle");
+    let RawWindowHandle::Win32(window) = handle.as_raw() else {
+        panic!("not a Win32 window: {handle:?}");
+    };
+    // The lower right corner, where nothing is drawn: 300 and 190 pixels in.
+    let place = 190 * 0x1_0000 + 300;
+    for (message, buttons) in [
+        (WM_MOUSEMOVE, 0),
+        (WM_MOUSELEAVE, 0),
+        (WM_MOUSEMOVE, 0),
+        (WM_LBUTTONDOWN, MK_LBUTTON),
+        (WM_LBUTTONUP, 0),
+    ] {
+        // SAFETY: the window is this thread's own and exists; the messages carry
+        // numbers only.
+        let posted = unsafe { PostMessageW(window.hwnd.get() as _, message, buttons, place) };
+        assert_ne!(posted, 0, "message {message:#x} was refused");
     }
 }
 
@@ -221,6 +274,13 @@ fn a_lost_graphics_device_is_replaced_in_the_same_window() {
     for refusals in [0, 3] {
         let (outcome, record) = run(refusals);
         outcome.expect("the window closed with an error");
+        if cfg!(target_os = "windows") {
+            assert_eq!(
+                record.clicks.len(),
+                1,
+                "a click without a move after the pointer came back was lost"
+            );
+        }
         let [before, after] = &record.pictures[..] else {
             panic!(
                 "refusals {refusals}: {} pictures, {} frames after the loss",

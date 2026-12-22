@@ -170,10 +170,11 @@ symbol the call sites are in; the last column links to the section of
 | File dialogs | `rfd` 0.14.1, patched (`.cargo/config.toml`, "LOCAL PATCHES") | default | Backup / restore / import / export pickers | `ui::file_window` | §6.6 |
 | Renderer | `egui-wgpu` 0.36.2, patched (`.cargo/config.toml`, "LOCAL PATCHES"), on `wgpu` 30.0.1 | through `eframe` | Drawing with Direct3D 12, and replacing a graphics device that was lost | `main.rs` | §12 |
 | Hidden console prompt | `rpassword` 7.5.4 | default | Reads both secrets with echo disabled in the decryptor | `bin/decrypt.rs` | §11 |
-| Font check | `skrifa` 0.44.0 | `std` (no default) | Whether egui can read a Windows font, asked before egui is given it; the same copy of the crate `epaint` parses with | `app.rs` | §12 |
+| Font check | `skrifa` 0.44.0 | `std` (no default) | Whether egui can read a Windows font, asked before egui is given it, and where a Japanese one has to be placed; the same copy of the crate `epaint` parses with | `app.rs` | §12 |
 | Windows resources | `winres` 0.1.12 | *(build dependency)* | Icon and version resource | `build.rs` | §14 |
 | Property testing | `proptest` 1.11.0 | *(dev dependency)* | Structured mutation suites | `vault::storage::tests::fuzz`, `stress::*` | §15 |
-| Window test | `winit` 0.30.13, `windows` 0.62.2 (named `direct3d`) | *(dev dependencies)* | Opening a real window off the main thread and removing its graphics device; both are the versions `eframe` and `wgpu-hal` use | `ui::device_loss` | §15 |
+| Window and input | `winit` 0.30.13, patched (`.cargo/config.toml`, "LOCAL PATCHES") | through `eframe`; *(dev dependency)* | The window, the keyboard and the mouse; named in `Cargo.toml` only for the window test, which opens a window off the main thread | `ui::device_loss` | §12, §15 |
+| Window test | `windows` 0.62.2 (named `direct3d`) | *(dev dependency)* | Removing the graphics device of that window; the version `wgpu-hal` uses | `ui::device_loss` | §15 |
 
 ### Windows API surface
 
