@@ -1535,7 +1535,9 @@ over the size cap) is a vault, and a folder that cannot be asked is an error. It
 used to ask whether the file could be *read*, so an unreadable vault, or one
 copied back into the folder during the derivation, was overwritten. With no live
 file, a complete interrupted save counts too (`BUG-28`): it is the vault, and a
-create would stage its own temp file over it.
+create would stage its own temp file over it. An unlock asks the same: it says that
+the vault was not found only when nothing stands there, and names the reason when
+the file could not be read (`BUG-65`).
 
 When a vault already exists, the lock screen's **Replace existing vault** asks
 for `CONFIRM` and then scrubs and deletes `vault.agamemlock` and any
