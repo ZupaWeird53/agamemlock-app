@@ -3799,7 +3799,7 @@ impl eframe::App for App {
         // `security::crash_drill`): crashes on purpose once a note titled
         // `crash-drill` is open.
         #[cfg(feature = "crash-drill")]
-        crate::security::crash_drill::tick(self.vault.as_ref());
+        crate::security::crash_drill::tick(ctx, self.vault.as_ref());
         // R-02: first, because a close the window manager has already started
         // ends the process at the end of this frame unless it is taken back
         // within it. Here rather than in `ui` for the same reason the auto-lock

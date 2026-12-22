@@ -11,7 +11,8 @@
 //! titled [`TRIGGER_TITLE`] whose body is a known marker string, and wait. Three
 //! seconds after the note is first seen in the open vault the drill crashes the
 //! process once, the way the mode names; the tester then searches the dump WER
-//! wrote for the marker.
+//! wrote for the marker. No input is needed: the drill asks for the frame it
+//! crashes in, because a window left alone paints none.
 //!
 //! # What it does not do
 //!
@@ -95,7 +96,7 @@ static STATE: Mutex<State> = Mutex::new(State::Waiting);
 
 /// Called once per frame by `App::logic`. Crashes the process [`DELAY`] after
 /// a note titled [`TRIGGER_TITLE`] is first seen in the open vault, once.
-pub(crate) fn tick(vault: Option<&VaultPayload>) {
+pub(crate) fn tick(ctx: &egui::Context, vault: Option<&VaultPayload>) {
     static MODE: OnceLock<Option<Mode>> = OnceLock::new();
     let Some(mode) = *MODE.get_or_init(|| {
         std::env::var(MODE_VAR)
@@ -107,20 +108,31 @@ pub(crate) fn tick(vault: Option<&VaultPayload>) {
     };
     let present = vault.is_some_and(|v| v.notes.iter().any(|n| n.title == TRIGGER_TITLE));
     let now = Instant::now();
-    {
+    let left = {
         let mut state = STATE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match *state {
-            State::Waiting if present => *state = State::Armed(now),
-            State::Armed(seen) if now.duration_since(seen) >= DELAY => *state = State::Fired,
-            _ => return,
+            State::Waiting if present => {
+                *state = State::Armed(now);
+                DELAY
+            }
+            State::Armed(seen) => {
+                let left = DELAY.saturating_sub(now.duration_since(seen));
+                if left.is_zero() {
+                    *state = State::Fired;
+                }
+                left
+            }
+            State::Waiting | State::Fired => return,
         }
-        if !matches!(*state, State::Fired) {
-            return;
-        }
+    };
+    if left.is_zero() {
+        crash(mode);
+    } else {
+        // An idle window paints nothing, and the crash happens in a frame.
+        ctx.request_repaint_after(left);
     }
-    crash(mode);
 }
 
 /// Ends the process the way `mode` names.

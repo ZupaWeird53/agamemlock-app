@@ -4518,7 +4518,7 @@ fn the_crash_drill_is_absent_from_every_release_artefact() {
         line_then(
             &read("src/app.rs"),
             concat!("#[cfg(feature", " = \"crash-drill\")]"),
-            "crate::security::crash_drill::tick(self.vault.as_ref());"
+            "crate::security::crash_drill::tick(ctx, self.vault.as_ref());"
         ),
         "the crash drill is fed outside its feature"
     );
