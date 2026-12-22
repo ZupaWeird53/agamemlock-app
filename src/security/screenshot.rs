@@ -179,9 +179,9 @@ fn affinity_of(hwnd: winapi::shared::windef::HWND) -> Option<winapi::shared::min
 /// behind the title bar, and every control was 31 pixels away from where it could
 /// be clicked. Protection is on for a new vault, so this was the first thing such a
 /// user saw, and it stayed: painting, input, `RedrawWindow` and
-/// `SWP_FRAMECHANGED` change nothing. A move does, and the compositor takes
-/// both steps in before it composes again. Windows 11 needs none of it and shows
-/// no difference.
+/// `SWP_FRAMECHANGED` change nothing. A move does: the picture is back in its
+/// place within a frame or two, with every processor busy as well. Windows 11
+/// needs none of it and shows no difference.
 ///
 /// A minimised window is left alone: its rectangle is not where it will be
 /// shown, and restoring it is a move.

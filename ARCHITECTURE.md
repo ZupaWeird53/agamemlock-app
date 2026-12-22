@@ -1205,6 +1205,24 @@ meanwhile) and then released with `WDA_NONE`: the frame already on its way to
 the screen still shows the vault, and nothing flickers. The lock and create
 screens are therefore unprotected.
 
+**A change of the affinity is followed by a move of one pixel and back**
+(`BUG-51`, 2026-12-22, `screenshot::put_the_picture_back`). The window manager of
+Windows 10, which Windows Server 2022 shares, loses the place of a Direct3D picture
+in its window when the affinity changes, in either direction. It then draws it from
+the corner of the window and not of the client area: at 100 % scaling 31 pixels too
+high and 8 too far left. The menu bar of the vault that had just been opened was
+hidden behind the title bar, no control was where it could be clicked, and it stayed
+so until the window was minimised or moved. Protection is on for a new vault, so that
+was the first thing its owner saw. Of the cures tried in the running program only a
+move helped: painting, input, `RedrawWindow`, `SWP_FRAMECHANGED`,
+`DwmExtendFrameIntoClientArea` and another non-client rendering policy changed
+nothing. The picture is back in its place within a frame or two, with every processor
+busy as well. Windows 11 needs none of it and shows no difference. A minimised window
+is left alone, because restoring it is a move. That the window is moved, once for a
+change and never without one, is a test on Windows
+(`security::screenshot::tests::a_change_of_the_exclusion_moves_the_window_a_pixel_and_back`);
+where the picture is can only be seen from outside (§15).
+
 **It is best-effort, and a failure is not silent** (`M-04`) — **while it is
 on**. After **120 consecutive frames** in which it is wanted and not in effect —
 two seconds at the most — `screenshot::ExclusionWatch` produces one security
@@ -3552,15 +3570,15 @@ reading too much. The convention is `str::lines()`, or normalising `\r\n` first
 
 Linux container, debug profile, pinned 1.95.0 toolchain, run from the repository
 root (one test reads `.cargo/audit.toml` and one reads
-`src/ui/identity_dialog.rs` by relative path), 2026-12-08:
+`src/ui/identity_dialog.rs` by relative path), 2026-12-22:
 
 | Command | Result |
 |---|---|
 | `cargo fmt --check` | pass |
 | `cargo clippy --all-targets --frozen -- -D warnings` | pass |
 | `cargo clippy --all-targets --frozen --target x86_64-pc-windows-msvc -- -D warnings` | pass |
-| `cargo test --frozen --bin agamemlock` | 1519 passed, 0 failed, 25 ignored |
-| `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 15 passed, 0 failed |
+| `cargo test --frozen --bin agamemlock` | 1614 passed, 0 failed, 26 ignored |
+| `cargo test --frozen --bin agamemlock-decrypt` (with CI's `--skip`s) | 16 passed, 0 failed |
 
 `windows-latest` runs the `cfg(target_os = "windows")` tests on top, so its
 counts are higher; a Windows figure is read off the `ci` job of a named CI run,
@@ -3692,7 +3710,13 @@ virtual machines without a graphics card, and no TPM path ran on them.
   before, 49 to 57 MB after.
 * **Capture exclusion** (§6.6): the window of an open vault reported
   `WDA_EXCLUDEFROMCAPTURE` and was missing from a picture of the screen; that of a
-  locked one reported `WDA_NONE`.
+  locked one reported `WDA_NONE`. **Its picture stays in its place** (`BUG-51`). On
+  Server 2022 a vault was opened and locked again and again, most of the time with
+  every processor busy, and looked at through Remote Desktop, whose client shows an
+  excluded window too: 31 pixels too high in 53 pictures of 53 without the fix, and in
+  none of 106 with it. A build that switched the exclusion by a clock, over a thousand
+  times and faster than anybody can, had its picture in place after 60 ms every time;
+  without the fix never.
 * **The locks** (§6.3): locking the desktop locked the vault within 0.3 seconds,
   with a file window open too, and behind a file window the auto-lock and the
   30-second clipboard clear kept their time (`SEC-03`).

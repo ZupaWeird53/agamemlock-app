@@ -187,9 +187,11 @@ symbol the call sites are in; the last column links to the section of
 |---|---|---|---|
 | `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` | Screen-capture exclusion | `security::screenshot` | §6.6 |
 | `EnumWindows`, `GetCurrentProcessId`, `GetWindowThreadProcessId` | Finding this process's top-level windows | `security::screenshot` | §6.6 |
+| `GetWindowDisplayAffinity`, `GetWindowRect`, `IsIconic`, `SetWindowPos` | Moving the window a pixel and back when the exclusion has changed; Windows 10 draws it out of its place otherwise (`BUG-51`) | `security::screenshot` | §6.6 |
 | `VirtualLock` / `VirtualUnlock` | Pinning the session key out of the pagefile | `security::memlock` | §6.4 |
 | `CreateMutex` + `handleapi`/`errhandlingapi` | The single-instance mutex | `security::single_instance` | §6.9 |
 | `GetTokenInformation`, `GetLengthSid` | Reading this account's SID, hashed into the mutex name | `security::single_instance` | §6.9 |
+| `MessageBoxW` | What has to be said before there is a window to say it in: a second start, a start that failed (`BUG-43`) | `security::single_instance` | §3, §6.9 |
 | `DwmSetWindowAttribute` | Turning off the compositor's window transition animation once at start-up | `security::screenshot` | §12 |
 | `fileapi` / `winnt` share modes | The vault file lock and the wipe's share-mode handling | `vault::storage`, `security::wipe` | §4, §6.7 |
 | `GlobalAlloc` / `GlobalLock` / `GlobalUnlock` / `GlobalFree` | The clipboard blocks that carry the history and cloud exclusion formats | `security::clipboard` | §6.5 |
