@@ -1,0 +1,35 @@
+name: One-off panels
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. The emoji panel and the touch keyboard of Windows.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  type:
+    name: panels on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ime-${{ matrix.target }}
+          path: built
+          run-id: 51008999861
+          github-token: ${{ github.token }}
+      - name: Type
+        shell: pwsh
+        run: .\.github\scratch\emoji.ps1 -Exe "$PWD\built\ime.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
