@@ -140,7 +140,8 @@ fn the_declared_file_associations_match_what_the_application_accepts() {
     /// a second accepted extension added there is picked up whatever shape it is
     /// written in — a `matches!` with alternatives, or a second comparison.
     fn accepted() -> Vec<String> {
-        let source = read("src/main.rs");
+        // As LF: a Windows checkout has CRLF, where `\n}\n` never matches.
+        let source = read("src/main.rs").replace("\r\n", "\n");
         assert!(
             source.contains("std::env::args_os().nth(1).and_then(exchange_file)"),
             "main.rs no longer takes argv[1] through `exchange_file`"
