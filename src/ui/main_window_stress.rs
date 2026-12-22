@@ -2627,6 +2627,13 @@ fn the_question_is_read_for(app: &mut crate::app::App, secs: f32) {
         .expect("this machine has been up for longer than that");
 }
 
+/// Windows refuses the capture protection of a process without a window. The one
+/// warning about that would take the question's place in the status bar, in whichever
+/// frame it falls due.
+fn only_the_question_speaks(app: &mut crate::app::App) {
+    app.vault.as_mut().unwrap().screen_capture_protection = false;
+}
+
 /// `BUG-60`: Ctrl+S is what the question names first, and it can fail. The reason
 /// takes the question's place in the status bar, and the next Ctrl+Q still counted as
 /// the answer to a question that was gone: it closed the window over the edits.
@@ -2638,6 +2645,7 @@ fn a_save_that_failed_ends_the_question_about_leaving() {
     for in_one_frame in [false, true] {
         let (ctx, mut app, dir) = unlocked("quit_after_a_failed_save");
         edit_the_first_note(&mut app, "nowhere to go");
+        only_the_question_speaks(&mut app);
         // The session's file lock first, as in the tests above.
         drop(app.take_vault_file_lock());
         std::fs::remove_file(dir.join(VAULT_FILE)).unwrap();
@@ -2673,6 +2681,7 @@ fn a_question_that_cannot_be_read_any_more_is_asked_again() {
     for minimised in [false, true] {
         let (ctx, mut app, dir) = unlocked("question_out_of_sight");
         edit_the_first_note(&mut app, "still unsaved");
+        only_the_question_speaks(&mut app);
         assert!(window_frame(&ctx, &mut app, true, false).contains(&CancelClose));
         assert_eq!(app.status_message, t().status_unsaved_quit);
         window_frame(&ctx, &mut app, false, false);
