@@ -2564,6 +2564,27 @@ and GPU unable to overlap while DWM holds the other buffer. `Mailbox` and
 `Immediate` present frames DWM never shows, or tear. The order of priorities
 was capture exclusion, then stability, then latency.
 
+**The device is made for a window, not for a scene** (`BUG-49`). `wgpu` makes a table
+of a million bindings with every Direct3D 12 device and takes memory in blocks of
+128 MB for the GPU and 64 MB for uploads. This window has two textures and three
+buffers, and egui needs five places in the table. On an integrated graphics chip, and
+without a graphics card, all of it is system memory: the process held 290 MB with a
+note on the screen, next to the 256 MB an unlock has to find (§5), and holds 50 MB
+now. `main.rs`, `small_device`, asks for a table of 1,024 and for
+`MemoryHints::MemoryUsage`, whose blocks start at 8 and 4 MB. A place comes back when
+its texture goes, which `ui::device_loss` tries with more textures than there are
+places; `the_device_is_made_for_a_window_not_for_a_scene` holds the rest.
+
+**Without a graphics card a frame cost a third of a second of processor time**
+(`BUG-50`). Windows then draws in software (WARP): in a virtual machine, over some
+remote desktops, on a computer whose graphics chip is too old for Direct3D 12 or whose
+driver is missing. In `wgpu` a shader finds its sampler through a small table, once for
+every pixel, and that table was in write-combined memory, which no processor caches.
+The vendored `wgpu-hal` is patched (§13) to keep it in cached memory where the adapter
+shares the processor's caches, which is what Direct3D does with upload memory on such
+an adapter by itself. A frame went from about 300 ms of processor time to 20–40 ms,
+and the most that could be drawn from ten frames a second to fifty or sixty.
+
 **A lost graphics device is replaced in the same window** (`BUG-26`). A display
 driver that is updated, reset after a hang or taken away ends every Direct3D
 device made with it, and Windows Update replaces drivers by itself. `egui-wgpu`
@@ -3113,20 +3134,22 @@ in a diff.**
 pass it.** `.cargo/config.toml` documents the deliberately explicit procedure for
 adding or bumping a dependency.
 
-**Three vendored crates are patched, and nothing else in `vendor/` differs from
+**Four vendored crates are patched, and nothing else in `vendor/` differs from
 crates.io** (every file was compared with the published packages on 2026-12-21).
 `rfd` keeps picked files out of Windows' recent items (`N1`). `egui-wgpu` has two
 patches: the swap chain is configured again only when its size has changed, so
 that activating the window does not flash, and a lost graphics device is replaced
 instead of ending the process (`BUG-26`, §12). `winit` has one line, which
-reports a pointer that has come back to where it was (`BUG-46`, §12).
+reports a pointer that has come back to where it was (`BUG-46`, §12). `wgpu-hal` has
+one expression, which keeps a table of samplers in cached memory (`BUG-50`, §12).
 `.cargo/config.toml`, "LOCAL PATCHES", says what each one does, how it is marked
 in the source, and how to carry it over to a new version. Re-vendoring undoes a
 patch without a word, so a test per crate fails when one is lost:
 `release::n1_file_dialogs_never_add_to_windows_recent_items`,
-`release::the_painter_keeps_its_two_local_patches` and
-`release::a_pointer_that_comes_back_is_reported_again`. The swap-chain patch had
-been in the tree with neither a description nor a test (`CI-05`).
+`release::the_painter_keeps_its_two_local_patches`,
+`release::a_pointer_that_comes_back_is_reported_again` and
+`release::a_software_renderer_finds_its_samplers_in_cached_memory`. The swap-chain
+patch had been in the tree with neither a description nor a test (`CI-05`).
 
 **A crate that is already here can be named here.** `skrifa`, the font parser
 inside egui, is a direct dependency since `BUG-25` (§12, "Fonts"), and the window
@@ -3658,10 +3681,15 @@ virtual machines without a graphics card, and no TPM path ran on them.
 
 * **It starts without the Visual C++ runtime**, where the builds of 4.0.0 end
   before their first line (`BUG-42`), and opens a vault that 4.0.0 wrote.
-* **Left alone it uses no processor time**: 0.00 % of one core over 45 seconds on
-  the lock screen, with a vault and with a note open, and minimised. Over 5,600
-  moves of the pointer its memory, handles, GDI and USER objects stayed where
-  they were.
+* **Left alone it uses no processor time**: 0.0 % of one core on the lock screen, with
+  a vault, with a note and with a note in edit mode (after `BUG-48`; before it, the
+  last was 246 to 290 %). Over 5,600 moves of the pointer its memory, handles, GDI and
+  USER objects stayed where they were.
+* **The cost of a frame without a graphics card** (`BUG-50`), a note in edit mode, in
+  processor time: 262 to 373 ms before, 18 to 38 ms after, on AMD and ARM processors.
+  On Intel ones it was 4 to 26 ms either way; presumably that hypervisor caches the
+  memory whatever the program asks for. **Private memory** (`BUG-49`): 288 to 294 MB
+  before, 49 to 57 MB after.
 * **Capture exclusion** (§6.6): the window of an open vault reported
   `WDA_EXCLUDEFROMCAPTURE` and was missing from a picture of the screen; that of a
   locked one reported `WDA_NONE`.

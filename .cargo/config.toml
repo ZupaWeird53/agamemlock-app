@@ -54,7 +54,7 @@
 #
 # LOCAL PATCHES
 #
-# Three vendored crates are not what crates.io serves. `cargo vendor` in step 3
+# Four vendored crates are not what crates.io serves. `cargo vendor` in step 3
 # above overwrites them, so re-apply the patches after any re-vendoring; the test
 # named with each fails until you do. After editing a vendored file, write its new
 # SHA-256 into the crate's `.cargo-checksum.json`, or cargo refuses to build it,
@@ -85,6 +85,13 @@
 # `src/platform_impl/windows/event_loop.rs`, one line in `WM_MOUSELEAVE`, marked
 # "AgamemLock patch (BUG-46)". `release::a_pointer_that_comes_back_is_reported_again`,
 # and `ui::device_loss` on a real window.
+#
+# `vendor/wgpu-hal-30.0.1` (`BUG-50`, 2026-12-22). The table a shader looks its
+# sampler up in is kept in cached memory on an adapter that shares the processor's
+# caches, which Windows' software renderer is. Upstream (up to 31.0.1) keeps it in
+# memory no processor caches, and there every frame cost about ten times as much:
+# `src/dx12/device.rs`, one expression in `create_bind_group`, marked "AgamemLock
+# patch (BUG-50)". `release::a_software_renderer_finds_its_samplers_in_cached_memory`.
 
 [source.crates-io]
 replace-with = "vendored-sources"

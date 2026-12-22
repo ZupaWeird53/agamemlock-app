@@ -1771,7 +1771,20 @@ impl crate::Device for super::Device {
             let buffer_desc = crate::BufferDescriptor {
                 label: Some(&label),
                 size: buffer_size,
-                usage: wgt::BufferUses::STORAGE_READ_ONLY | wgt::BufferUses::MAP_WRITE,
+                // AgamemLock patch (BUG-50): a shader looks its sampler up in this
+                // buffer for every pixel it samples a texture for. `MAP_WRITE` is
+                // write-combined memory, which a processor does not cache, and on
+                // WARP the processor is what runs the shader: about nine tenths of
+                // the cost of a frame. An adapter that shares the processor's caches
+                // gets cached memory instead, as Direct3D's own upload heap is there
+                // (`ID3D12Device::GetCustomHeapProperties`).
+                usage: wgt::BufferUses::STORAGE_READ_ONLY
+                    | match self.shared.private_caps.memory_architecture {
+                        super::MemoryArchitecture::Unified {
+                            cache_coherent: true,
+                        } => wgt::BufferUses::MAP_READ,
+                        _ => wgt::BufferUses::MAP_WRITE,
+                    },
                 // D3D12 backend doesn't care about the memory flags
                 memory_flags: crate::MemoryFlags::empty(),
             };

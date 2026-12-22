@@ -169,7 +169,7 @@ symbol the call sites are in; the last column links to the section of
 | Clipboard | `arboard` 3.6.1 | default | The copy channel behind the 30-second auto-clear | `security::clipboard` | §6.5 |
 | PNG decode | `image` 0.24.9 | `png` (no default) | The embedded logo and the window icon; a decode failure degrades, it does not abort | `ui::lock_screen`, `main.rs` | §12 |
 | File dialogs | `rfd` 0.14.1, patched (`.cargo/config.toml`, "LOCAL PATCHES") | default | Backup / restore / import / export pickers | `ui::file_window` | §6.6 |
-| Renderer | `egui-wgpu` 0.36.2, patched (`.cargo/config.toml`, "LOCAL PATCHES"), on `wgpu` 30.0.1 | through `eframe` | Drawing with Direct3D 12, and replacing a graphics device that was lost | `main.rs` | §12 |
+| Renderer | `egui-wgpu` 0.36.2, on `wgpu` 30.0.1; it and `wgpu-hal` 30.0.1 patched (`.cargo/config.toml`, "LOCAL PATCHES") | through `eframe` | Drawing with Direct3D 12, and replacing a graphics device that was lost | `main.rs` | §12 |
 | Hidden console prompt | `rpassword` 7.5.4 | default | Reads both secrets with echo disabled in the decryptor | `bin/decrypt.rs` | §11 |
 | Font check | `skrifa` 0.44.0 | `std` (no default) | Whether egui can read a Windows font, asked before egui is given it, and where a Japanese one has to be placed; the same copy of the crate `epaint` parses with | `app.rs` | §12 |
 | Windows resources | `winres` 0.1.12 | *(build dependency)* | Icon and version resource | `build.rs` | §14 |

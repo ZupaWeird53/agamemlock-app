@@ -608,6 +608,34 @@ fn a_pointer_that_comes_back_is_reported_again() {
     );
 }
 
+/// `BUG-50`: the vendored `wgpu-hal` still keeps the table a shader looks its sampler
+/// up in where a processor can cache it (`.cargo/config.toml`, "LOCAL PATCHES").
+///
+/// Nothing looks wrong without that: on a machine that has no graphics card, every
+/// frame takes about ten times the processor time it has to.
+#[test]
+fn a_software_renderer_finds_its_samplers_in_cached_memory() {
+    let lock = read("Cargo.lock").replace("\r\n", "\n");
+    assert!(
+        lock.contains("name = \"wgpu-hal\"\nversion = \"30.0.1\"\n"),
+        "wgpu-hal is no longer 30.0.1: re-apply the BUG-50 patch to the new vendored \
+         version, if it still needs it, and point this test at it"
+    );
+    let path = "vendor/wgpu-hal-30.0.1/src/dx12/device.rs";
+    let source = read(path).replace("\r\n", "\n");
+    let table = source
+        .split("(Internal Sampler Index Buffer)")
+        .nth(1)
+        .and_then(|rest| rest.split(".create_buffer(&buffer_desc)").next())
+        .unwrap_or_else(|| panic!("{path} no longer makes a sampler index buffer"));
+    assert!(
+        table.contains(
+            "cache_coherent: true,\n                        } => wgt::BufferUses::MAP_READ,"
+        ),
+        "{path} has lost the BUG-50 patch"
+    );
+}
+
 /// `BUG-25`: `app::is_a_font` asks a Windows font file the question egui will ask
 /// it, which holds only while both use one parser. One `skrifa` in `Cargo.lock`
 /// is that: `epaint` and this package then share it.
