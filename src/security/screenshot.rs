@@ -125,11 +125,16 @@ fn apply_to_this_process(
         // for the whole of the synchronous enumeration and does not touch
         // meanwhile, and EnumWindows calls back on the caller's own thread.
         let pass = unsafe { &mut *(lparam as *mut Pass) };
+        let own = pass.own.is_some_and(|own| own.get() == hwnd as isize);
+        let changes = own && affinity_of(hwnd) != Some(pass.affinity);
         // SAFETY: plain Win32 call on a window this process owns; reports
         // failure through its return value and touches no memory of ours.
         let ok = unsafe { SetWindowDisplayAffinity(hwnd, pass.affinity) } != 0;
-        if ok && pass.own.is_some_and(|own| own.get() == hwnd as isize) {
+        if ok && own {
             pass.accepted = true;
+            if changes {
+                put_the_picture_back(hwnd);
+            }
         }
         // Unconditional, and deliberately not folded into `ok` above: the
         // two attributes are independent, and a desktop that refuses the
@@ -150,6 +155,72 @@ fn apply_to_this_process(
         EnumWindows(Some(callback), &raw mut pass as LPARAM);
     }
     pass.accepted
+}
+
+/// The capture affinity `hwnd` has now, or `None` when Windows does not say.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn affinity_of(hwnd: winapi::shared::windef::HWND) -> Option<winapi::shared::minwindef::DWORD> {
+    let mut affinity = WDA_NONE;
+    // SAFETY: a window of this process and a live out-parameter of the right
+    // type; failure is reported in the return value.
+    let known =
+        unsafe { winapi::um::winuser::GetWindowDisplayAffinity(hwnd, &raw mut affinity) } != 0;
+    known.then_some(affinity)
+}
+
+/// Has the compositor work out again where in the window its picture belongs,
+/// by moving the window one pixel and straight back (`BUG-51`).
+///
+/// WHY: in the window manager of Windows 10 a change of the affinity loses the
+/// place of a Direct3D picture inside its window. It is drawn from the corner of
+/// the *window* instead of the corner of the client area: 31 pixels too high and
+/// 8 too far left at 100 % scaling. The menu bar of an open vault was hidden
+/// behind the title bar, and every control was 31 pixels away from where it could
+/// be clicked. Protection is on for a new vault, so this was the first thing such a
+/// user saw, and it stayed: painting, input, `RedrawWindow` and
+/// `SWP_FRAMECHANGED` change nothing. A move does, and the compositor takes
+/// both steps in before it composes again. Windows 11 needs none of it and shows
+/// no difference.
+///
+/// A minimised window is left alone: its rectangle is not where it will be
+/// shown, and restoring it is a move.
+///
+/// Best-effort, like the affinity itself.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn put_the_picture_back(hwnd: winapi::shared::windef::HWND) {
+    use winapi::shared::windef::RECT;
+    use winapi::um::winuser::{
+        GetWindowRect, IsIconic, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+
+    let mut at = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: a window of this process and a live out-parameter of the right
+    // type; failure is reported in the return value.
+    if unsafe { IsIconic(hwnd) != 0 || GetWindowRect(hwnd, &raw mut at) == 0 } {
+        return;
+    }
+    for x in [at.left.saturating_add(1), at.left] {
+        // SAFETY: a window of this process, on the thread that made it. No other
+        // window is named, and the flags leave size, order and focus as they are.
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                x,
+                at.top,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
 }
 
 /// Turns off the compositor's transition animation for `hwnd`.
@@ -341,6 +412,34 @@ mod tests {
         }
     }
 
+    /// A small visible window of this thread, at 120, 90.
+    #[cfg(target_os = "windows")]
+    #[allow(unsafe_code)]
+    fn a_window() -> std::num::NonZeroIsize {
+        use winapi::um::winuser::{CreateWindowExW, WS_POPUP, WS_VISIBLE};
+
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        // SAFETY: a system class, no parent, no menu and no instance; the window
+        // belongs to this thread, and the test that asked for it destroys it.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_POPUP | WS_VISIBLE,
+                120,
+                90,
+                40,
+                40,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        std::num::NonZeroIsize::new(hwnd as isize).expect("no window")
+    }
+
     /// `BUG-34`: the answer is the application's own window's. Another window
     /// of the process accepting the exclusion says nothing about the one with
     /// the notes in it.
@@ -353,44 +452,10 @@ mod tests {
     #[test]
     #[allow(unsafe_code)]
     fn another_window_of_the_process_cannot_answer_for_the_vault() {
-        use std::num::NonZeroIsize;
-
         use winapi::shared::windef::HWND;
-        use winapi::um::winuser::{
-            CreateWindowExW, DestroyWindow, GetWindowDisplayAffinity, SetWindowDisplayAffinity,
-            WS_POPUP, WS_VISIBLE,
-        };
+        use winapi::um::winuser::{DestroyWindow, SetWindowDisplayAffinity};
 
-        let window = || {
-            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-            // SAFETY: a system class, no parent, no menu and no instance; the
-            // window belongs to this thread and is destroyed below.
-            let hwnd = unsafe {
-                CreateWindowExW(
-                    0,
-                    class.as_ptr(),
-                    std::ptr::null(),
-                    WS_POPUP | WS_VISIBLE,
-                    0,
-                    0,
-                    40,
-                    40,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                )
-            };
-            NonZeroIsize::new(hwnd as isize).expect("no window")
-        };
-        let affinity_of = |window: NonZeroIsize| {
-            let mut affinity = WDA_NONE;
-            // SAFETY: a live window of this process and a live out-parameter.
-            unsafe { GetWindowDisplayAffinity(window.get() as HWND, &raw mut affinity) };
-            affinity
-        };
-
-        let (own, other) = (window(), window());
+        let (own, other) = (a_window(), a_window());
         for affinity in [WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WDA_EXCLUDEFROMCAPTURE] {
             // SAFETY: a live window of this process.
             let accepts = unsafe { SetWindowDisplayAffinity(own.get() as HWND, affinity) } != 0;
@@ -400,7 +465,11 @@ mod tests {
                 "asked for {affinity:#x}"
             );
             if accepts {
-                assert_eq!(affinity_of(own), affinity, "accepted and not in effect");
+                assert_eq!(
+                    affinity_of(own.get() as HWND),
+                    Some(affinity),
+                    "accepted and not in effect"
+                );
             }
         }
 
@@ -416,6 +485,94 @@ mod tests {
         );
         // SAFETY: as above.
         unsafe { DestroyWindow(other.get() as HWND) };
+    }
+
+    /// `BUG-51`: Windows 10 draws the window in the wrong place after a change of
+    /// the affinity, until the window moves. So a change moves it by one pixel
+    /// and back, and nothing else does: not an affinity it already has, and not
+    /// while it is minimised, where the rectangle to come back to is not the
+    /// window's own.
+    ///
+    /// Whether the picture then *is* in place is for the eye, or for a camera
+    /// that Windows does not hide the window from (§15).
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[allow(unsafe_code)]
+    fn a_change_of_the_exclusion_moves_the_window_a_pixel_and_back() {
+        use std::cell::RefCell;
+
+        use winapi::shared::basetsd::LONG_PTR;
+        use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
+        use winapi::shared::windef::HWND;
+        use winapi::um::winuser::{
+            DefWindowProcW, DestroyWindow, SetWindowLongPtrW, ShowWindow, GWLP_WNDPROC, SWP_NOMOVE,
+            SW_MINIMIZE, SW_RESTORE, WINDOWPOS, WM_WINDOWPOSCHANGED,
+        };
+
+        thread_local! {
+            /// Where the window went, one entry a move.
+            static WENT: RefCell<Vec<(i32, i32)>> = const { RefCell::new(Vec::new()) };
+        }
+        unsafe extern "system" fn note(
+            hwnd: HWND,
+            message: UINT,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if message == WM_WINDOWPOSCHANGED {
+                // SAFETY: with this message Windows passes a live `WINDOWPOS`.
+                let to = unsafe { &*(lparam as *const WINDOWPOS) };
+                if to.flags & SWP_NOMOVE == 0 {
+                    WENT.with_borrow_mut(|went| went.push((to.x, to.y)));
+                }
+            }
+            // SAFETY: the message exactly as Windows sent it.
+            unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+        }
+
+        let own = a_window();
+        let hwnd = own.get() as HWND;
+        // SAFETY: a live window of this thread, and `note` has the signature of a
+        // window procedure.
+        unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, note as *const () as LONG_PTR) };
+
+        // What moves the window for this affinity, asked for once.
+        let moves = |affinity| {
+            WENT.take();
+            let changes = affinity_of(hwnd) != Some(affinity);
+            let accepted = apply_to_this_process(affinity, Some(own));
+            (accepted && changes, WENT.take())
+        };
+        for affinity in [
+            WDA_EXCLUDEFROMCAPTURE,
+            WDA_EXCLUDEFROMCAPTURE,
+            WDA_NONE,
+            WDA_NONE,
+            WDA_EXCLUDEFROMCAPTURE,
+        ] {
+            let (changed, went) = moves(affinity);
+            let expected = if changed {
+                vec![(121, 90), (120, 90)]
+            } else {
+                vec![]
+            };
+            assert_eq!(went, expected, "{affinity:#x}, a change: {changed}");
+        }
+
+        // SAFETY: a live window of this thread.
+        unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
+        let (_, went) = moves(WDA_NONE);
+        assert_eq!(went, vec![], "a minimised window was moved");
+        // SAFETY: as above.
+        unsafe { ShowWindow(hwnd, SW_RESTORE) };
+        assert_eq!(
+            WENT.take().last(),
+            Some(&(120, 90)),
+            "it came back elsewhere"
+        );
+
+        // SAFETY: the window this test created, on its own thread.
+        unsafe { DestroyWindow(hwnd) };
     }
 
     // ── `M-04`: the counter, and the one-shot ────────────────────────────────
