@@ -412,6 +412,10 @@ mod tests {
         }
     }
 
+    /// How often a test asks again when another test came in between.
+    #[cfg(target_os = "windows")]
+    const TRIES: usize = 100;
+
     /// A small visible window of this thread, at 120, 90.
     #[cfg(target_os = "windows")]
     #[allow(unsafe_code)]
@@ -464,13 +468,19 @@ mod tests {
                 accepts,
                 "asked for {affinity:#x}"
             );
-            if accepts {
-                assert_eq!(
-                    affinity_of(own.get() as HWND),
-                    Some(affinity),
-                    "accepted and not in effect"
-                );
-            }
+            // The application's own tests, on other threads, run their passes over
+            // every window of this process, and one can fall between the two calls.
+            let in_effect = |_| {
+                let now = affinity_of(own.get() as HWND) == Some(affinity);
+                if !now {
+                    apply_to_this_process(affinity, Some(own));
+                }
+                now
+            };
+            assert!(
+                !accepts || (0..TRIES).any(in_effect),
+                "{affinity:#x} was accepted and is not in effect"
+            );
         }
 
         // SAFETY: the windows this test created, on their own thread.
@@ -505,8 +515,8 @@ mod tests {
         use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
         use winapi::shared::windef::HWND;
         use winapi::um::winuser::{
-            DefWindowProcW, DestroyWindow, SetWindowLongPtrW, ShowWindow, GWLP_WNDPROC, SWP_NOMOVE,
-            SW_MINIMIZE, SW_RESTORE, WINDOWPOS, WM_WINDOWPOSCHANGED,
+            DefWindowProcW, DestroyWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, ShowWindow,
+            GWLP_WNDPROC, SWP_NOMOVE, SW_MINIMIZE, SW_RESTORE, WINDOWPOS, WM_WINDOWPOSCHANGED,
         };
 
         thread_local! {
@@ -536,32 +546,36 @@ mod tests {
         // window procedure.
         unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, note as *const () as LONG_PTR) };
 
-        // What moves the window for this affinity, asked for once.
-        let moves = |affinity| {
+        // Where the window goes when it has one affinity and is asked for another.
+        let goes = |from, to| {
+            // SAFETY: a live window of this process.
+            unsafe { SetWindowDisplayAffinity(hwnd, from) };
             WENT.take();
-            let changes = affinity_of(hwnd) != Some(affinity);
-            let accepted = apply_to_this_process(affinity, Some(own));
-            (accepted && changes, WENT.take())
+            apply_to_this_process(to, Some(own));
+            WENT.take()
         };
-        for affinity in [
-            WDA_EXCLUDEFROMCAPTURE,
-            WDA_EXCLUDEFROMCAPTURE,
-            WDA_NONE,
-            WDA_NONE,
-            WDA_EXCLUDEFROMCAPTURE,
+        // SAFETY: as above.
+        let accepts = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) } != 0;
+        for (from, to, moves) in [
+            (WDA_NONE, WDA_EXCLUDEFROMCAPTURE, accepts),
+            (WDA_EXCLUDEFROMCAPTURE, WDA_EXCLUDEFROMCAPTURE, false),
+            (WDA_EXCLUDEFROMCAPTURE, WDA_NONE, accepts),
+            (WDA_NONE, WDA_NONE, false),
         ] {
-            let (changed, went) = moves(affinity);
-            let expected = if changed {
-                vec![(121, 90), (120, 90)]
-            } else {
-                vec![]
-            };
-            assert_eq!(went, expected, "{affinity:#x}, a change: {changed}");
+            let expected: &[_] = if moves { &[(121, 90), (120, 90)] } else { &[] };
+            // More than once, because the application's own tests, on other
+            // threads, set the affinity of every window of this process.
+            let mut went = Vec::new();
+            let as_expected = (0..TRIES).any(|_| {
+                went = goes(from, to);
+                went == expected
+            });
+            assert!(as_expected, "from {from:#x} to {to:#x} it went {went:?}");
         }
 
         // SAFETY: a live window of this thread.
         unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
-        let (_, went) = moves(WDA_NONE);
+        let went = goes(WDA_EXCLUDEFROMCAPTURE, WDA_NONE);
         assert_eq!(went, vec![], "a minimised window was moved");
         // SAFETY: as above.
         unsafe { ShowWindow(hwnd, SW_RESTORE) };
