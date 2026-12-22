@@ -2086,7 +2086,7 @@ fn what_was_typed_just_before_leaving_is_asked_about() {
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 
     // Another note, picked in the list.
-    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_leaving");
+    let (ctx, mut app, dir) = at_the_end_of_the_note("typed_just_before_another_note");
     app.vault
         .as_mut()
         .unwrap()
