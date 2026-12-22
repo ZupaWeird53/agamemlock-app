@@ -122,11 +122,25 @@ impl eframe::App for Probe {
 }
 
 /// Removes the device, the way the operating system does when its driver goes.
+///
+/// Between frames, not during one. A graphics card stops drawing when it is lost.
+/// WARP, the software adapter of the Windows runner, draws in threads of this
+/// process, and they go on after `RemoveDevice` although every fence then says
+/// that they are done. The renderer frees what they are still reading, and the
+/// process ends with an access violation inside `d3d10warp.dll`: 4 runs of 30
+/// beside other tests that keep the processor busy, none of 30 that waited.
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 fn lose(device: &wgpu::Device) {
     use direct3d::core::Interface as _;
     use direct3d::Win32::Graphics::Direct3D12::ID3D12Device5;
+
+    device
+        .poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        })
+        .expect("the frames in flight are never finished");
 
     // SAFETY: the device is used for the two calls below and is not destroyed
     // through this handle.

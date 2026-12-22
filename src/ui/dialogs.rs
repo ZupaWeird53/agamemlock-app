@@ -1166,6 +1166,7 @@ pub fn autolock_label(minutes: u16) -> String {
 /// Returns `None` for a non-positive timestamp — a vault or note written before
 /// the field it comes from was populated — because "01/01/1970" reports a date
 /// the user is then left to interpret. Every caller renders [`UNKNOWN`] instead.
+/// So does a Windows that cannot say what its timezone is ([`in_zone`]).
 ///
 /// [`chrono::FixedOffset`] is still the return type, so the callers do not have
 /// to name `chrono::Local`'s own offset type: `DateTime::fixed_offset` converts
@@ -1177,8 +1178,31 @@ pub fn display_time(ts: i64) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     if ts <= 0 {
         return None;
     }
-    let utc = chrono::DateTime::from_timestamp(ts, 0)?;
-    Some(utc.with_timezone(&chrono::Local).fixed_offset())
+    in_zone(&chrono::Local, chrono::DateTime::from_timestamp(ts, 0)?)
+}
+
+/// `utc` as `zone` writes it, or `None` when the operating system has no rules
+/// for `zone` in that year.
+///
+/// `BUG-44`: `chrono` asks Windows for the rules with
+/// `GetTimeZoneInformationForYear`, which fails when the timezone the registry
+/// names is not in its own list. The conversion from UTC has no way to say so and
+/// panics, and a panic ends the release build: the first note opened would have
+/// closed the application, on every start. The conversion the other way does say
+/// so, with the answer it also gives for an hour that the clocks skipped. Hence
+/// two days half a year apart: no year skips both.
+fn in_zone<Z: chrono::TimeZone>(
+    zone: &Z,
+    utc: chrono::DateTime<chrono::Utc>,
+) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::Datelike as _;
+
+    let has_rules = [1, 7].into_iter().any(|month| {
+        chrono::NaiveDate::from_ymd_opt(utc.year(), month, 1)
+            .and_then(|day| day.and_hms_opt(12, 0, 0))
+            .is_some_and(|noon| zone.offset_from_local_datetime(&noon).earliest().is_some())
+    });
+    has_rules.then(|| utc.with_timezone(zone).fixed_offset())
 }
 
 /// `ts` in the application's one date format, `DD/MM/YY HH:MM`, in this
@@ -4433,6 +4457,51 @@ mod tests {
         assert_eq!(shown.naive_local(), local.naive_local());
         assert_eq!(shown.offset(), local.offset());
         assert_eq!(shown.timestamp(), TS, "the instant must not move");
+    }
+
+    /// `BUG-44`: a Windows with no rules for its own timezone gets no date, and
+    /// the application goes on.
+    #[test]
+    fn a_timezone_without_rules_has_no_display_time() {
+        use chrono::{FixedOffset, LocalResult, NaiveDate, NaiveDateTime, TimeZone};
+
+        /// `chrono::Local` on such a machine, as the vendored `chrono` has it.
+        #[derive(Clone)]
+        struct NoRules;
+        impl TimeZone for NoRules {
+            type Offset = FixedOffset;
+            fn from_offset(_: &FixedOffset) -> Self {
+                Self
+            }
+            fn offset_from_local_date(&self, _: &NaiveDate) -> LocalResult<FixedOffset> {
+                LocalResult::None
+            }
+            fn offset_from_local_datetime(&self, _: &NaiveDateTime) -> LocalResult<FixedOffset> {
+                LocalResult::None
+            }
+            fn offset_from_utc_date(&self, _: &NaiveDate) -> FixedOffset {
+                LocalResult::None.unwrap()
+            }
+            fn offset_from_utc_datetime(&self, _: &NaiveDateTime) -> FixedOffset {
+                LocalResult::None.unwrap()
+            }
+        }
+
+        let utc = chrono::DateTime::from_timestamp(1_710_027_000, 0).unwrap();
+        assert!(in_zone(&NoRules, utc).is_none());
+    }
+
+    /// …and a machine that has them gets a date in every year, whichever hours
+    /// its clocks skip.
+    #[test]
+    fn every_year_ahead_has_a_display_time() {
+        const YEAR: i64 = 31_556_952;
+        for year in 1..=150 {
+            for part in 0..12 {
+                let ts = year * YEAR + part * (YEAR / 12);
+                assert_eq!(display_time(ts).map(|shown| shown.timestamp()), Some(ts));
+            }
+        }
     }
 
     /// A timestamp that says nothing renders as nothing — the callers paint a

@@ -2604,6 +2604,10 @@ the renderer pin above.
   the tag menu (the seven, each `#Name` in its colour, plus "No tag" when one is
   set), so adding, changing and removing a tag are each two clicks. The pick is
   staged and committed by Save (§7.3).
+* **The timestamp is in this machine's own timezone**, `dd/mm/yy HH:MM`, like
+  Created in Settings. Where Windows has no rules for its timezone the corner
+  stays empty and Created is a dash (`BUG-44`): `chrono` panics there, which used
+  to end the application at the first note opened (`ui::dialogs::display_time`).
 * **The note list's left accent bar is the tag's colour**, on a tagged row
   whether or not it is selected. An untagged row's bar is unchanged — the navy
   bar on the selected row, nothing otherwise — and the selection is still the
