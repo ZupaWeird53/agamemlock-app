@@ -1,0 +1,36 @@
+name: One-off Escape in Settings
+
+# Not kept: this file and .github/scratch are removed from the branch again once
+# their run has started. One Escape did nothing in Settings on Windows 11 ARM64.
+on:
+  push:
+    branches: [claude/project-thread-chuhce]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  escape:
+    name: escape ${{ matrix.n }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { n: 2, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { n: 3, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { n: 4, os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: final-${{ matrix.target }}
+          path: built
+          run-id: 51123820043
+          github-token: ${{ github.token }}
+      - name: Drive the program
+        shell: pwsh
+        run: .\.github\scratch\escape.ps1 -Exe "$PWD\built\new.exe" -Vault "$PWD\src\stress\testdata\vault-4.0.0.bin"
