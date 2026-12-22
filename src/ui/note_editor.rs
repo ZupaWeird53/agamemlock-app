@@ -922,6 +922,8 @@ fn render_edit_mode(
             .interactive(!inert)
             .show(ui)
     });
+    // `BUG-52`: the suggestions of an input method go next to the word.
+    crate::ui::input_method_at_the_word(ui, &output);
 
     // `as_sorted_char_range` now yields a `Range<CharIndex>`; unwrapped here to
     // the plain character range the rest of this module speaks in.
@@ -1265,10 +1267,12 @@ mod tests {
         })
     }
 
-    /// Types into a main-window frame with the editor focused, and reports
-    /// whether the `[Edit]` hint was armed and whether the frame asked for an
-    /// input method.
-    fn typing_in_a_note(edit_mode: bool) -> (bool, bool) {
+    /// Clicks into the open note, so that it has the keyboard, and then runs one
+    /// frame of the main window for each of `events`.
+    fn in_a_note(
+        edit_mode: bool,
+        events: Vec<egui::Event>,
+    ) -> (crate::app::App, Vec<egui::PlatformOutput>) {
         use crate::app::{App, AppScreen};
         const WIN: egui::Vec2 = egui::Vec2::new(599.0, 414.0);
 
@@ -1295,7 +1299,6 @@ mod tests {
         frame(&mut app, Vec::new());
         frame(&mut app, Vec::new());
 
-        // Click into the editor so it has focus, then type.
         let pos = egui::pos2(300.0, 200.0);
         let button = |pressed| egui::Event::PointerButton {
             pos,
@@ -1307,9 +1310,18 @@ mod tests {
             &mut app,
             vec![egui::Event::PointerMoved(pos), button(true), button(false)],
         );
-        let output = frame(&mut app, vec![egui::Event::Text("X".to_owned())]);
+        let outputs = events
+            .into_iter()
+            .map(|event| frame(&mut app, vec![event]))
+            .collect();
+        (app, outputs)
+    }
 
-        (app.edit_hint_active(), output.ime.is_some())
+    /// Types into the open note, and reports whether the `[Edit]` hint was armed
+    /// and whether the frame asked for an input method.
+    fn typing_in_a_note(edit_mode: bool) -> (bool, bool) {
+        let (app, outputs) = in_a_note(edit_mode, vec![egui::Event::Text("X".to_owned())]);
+        (app.edit_hint_active(), outputs[0].ime.is_some())
     }
 
     /// Typing into a read-only note goes nowhere — view mode binds the widget to
@@ -1334,6 +1346,51 @@ mod tests {
     fn only_a_note_open_for_editing_asks_for_an_input_method() {
         assert!(!typing_in_a_note(false).1);
         assert!(typing_in_a_note(true).1);
+    }
+
+    /// `BUG-52`: an input method keeps its suggestions off the place it is given,
+    /// and that is the line of the word being typed. It was the whole box, so they
+    /// were always in the same place over the note's upper lines.
+    #[test]
+    fn an_input_method_is_told_where_the_word_being_typed_is() {
+        let word = |text: &str| {
+            egui::Event::Ime(egui::ImeEvent::Preedit {
+                text: text.to_owned(),
+                active_range_chars: None,
+            })
+        };
+        let (_, outputs) = in_a_note(
+            true,
+            vec![
+                egui::Event::Text("X".to_owned()),
+                egui::Event::Text("\nsecond\nthird ".to_owned()),
+                word("a"),
+                word("a long one"),
+            ],
+        );
+        let place = |i: usize| outputs[i].ime.expect("the note asks for one").rect;
+        let row = place(0).height();
+        assert!((8.0..30.0).contains(&row), "one line, not the box: {row}");
+
+        let down = place(1).top() - place(0).top();
+        assert!(down > row, "two lines further down, not {down}");
+
+        for i in [2, 3] {
+            assert!(
+                (place(i).top() - place(1).top()).abs() < 1.0,
+                "the word is on the same line"
+            );
+            assert!(
+                (place(i).left() - place(1).left()).abs() < 3.0,
+                "and the place starts with it: {} and {}",
+                place(i).left(),
+                place(1).left()
+            );
+        }
+        assert!(
+            place(3).width() > place(2).width() + 20.0,
+            "and grows with it"
+        );
     }
 
     /// A note that fits the panel must not reserve or draw a scrollbar.

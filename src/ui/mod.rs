@@ -65,6 +65,32 @@ pub(crate) fn refuse_input_method(ui: &egui::Ui, field: &egui::Response) {
     }
 }
 
+/// Tells an input method where the word being typed is, for the box that drew
+/// `output`, while that box has the keyboard.
+///
+/// `BUG-52`. An input method puts its suggestions next to the place it is told to
+/// keep clear of. egui names the whole box, which is right for one line of text. A
+/// note's box is most of the window: the suggestions were always in the same place
+/// over its upper lines, on top of the word being typed there, or outside the
+/// window. So the place is the line of the caret, from where the word starts.
+///
+/// Called after the widget has run, as [`refuse_input_method`] is.
+pub(crate) fn input_method_at_the_word(ui: &egui::Ui, output: &egui::text_edit::TextEditOutput) {
+    let Some(range) = output.cursor_range else {
+        return;
+    };
+    let [start, _] = range.sorted_cursors();
+    let start = output
+        .galley
+        .pos_from_cursor(start)
+        .translate(output.galley_pos.to_vec2());
+    ui.output_mut(|o| {
+        if let Some(ime) = &mut o.ime {
+            ime.rect = ime.cursor_rect.union(start);
+        }
+    });
+}
+
 /// Drops every `TextEdit` state egui holds — caret, selection and undo history
 /// of every text box the application has drawn.
 ///
