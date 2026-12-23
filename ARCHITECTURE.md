@@ -1,8 +1,24 @@
-# AgamemLock — how it works, in short
+# AgamemLock — how it works
 
-Version `4.0.1`. This page says what a user should know: how the notes are
-protected, what the limits are, and what the app does not protect against. The
-source code is the full description.
+Version `4.0.1`. This page says what a user should know: how the app is built,
+how the notes are protected, what the limits are, and what the app does not
+protect against. The source code is the full description.
+
+- [What it is](#what-it-is)
+- [The whole picture](#the-whole-picture)
+- [Limits](#limits)
+- [Where the data is](#where-the-data-is)
+- [How the vault is encrypted](#how-the-vault-is-encrypted)
+- [What happens when you unlock](#what-happens-when-you-unlock)
+- [What happens when you save](#what-happens-when-you-save)
+- [Backups](#backups)
+- [Sending a note](#sending-a-note)
+- [TPM protection](#tpm-protection)
+- [While the vault is open](#while-the-vault-is-open)
+- [What it does not protect against](#what-it-does-not-protect-against)
+- [Updates and old files](#updates-and-old-files)
+- [Where to look in the source](#where-to-look-in-the-source)
+- [Licence](#licence)
 
 ## What it is
 
@@ -13,6 +29,40 @@ internet access.
 
 There is no account, no sync, no reset and no back door. **If you forget the
 master password, nobody can open the vault**, the author included.
+
+## The whole picture
+
+```mermaid
+flowchart TB
+    you(["You and your master password"])
+
+    subgraph pc["Your computer"]
+        app["AgamemLock<br>shows and edits the notes<br>while the vault is open"]
+        vault[("Vault<br>one encrypted file")]
+        win["Windows<br>clipboard, screen capture,<br>TPM if you turn it on"]
+    end
+
+    subgraph files["Files saved where you choose"]
+        backup["Backup<br>opens with its password<br>and a recovery code"]
+        note[".agasec file<br>one note for one contact"]
+    end
+
+    other(["Your contact's AgamemLock"])
+
+    you -->|unlock| app
+    app <-->|"open, save"| vault
+    app -->|"ask for protection"| win
+    vault ~~~ backup
+    win ~~~ note
+    app <-->|"back up, restore"| backup
+    app -->|"send a note"| note
+    note -->|"you pass it on yourself"| other
+```
+
+The app is one program with one window. It reads and writes files on your
+computer and asks Windows for a few services. No arrow leads to a server, because
+there is none. A backup or an `.agasec` file leaves the computer only if you, or
+a program such as a cloud folder, take it from the place where you saved it.
 
 ## Limits
 
@@ -50,14 +100,31 @@ uninstalling.
 
 ## How the vault is encrypted
 
+```mermaid
+flowchart TB
+    pw["Master password"] --> argon["Argon2id<br>slow and costly on purpose"]
+    salt["Random salt<br>stored in the file"] --> argon
+    argon --> master["Main key"]
+    master --> mac["Check key"]
+    master --> enc["Encryption key"]
+    tpm["Secret sealed by the TPM<br>only with TPM protection"] -.-> enc
+    mac --> header["Detects a wrong password<br>or a changed file header"]
+    enc --> body["Encrypts notes, contacts,<br>identity key and settings"]
+```
+
+The app does not store these keys in any file. It makes them again from the
+password at every unlock. In a backup, the recovery code is mixed into the main
+key, so both secrets are needed there.
+
 - The key is made from the master password with **Argon2id** (256 MiB of memory,
   3 passes), so that every guess is slow and costly.
 - The content is encrypted with **XChaCha20-Poly1305**, with a new random nonce
   at every save. A changed or damaged file is refused, not shown wrongly.
-- Two things in the file are not encrypted: the name you gave the vault, and the
-  count of failed attempts with the time of the last one.
-- When a new version of the file is saved, it is written completely beside the
-  old one before it takes its place, so an interrupted save leaves a whole copy.
+- Two things about you in the file are not encrypted: the name you gave the vault,
+  and the count of failed attempts with the time of the last one. The technical
+  values that are needed to open the file, such as the salt, are readable too.
+- The algorithms are well-known public ones, taken from open-source libraries.
+  AgamemLock has no encryption algorithm of its own.
 
 A master password has at least 12 characters with an upper-case letter, a
 lower-case letter, a digit and a special character, or at least 20 characters of
@@ -69,6 +136,40 @@ seconds to 8 hours and survives a restart. This slows down somebody at your
 computer. It does not protect a copied file: there, only the strength of the
 password counts.
 
+## What happens when you unlock
+
+1. At every start, before any vault is opened, the app checks its encryption
+   algorithms against known results. If one of them is wrong, it refuses to work.
+2. When you enter the password, the attempt is counted **before** the password is
+   checked. Closing the app in the middle does not give a free guess.
+3. The keys are made from the password. This takes about a second on a usual
+   computer and longer on a weak one.
+4. The app checks the file header. A wrong password stops here.
+5. If TPM protection is on, the TPM is asked for its part of the key.
+6. The content is decrypted into memory and checked, and the count of failed
+   attempts is cleared. The app writes no decrypted copy to the disk.
+
+If the password is right but the content is damaged, the app says that the vault
+is damaged, and not that the password is wrong.
+
+## What happens when you save
+
+```mermaid
+flowchart LR
+    a["Encrypt<br>in memory"] --> b["Write a complete<br>new file beside<br>the old one"]
+    b --> c["Make Windows put<br>it on the disk"]
+    c --> d["Overwrite<br>the old file"]
+    d --> e["The new file<br>takes its place"]
+```
+
+The app keeps at least one whole copy of the vault on the disk at every step. If
+the computer loses power in between, the app finds the whole copy at the next
+start or unlock and goes on with it.
+
+Edits to a note are saved when you press Save, and by the app itself before it
+locks or when Windows shuts down. If a save fails, for example because the disk
+is full, the app says so.
+
 ## Backups
 
 A backup is encrypted with **two secrets: its password and a recovery code** of
@@ -78,12 +179,34 @@ from the backup file.
 
 A backup opens on any computer. It is never bound to a TPM.
 
+When you restore a backup, you choose a new master password, and the vault is
+encrypted again under it. The vault that was there before is kept as a safety
+copy until you delete it.
+
 ## Sending a note
 
-Each vault has an identity key. Two people exchange their public keys once and
-compare the fingerprints over another channel, such as a phone call. After that a
-note can be saved as an `.agasec` file that is encrypted for one contact and
-signed by the sender. The sender's public key can be read in the file.
+```mermaid
+sequenceDiagram
+    participant A as You
+    participant B as Your contact
+    A->>B: Your public key
+    B->>A: Their public key
+    Note over A,B: Compare the fingerprints, for example by phone
+    Note over A: The app encrypts one note<br>for this contact and signs it
+    A->>B: .agasec file, passed on by you
+    Note over B: The app checks that the file<br>is for this vault, within 7 days,<br>signed and not changed
+    Note over B: The note is shown and can<br>be added to the vault
+```
+
+A vault can have an identity key. Two people exchange their public keys once and
+compare the fingerprints over another channel, such as a phone call. The app does
+not send to a contact whose fingerprint you have not confirmed. After that a note
+can be saved as an `.agasec` file that is encrypted for one contact and signed by
+the sender. The keys are X25519 for the encryption and Ed25519 for the signature.
+
+The public keys of the sender and the recipient and the time of sending can be
+read in the file by anyone who has it. The title and the text of the note are
+encrypted.
 
 **An `.agasec` file can be opened for 7 days**, and a copy of the same file is
 refused once it has been accepted. It is for sending, not for storing.
@@ -142,6 +265,25 @@ older version may refuse a file written by a newer one. Files made before 4.0 ar
 not opened.
 
 Whatever you update, keep a backup in another place.
+
+## Where to look in the source
+
+The app is written in Rust. Its window is drawn with the egui library. The code
+is in `src/`:
+
+| Folder | What is in it |
+|---|---|
+| `crypto` | Making keys, encryption, signatures, random numbers, the recovery code |
+| `vault` | The vault file: its format, saving, and recovery after an interrupted save |
+| `backup` | Backup and restore, `.agasec` files |
+| `security` | Password rules, failed attempts, automatic lock, clipboard, screen capture, TPM, Panic Wipe |
+| `notes` | Notes, contacts and tags, with their limits |
+| `ui` | The windows and everything drawn in them |
+| `i18n` | The interface languages |
+| `platform` | Folders, the registry and other calls to Windows |
+
+The source of every library is in `vendor/`, and the version of the compiler is
+fixed in `rust-toolchain.toml`.
 
 ## Licence
 
