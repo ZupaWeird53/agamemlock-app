@@ -1,0 +1,1650 @@
+Settings|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Settings|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Settings|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Settings|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Settings|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Settings|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Settings|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Settings|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Settings|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Settings|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Settings|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Settings|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Settings|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Settings|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Settings|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Settings|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Settings|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Settings|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Settings|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Settings|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Settings|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Settings|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Settings|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Settings|rect|152.00,28.00,598.00,52.00|#E4_E4_E4_FF|#00_00_00_00
+Settings|rect|152.00,52.00,598.00,53.00|#CC_CC_CC_FF|#00_00_00_00
+Settings|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Settings|text|178.00,31.50,226.78,48.50|#0D_0D_0D_FF|Settings
+Settings|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Settings|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Settings|text|163.00,60.00,264.00,76.00|#0D_0D_0D_FF|Auto-lock timeout:
+Settings|rect|537.00,59.00,593.00,77.00|#06_08_0D_80|#66_66_66_80
+Settings|text|552.16,60.00,577.84,76.00|#07_07_07_80|Save
+Settings|rect|463.00,59.00,529.00,77.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Settings|text|467.00,60.00,504.53,76.00|#0D_0D_0D_FF|15 min
+Settings|text|163.00,84.00,255.12,100.00|#0D_0D_0D_FF|Master Password
+Settings|text|583.00,84.00,587.00,100.00|#0D_0D_0D_FF|›
+Settings|text|163.00,108.00,245.47,124.00|#0D_0D_0D_FF|TPM Protection
+Settings|rect|259.50,111.50,268.50,120.50|#00_00_00_00|#AA_AA_AA_FF
+Settings|text|381.00,108.00,587.25,124.00|#0D_0D_0D_FF|TPM 2.0 not detected on this machine.
+Settings|text|163.00,132.00,222.41,148.00|#0D_0D_0D_FF|Tag Names
+Settings|text|583.00,132.00,587.00,148.00|#0D_0D_0D_FF|›
+Settings|text|163.00,156.00,218.09,172.00|#0D_0D_0D_FF|Language:
+Settings|rect|463.00,155.00,593.00,173.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Settings|text|467.00,156.00,506.06,172.00|#0D_0D_0D_FF|English
+Settings|text|163.00,180.00,278.91,196.00|#0D_0D_0D_FF|Block Screen Capture
+Settings|rect|293.50,183.50,302.50,192.50|#00_00_00_00|#55_55_55_FF
+Settings|text|583.00,180.00,587.00,196.00|#0D_0D_0D_FF|›
+Settings|text|163.00,204.00,232.53,220.00|#0D_0D_0D_FF|Backup vault
+Settings|text|583.00,204.00,587.00,220.00|#0D_0D_0D_FF|›
+Settings|text|163.00,228.00,233.94,244.00|#0D_0D_0D_FF|Restore vault
+Settings|text|583.00,228.00,587.00,244.00|#0D_0D_0D_FF|›
+Settings|text|163.00,252.00,267.75,268.00|#0D_0D_0D_FF|Delete leftover files
+Settings|text|583.00,252.00,587.00,268.00|#0D_0D_0D_FF|›
+Settings|rect|157.00,275.00,593.00,276.00|#CC_CC_CC_FF|#00_00_00_00
+Settings|rect|157.00,277.00,297.00,298.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Settings|text|200.98,279.50,253.02,295.50|#0D_0D_0D_FF|Shortcuts
+Settings|rect|305.00,277.00,445.00,298.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Settings|text|338.47,279.50,411.53,295.50|#0D_0D_0D_FF|Features Wiki
+Settings|rect|453.00,277.00,593.00,298.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Settings|text|506.80,279.50,539.20,295.50|#0D_0D_0D_FF|About
+Settings|rect|157.00,302.00,593.00,303.00|#CC_CC_CC_FF|#00_00_00_00
+Settings|text|157.00,304.00,215.50,321.00|#0D_0D_0D_FF|Vault Info
+Settings|text|157.00,325.00,217.84,341.00|#55_55_55_FF|Notes used
+Settings|text|269.00,325.00,308.06,341.00|#0D_0D_0D_FF|1 / 999
+Settings|text|157.00,345.00,204.69,361.00|#55_55_55_FF|Contacts
+Settings|text|269.00,345.00,308.06,361.00|#0D_0D_0D_FF|20 / 50
+Settings|text|157.00,365.00,200.28,381.00|#55_55_55_FF|Vault ID
+Settings|text|269.00,365.00,278.38,381.00|#0D_0D_0D_FF|—
+Settings|text|379.00,325.00,421.50,341.00|#55_55_55_FF|Created
+Settings|text|491.00,325.00,578.53,341.00|#0D_0D_0D_FF|14/11/23 22:13
+Settings|text|379.00,345.00,461.47,361.00|#55_55_55_FF|TPM Protection
+Settings|text|491.00,345.00,506.31,361.00|#0D_0D_0D_FF|On
+Settings|rect|379.00,364.00,569.00,382.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Settings|text|383.00,365.00,445.19,381.00|#0D_0D_0D_FF|Vault folder
+Settings|text|577.66,365.00,590.00,381.00|#55_55_55_FF|🔥
+Delete leftover files|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Delete leftover files|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Delete leftover files|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Delete leftover files|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Delete leftover files|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Delete leftover files|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Delete leftover files|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Delete leftover files|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Delete leftover files|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Delete leftover files|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Delete leftover files|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Delete leftover files|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Delete leftover files|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Delete leftover files|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Delete leftover files|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Delete leftover files|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Delete leftover files|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Delete leftover files|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Delete leftover files|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Delete leftover files|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Delete leftover files|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Delete leftover files|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Delete leftover files|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Delete leftover files|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Delete leftover files|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Delete leftover files|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Delete leftover files|text|178.00,31.50,294.31,48.50|#0D_0D_0D_FF|Delete leftover files
+Delete leftover files|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Delete leftover files|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Delete leftover files|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Delete leftover files|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Delete leftover files|text|157.00,76.00,331.69,92.00|#0D_0D_0D_FF|Leftover vault files: 9 files found.
+Delete leftover files|text|157.00,95.00,350.62,111.00|#0D_0D_0D_FF|Complete copies open with Restore.
+Delete leftover files|text|157.00,114.00,452.19,130.00|#0D_0D_0D_FF|• vault-safety-20260100-000000.agamemlock
+Delete leftover files|text|157.00,130.00,452.19,146.00|#0D_0D_0D_FF|• vault-safety-20260101-000000.agamemlock
+Delete leftover files|text|157.00,146.00,452.19,162.00|#0D_0D_0D_FF|• vault-safety-20260102-000000.agamemlock
+Delete leftover files|text|157.00,162.00,452.19,178.00|#0D_0D_0D_FF|• vault-safety-20260103-000000.agamemlock
+Delete leftover files|text|157.00,178.00,452.19,194.00|#0D_0D_0D_FF|• vault-safety-20260104-000000.agamemlock
+Delete leftover files|text|157.00,194.00,452.19,210.00|#0D_0D_0D_FF|• vault-safety-20260105-000000.agamemlock
+Delete leftover files|text|157.00,210.00,452.19,226.00|#0D_0D_0D_FF|• vault-safety-20260106-000000.agamemlock
+Delete leftover files|text|157.00,226.00,452.19,242.00|#0D_0D_0D_FF|• vault-safety-20260107-000000.agamemlock
+Delete leftover files|text|157.00,242.00,452.19,258.00|#0D_0D_0D_FF|• vault-safety-20260108-000000.agamemlock
+Delete leftover files|rect|157.00,309.00,567.84,341.00|#00_00_00_00|#00_00_00_00
+Delete leftover files|text|175.00,309.00,567.84,341.00|#0D_0D_0D_FF|Yes, I understand — this vault will be permanently deleted and cannot be recovered.
+Delete leftover files|rect|157.00,318.00,171.00,332.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Delete leftover files|rect|509.00,359.00,593.00,381.00|#55_55_55_80|#66_66_66_80
+Delete leftover files|text|524.88,362.00,577.12,378.00|#07_07_07_80|Delete All
+Tag Names|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Tag Names|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Tag Names|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Tag Names|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Tag Names|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Tag Names|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Tag Names|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Tag Names|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Tag Names|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Tag Names|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Tag Names|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Tag Names|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Tag Names|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Tag Names|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Tag Names|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Tag Names|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Tag Names|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Tag Names|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Tag Names|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Tag Names|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Tag Names|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Tag Names|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Tag Names|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Tag Names|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Tag Names|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Tag Names|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Tag Names|text|178.00,31.50,243.31,48.50|#0D_0D_0D_FF|Tag Names
+Tag Names|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Tag Names|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Tag Names|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Tag Names|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Tag Names|text|157.00,76.00,554.25,92.00|#0D_0D_0D_FF|Up to 12 characters each, no two the same; an empty one uses its default.
+Tag Names|text|157.00,97.00,165.56,113.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,95.00,593.00,115.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Tag Names|text|179.00,97.00,220.22,113.00|#B4_B4_B4_FF|Richard
+Tag Names|text|179.00,97.00,179.00,113.00|#0D_0D_0D_FF|
+Tag Names|line|179.00,95.50,179.00,114.50|#00_53_7D_FF
+Tag Names|text|157.00,120.00,165.56,136.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,118.00,593.00,138.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Tag Names|text|179.00,120.00,191.38,136.00|#B4_B4_B4_FF|Of
+Tag Names|text|179.00,120.00,179.00,136.00|#0D_0D_0D_FF|
+Tag Names|text|157.00,143.00,165.56,159.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,141.00,593.00,161.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Tag Names|text|179.00,143.00,202.97,159.00|#B4_B4_B4_FF|York
+Tag Names|text|179.00,143.00,179.00,159.00|#0D_0D_0D_FF|
+Tag Names|text|157.00,166.00,165.56,182.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,164.00,593.00,184.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Tag Names|text|179.00,166.00,206.06,182.00|#B4_B4_B4_FF|Gave
+Tag Names|text|179.00,166.00,179.00,182.00|#0D_0D_0D_FF|
+Tag Names|text|157.00,189.00,165.56,205.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,187.00,593.00,207.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Tag Names|text|179.00,189.00,211.41,205.00|#B4_B4_B4_FF|Battle
+Tag Names|text|179.00,189.00,179.00,205.00|#0D_0D_0D_FF|
+Tag Names|text|157.00,212.00,165.56,228.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,210.00,593.00,230.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Tag Names|text|179.00,212.00,190.62,228.00|#B4_B4_B4_FF|In
+Tag Names|text|179.00,212.00,179.00,228.00|#0D_0D_0D_FF|
+Tag Names|text|157.00,235.00,165.56,251.00|#0D_0D_0D_FF|#
+Tag Names|rect|175.00,233.00,593.00,253.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Tag Names|text|179.00,235.00,202.19,251.00|#B4_B4_B4_FF|Vain
+Tag Names|text|179.00,235.00,179.00,251.00|#0D_0D_0D_FF|
+Tag Names|text|157.00,256.00,361.81,272.00|#0D_0D_0D_FF|Two tags cannot have the same name.
+Tag Names|rect|509.00,359.00,593.00,381.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+Tag Names|text|538.16,362.00,563.84,378.00|#0D_0D_0D_FF|Save
+Panic Wipe|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Panic Wipe|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Panic Wipe|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Panic Wipe|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Panic Wipe|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Panic Wipe|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Panic Wipe|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Panic Wipe|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Panic Wipe|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Panic Wipe|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Panic Wipe|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Panic Wipe|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Panic Wipe|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Panic Wipe|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Panic Wipe|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Panic Wipe|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Panic Wipe|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Panic Wipe|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Panic Wipe|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Panic Wipe|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Panic Wipe|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Panic Wipe|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Panic Wipe|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Panic Wipe|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Panic Wipe|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Panic Wipe|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Panic Wipe|text|178.00,31.50,260.66,48.50|#0D_0D_0D_FF|⚠ Panic Wipe
+Panic Wipe|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Panic Wipe|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Panic Wipe|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Panic Wipe|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Panic Wipe|text|157.00,76.00,368.59,92.00|#0D_0D_0D_FF|This will permanently destroy the vault.
+Panic Wipe|text|157.00,95.00,586.84,175.00|#0D_0D_0D_FF|Every vault file in the vault folder is destroyed and deleted, whatever its name: the vault, its safety copies, partly written files, and backups saved there. Each is overwritten three times — a very large file, in the part that unlocks it. Other files in the folder are left alone. This cannot be undone: your notes will be gone forever.
+Panic Wipe|text|157.00,178.00,577.84,210.00|#0D_0D_0D_FF|⚠  Copies you saved elsewhere — another folder, a USB stick, cloud storage — are NOT reached.
+Panic Wipe|text|157.00,213.00,276.75,229.00|#0D_0D_0D_FF|Type WIPE to confirm:
+Panic Wipe|rect|157.00,232.00,593.00,252.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Panic Wipe|text|161.00,234.00,190.75,250.00|#B4_B4_B4_FF|WIPE
+Panic Wipe|text|161.00,234.00,161.00,250.00|#0D_0D_0D_FF|
+Panic Wipe|line|161.00,232.50,161.00,251.50|#00_53_7D_FF
+Panic Wipe|rect|509.00,359.00,593.00,381.00|#46_00_00_80|#66_66_66_80
+Panic Wipe|text|515.58,362.00,586.42,378.00|#07_07_07_80|Wipe Forever
+Final Confirmation|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Final Confirmation|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Final Confirmation|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Final Confirmation|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Final Confirmation|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Final Confirmation|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Final Confirmation|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Final Confirmation|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Final Confirmation|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Final Confirmation|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Final Confirmation|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Final Confirmation|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Final Confirmation|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Final Confirmation|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Final Confirmation|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Final Confirmation|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Final Confirmation|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Final Confirmation|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Final Confirmation|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Final Confirmation|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Final Confirmation|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Final Confirmation|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Final Confirmation|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Final Confirmation|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Final Confirmation|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Final Confirmation|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Final Confirmation|text|178.00,31.50,304.28,48.50|#0D_0D_0D_FF|⚠ Final Confirmation
+Final Confirmation|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Final Confirmation|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Final Confirmation|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Final Confirmation|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Final Confirmation|text|157.00,76.00,288.78,92.00|#0D_0D_0D_FF|Are you absolutely sure?
+Final Confirmation|text|157.00,95.00,439.00,111.00|#0D_0D_0D_FF|This will permanently destroy ALL notes in this vault.
+Final Confirmation|text|157.00,114.00,328.56,130.00|#0D_0D_0D_FF|This action CANNOT be undone.
+Final Confirmation|rect|433.00,359.00,593.00,381.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Final Confirmation|text|456.14,362.00,569.86,378.00|#0D_0D_0D_FF|⚠ Permanently Wipe
+Safety copy|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Safety copy|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Safety copy|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Safety copy|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Safety copy|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Safety copy|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Safety copy|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Safety copy|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Safety copy|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Safety copy|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Safety copy|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Safety copy|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Safety copy|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Safety copy|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Safety copy|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Safety copy|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Safety copy|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Safety copy|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Safety copy|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Safety copy|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Safety copy|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Safety copy|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Safety copy|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Safety copy|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Safety copy|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Safety copy|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Safety copy|text|178.00,31.50,247.19,48.50|#0D_0D_0D_FF|Safety copy
+Safety copy|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Safety copy|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Safety copy|text|157.00,77.00,360.25,93.00|#0D_0D_0D_FF|The vault you replaced was kept here:
+Safety copy|rect|530.00,76.00,593.00,94.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Safety copy|text|534.36,77.00,588.64,93.00|#0D_0D_0D_FF|Copy path
+Safety copy|text|157.00,97.00,531.19,145.00|#0D_0D_0D_FF|C:\\Users\\somebody\\AppData\\Local\\Packages\\AgamemLock_8wekyb3d8bbwe\\LocalState\\vault-safety-20261202-101010.agamemlock
+Safety copy|text|157.00,148.00,588.84,180.00|#0D_0D_0D_FF|⚠  It is a complete encrypted vault, openable with the old password — including one you have just changed away from.
+Safety copy|text|157.00,183.00,572.84,215.00|#0D_0D_0D_FF|Keep it until you have confirmed the restored vault opens and holds what you expect, then delete it.
+Safety copy|text|157.00,218.00,435.41,234.00|#0D_0D_0D_FF|To open one: Restore from Backup and pick this file.
+Safety copy|rect|509.00,359.00,593.00,381.00|#8B_00_00_FF|#CC_CC_CC_FF
+Safety copy|text|533.38,362.00,568.62,378.00|#0D_0D_0D_FF|Delete
+Safety copy|rect|417.00,359.00,501.00,381.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Safety copy|text|445.28,362.00,472.72,378.00|#0D_0D_0D_FF|Keep
+Help Shortcuts 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Help Shortcuts 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Help Shortcuts 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Help Shortcuts 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Help Shortcuts 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Help Shortcuts 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Help Shortcuts 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Help Shortcuts 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help Shortcuts 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Help Shortcuts 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Help Shortcuts 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Help Shortcuts 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Help Shortcuts 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Help Shortcuts 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Help Shortcuts 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Help Shortcuts 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Help Shortcuts 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Help Shortcuts 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Help Shortcuts 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Help Shortcuts 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Help Shortcuts 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Help Shortcuts 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help Shortcuts 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Help Shortcuts 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Help Shortcuts 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Help Shortcuts 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Help Shortcuts 0|text|178.00,31.50,235.72,48.50|#0D_0D_0D_FF|Shortcuts
+Help Shortcuts 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help Shortcuts 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help Shortcuts 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Help Shortcuts 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Help Shortcuts 0|text|157.00,76.00,200.19,92.00|#0D_0D_0D_FF|Ctrl+N
+Help Shortcuts 0|text|257.00,76.00,308.34,92.00|#0D_0D_0D_FF|New note
+Help Shortcuts 0|text|157.00,94.00,200.19,110.00|#0D_0D_0D_FF|Ctrl+E
+Help Shortcuts 0|text|257.00,94.00,305.16,110.00|#0D_0D_0D_FF|Edit note
+Help Shortcuts 0|text|157.00,112.00,200.19,128.00|#0D_0D_0D_FF|Ctrl+S
+Help Shortcuts 0|text|257.00,112.00,309.81,128.00|#0D_0D_0D_FF|Save note
+Help Shortcuts 0|text|157.00,130.00,200.19,146.00|#0D_0D_0D_FF|Ctrl+D
+Help Shortcuts 0|text|257.00,130.00,319.38,146.00|#0D_0D_0D_FF|Delete note
+Help Shortcuts 0|text|157.00,148.00,200.19,164.00|#0D_0D_0D_FF|Ctrl+F
+Help Shortcuts 0|text|257.00,148.00,327.12,164.00|#0D_0D_0D_FF|Search notes
+Help Shortcuts 0|text|157.00,166.00,243.41,182.00|#0D_0D_0D_FF|Ctrl+Shift+B
+Help Shortcuts 0|text|257.00,166.00,427.81,182.00|#0D_0D_0D_FF|Back up the whole vault to a file
+Help Shortcuts 0|text|157.00,184.00,200.19,200.00|#0D_0D_0D_FF|Ctrl+I
+Help Shortcuts 0|text|257.00,184.00,390.19,200.00|#0D_0D_0D_FF|Exchange → Get (import)
+Help Shortcuts 0|text|157.00,202.00,243.41,218.00|#0D_0D_0D_FF|Ctrl+Shift+R
+Help Shortcuts 0|text|257.00,202.00,369.12,218.00|#0D_0D_0D_FF|Restore from backup
+Help Shortcuts 0|text|157.00,220.00,200.19,236.00|#0D_0D_0D_FF|Ctrl+P
+Help Shortcuts 0|text|257.00,220.00,300.88,236.00|#0D_0D_0D_FF|Settings
+Help Shortcuts 0|text|157.00,238.00,200.19,254.00|#0D_0D_0D_FF|Ctrl+L
+Help Shortcuts 0|text|257.00,238.00,331.69,254.00|#0D_0D_0D_FF|Lock the vault
+Help Shortcuts 0|text|157.00,256.00,200.19,272.00|#0D_0D_0D_FF|Ctrl+Q
+Help Shortcuts 0|text|257.00,256.00,279.53,272.00|#0D_0D_0D_FF|Quit
+Help Shortcuts 0|text|157.00,274.00,200.19,290.00|#0D_0D_0D_FF|Escape
+Help Shortcuts 0|text|257.00,274.00,406.59,290.00|#0D_0D_0D_FF|Cancel dialog / close search
+Help Shortcuts 0|text|157.00,299.00,581.84,331.00|#0D_0D_0D_FF|Shortcuts follow physical key positions, so they work on any keyboard layout — Cyrillic and Greek included.
+Help Features 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Help Features 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Help Features 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Help Features 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Help Features 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Help Features 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Help Features 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Help Features 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Help Features 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Help Features 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Help Features 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Help Features 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Help Features 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Help Features 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Help Features 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Help Features 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Help Features 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Help Features 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Help Features 0|text|178.00,31.50,259.31,48.50|#0D_0D_0D_FF|Features Wiki
+Help Features 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help Features 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help Features 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Help Features 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Help Features 0|rect|327.00,361.00,351.00,379.00|#80_80_80_80|#66_66_66_80
+Help Features 0|text|337.17,362.00,340.83,378.00|#07_07_07_80|‹
+Help Features 0|text|365.50,362.00,384.50,378.00|#0D_0D_0D_FF|1/2
+Help Features 0|rect|399.00,361.00,423.00,379.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Help Features 0|text|409.17,362.00,412.83,378.00|#0D_0D_0D_FF|›
+Help Features 0|rect|157.00,76.00,593.00,94.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 0|rect|157.00,76.00,160.00,94.00|#B8_96_2E_FF|#00_00_00_00
+Help Features 0|rect|157.00,155.00,593.00,173.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 0|rect|157.00,155.00,160.00,173.00|#B8_96_2E_FF|#00_00_00_00
+Help Features 0|rect|157.00,248.00,593.00,266.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 0|rect|157.00,248.00,160.00,266.00|#B8_96_2E_FF|#00_00_00_00
+Help Features 0|rect|157.00,108.00,593.00,122.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|157.00,136.00,593.00,150.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|157.00,187.00,593.00,201.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|157.00,215.00,593.00,229.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|157.00,280.00,593.00,294.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|157.00,308.00,593.00,322.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|rect|157.00,336.00,593.00,350.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 0|text|165.00,76.50,214.78,91.50|#0D_0D_0D_FF|Note list
+Help Features 0|text|165.00,155.50,206.44,170.50|#0D_0D_0D_FF|Editing
+Help Features 0|text|165.00,248.50,222.41,263.50|#0D_0D_0D_FF|Exchange
+Help Features 0|text|165.00,93.50,417.44,106.50|#0D_0D_0D_FF|[+]  New noteCreates a note, up to 999.
+Help Features 0|text|165.00,107.50,553.12,120.50|#0D_0D_0D_FF|[🔍]  SearchFinds notes by title; tick Content to search the text too.
+Help Features 0|text|165.00,121.50,499.09,134.50|#0D_0D_0D_FF|[⇅]  SortPuts the newest or the oldest changes first.
+Help Features 0|text|165.00,135.50,514.31,148.50|#0D_0D_0D_FF|[🗑]  DeleteDeletes the selected note after a confirmation.
+Help Features 0|text|165.00,172.50,525.75,185.50|#0D_0D_0D_FF|ViewingA note opens read-only; you can select and copy.
+Help Features 0|text|165.00,186.50,536.12,199.50|#0D_0D_0D_FF|[Edit] / [Save]Opens the note for changes; saves its title and text.
+Help Features 0|text|165.00,200.50,520.41,213.50|#0D_0D_0D_FF|[↩] [↪]  Undo, RedoTakes a change back or repeats it, while editing.
+Help Features 0|text|165.00,214.50,437.59,227.50|#0D_0D_0D_FF|Right-click menuCopy; while editing, Paste too.
+Help Features 0|text|165.00,228.50,504.88,241.50|#0D_0D_0D_FF|Unsaved ChangesLeaving an edited note asks: save or discard.
+Help Features 0|text|165.00,265.50,531.53,278.50|#0D_0D_0D_FF|SendWrites the note to a file encrypted for one contact.
+Help Features 0|text|165.00,279.50,445.78,292.50|#0D_0D_0D_FF|GetOpens an .agasec exchange file.
+Help Features 0|text|165.00,293.50,491.28,306.50|#0D_0D_0D_FF|My IdentityYour public key, to share; [Copy] copies it.
+Help Features 0|text|165.00,307.50,532.12,320.50|#0D_0D_0D_FF|Contacts[Verify] confirms the fingerprint you have checked.
+Help Features 0|text|165.00,321.50,455.31,334.50|#0D_0D_0D_FF|Add ContactA name and their agamem1… key.
+Help Features 0|text|165.00,335.50,553.22,348.50|#0D_0D_0D_FF|AgamemLock never sends files; you pass them on and verify each contact yourself.
+Help Features 1|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Help Features 1|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Help Features 1|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Help Features 1|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 1|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Help Features 1|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Help Features 1|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Help Features 1|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Help Features 1|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Help Features 1|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Help Features 1|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Help Features 1|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Help Features 1|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 1|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Help Features 1|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Help Features 1|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Help Features 1|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Help Features 1|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 1|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Help Features 1|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Help Features 1|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 1|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Help Features 1|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Help Features 1|text|178.00,31.50,259.31,48.50|#0D_0D_0D_FF|Features Wiki
+Help Features 1|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help Features 1|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help Features 1|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Help Features 1|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Help Features 1|rect|327.00,361.00,351.00,379.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Help Features 1|text|337.17,362.00,340.83,378.00|#0D_0D_0D_FF|‹
+Help Features 1|text|365.50,362.00,384.50,378.00|#0D_0D_0D_FF|2/2
+Help Features 1|rect|399.00,361.00,423.00,379.00|#80_80_80_80|#66_66_66_80
+Help Features 1|text|409.17,362.00,412.83,378.00|#07_07_07_80|›
+Help Features 1|rect|157.00,76.00,593.00,94.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 1|rect|157.00,76.00,160.00,94.00|#B8_96_2E_FF|#00_00_00_00
+Help Features 1|rect|157.00,225.00,593.00,243.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 1|rect|157.00,225.00,160.00,243.00|#B8_96_2E_FF|#00_00_00_00
+Help Features 1|rect|157.00,276.00,593.00,294.00|#E4_E4_E4_FF|#00_00_00_00
+Help Features 1|rect|157.00,276.00,160.00,294.00|#B8_96_2E_FF|#00_00_00_00
+Help Features 1|rect|157.00,108.00,593.00,122.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|157.00,136.00,593.00,150.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|157.00,164.00,593.00,178.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|157.00,192.00,593.00,206.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|157.00,257.00,593.00,271.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|157.00,308.00,593.00,322.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|rect|157.00,336.00,593.00,350.00|#FF_FF_FF_FF|#00_00_00_00
+Help Features 1|text|165.00,76.50,213.78,91.50|#0D_0D_0D_FF|Settings
+Help Features 1|text|165.00,225.50,229.44,240.50|#0D_0D_0D_FF|Passwords
+Help Features 1|text|165.00,276.50,313.72,291.50|#0D_0D_0D_FF|Status bar and always on
+Help Features 1|text|165.00,93.50,500.81,106.50|#0D_0D_0D_FF|Auto-lockA countdown from unlock, not an idle timer.
+Help Features 1|text|165.00,107.50,502.78,120.50|#0D_0D_0D_FF|Master PasswordChanges the password the vault opens with.
+Help Features 1|text|165.00,121.50,472.00,134.50|#0D_0D_0D_FF|TPM ProtectionTies the vault to this computer\'s chip.
+Help Features 1|text|165.00,135.50,480.94,148.50|#0D_0D_0D_FF|Tag NamesRenames the tags you mark notes with.
+Help Features 1|text|165.00,149.50,486.19,162.50|#0D_0D_0D_FF|Screen captureBlocked by default; Settings can allow it.
+Help Features 1|text|165.00,163.50,533.41,176.50|#0D_0D_0D_FF|Backup vaultA copy that needs its password and recovery code.
+Help Features 1|text|165.00,177.50,452.97,190.50|#0D_0D_0D_FF|Restore vaultReplaces the vault with a backup.
+Help Features 1|text|165.00,191.50,513.81,204.50|#0D_0D_0D_FF|Delete leftover filesRemoves old vault copies left beside the vault.
+Help Features 1|text|165.00,205.50,559.75,218.50|#0D_0D_0D_FF|The flameBottom right; destroys the vault after two confirmations.
+Help Features 1|text|165.00,242.50,522.41,255.50|#0D_0D_0D_FF|A new password12+ with A-Z, a-z, 0-9 and a symbol, or any 20+.
+Help Features 1|text|165.00,256.50,549.69,269.50|#0D_0D_0D_FF|Not acceptedOne character 3 times in a row; non-ASCII characters.
+Help Features 1|text|165.00,293.50,463.84,306.50|#0D_0D_0D_FF|[🔒]  LockLocks now and clears the clipboard.
+Help Features 1|text|165.00,307.50,518.91,320.50|#0D_0D_0D_FF|Auto-lock countdownTime left before the lock; red in the last minute.
+Help Features 1|text|165.00,321.50,527.66,334.50|#0D_0D_0D_FF|ClipboardClears itself 30 seconds after a copy, and on lock.
+Help Features 1|text|165.00,335.50,542.03,348.50|#0D_0D_0D_FF|Wrong passwordA delay of up to eight hours; the count is in the vault.
+Help About 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Help About 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Help About 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Help About 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Help About 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Help About 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Help About 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Help About 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help About 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Help About 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Help About 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Help About 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Help About 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Help About 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Help About 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Help About 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Help About 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Help About 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Help About 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Help About 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Help About 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Help About 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Help About 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Help About 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Help About 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Help About 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Help About 0|text|178.00,31.50,213.91,48.50|#0D_0D_0D_FF|About
+Help About 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help About 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Help About 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Help About 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Help About 0|rect|546.22,51.00,593.00,67.00|#00_00_00_00|#00_00_00_00
+Help About 0|text|546.22,51.00,593.00,67.00|#0D_0D_0D_FF|Licences
+Help About 0|text|157.00,76.00,556.84,109.00|#0D_0D_0D_FF|What it isAn encrypted notepad: your notes in one encrypted file on this computer. Forget the master password and nobody can recover them.
+Help About 0|text|157.00,114.00,557.62,131.00|#0D_0D_0D_FF|OfflineNo network code: no internet access, account, cloud or telemetry.
+Help About 0|text|157.00,136.00,584.84,169.00|#0D_0D_0D_FF|Vault and backupsArgon2id (256 MiB per guess) and XChaCha20-Poly1305. A backup needs its own password and a recovery code; neither opens it alone.
+Help About 0|text|157.00,174.00,557.84,207.00|#0D_0D_0D_FF|TPM bindingOptional; ties the vault to this computer\'s TPM 2.0. It limits where the vault opens and is not a second factor.
+Help About 0|text|157.00,212.00,562.84,245.00|#0D_0D_0D_FF|Secure exchangeOne note to one contact as an .agasec file: X25519 key agreement, signed with Ed25519, encrypted for their key alone.
+Help About 0|text|157.00,250.00,571.84,282.00|#0D_0D_0D_FF|Windows 10/11, x86-64 and ARM64 · Version 4.0.1 · Licence: GPL-3.0-only · Author: Roman Ivat
+Help About 0|text|157.00,283.00,564.06,299.00|#0D_0D_0D_FF|Encrypted notes, and sharing them as files. The program does not go online.
+Help About 0|text|157.00,300.00,458.75,316.00|#0D_0D_0D_FF|Only you know the password, and nobody can recover it.
+Help About 0|text|157.00,317.00,541.22,333.00|#0D_0D_0D_FF|Free of charge, GPL-3.0. Provided “as is”, without an independent audit.
+Help About 0|text|157.00,334.00,282.91,350.00|#0D_0D_0D_FF|www.agamemlock.com
+Help About 0|text|290.91,334.00,294.81,350.00|#0D_0D_0D_FF|·
+Help About 0|text|302.81,334.00,577.38,350.00|#0D_0D_0D_FF|https://github.com/ZupaWeird53/agamemlock-app
+Identity MyIdentity|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Identity MyIdentity|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Identity MyIdentity|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Identity MyIdentity|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Identity MyIdentity|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Identity MyIdentity|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Identity MyIdentity|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Identity MyIdentity|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Identity MyIdentity|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Identity MyIdentity|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Identity MyIdentity|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Identity MyIdentity|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Identity MyIdentity|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Identity MyIdentity|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Identity MyIdentity|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Identity MyIdentity|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Identity MyIdentity|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Identity MyIdentity|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Identity MyIdentity|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Identity MyIdentity|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Identity MyIdentity|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Identity MyIdentity|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Identity MyIdentity|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Identity MyIdentity|rect|152.00,28.00,598.00,78.00|#E4_E4_E4_FF|#00_00_00_00
+Identity MyIdentity|rect|152.00,78.00,598.00,79.00|#CC_CC_CC_FF|#00_00_00_00
+Identity MyIdentity|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Identity MyIdentity|text|178.00,31.50,293.53,48.50|#0D_0D_0D_FF|Identity & Contacts
+Identity MyIdentity|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Identity MyIdentity|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Identity MyIdentity|rect|157.00,51.00,244.00,75.00|#00_00_00_00|#55_55_55_FF
+Identity MyIdentity|text|167.42,54.50,233.58,71.50|#0D_0D_0D_FF|My Identity
+Identity MyIdentity|rect|252.00,51.00,324.00,75.00|#00_00_00_00|#CC_CC_CC_FF
+Identity MyIdentity|text|262.16,54.50,313.84,71.50|#2B_2B_2B_FF|Contacts
+Identity MyIdentity|rect|332.00,51.00,424.00,75.00|#00_00_00_00|#CC_CC_CC_FF
+Identity MyIdentity|text|342.09,54.50,413.91,71.50|#2B_2B_2B_FF|Add Contact
+Identity MyIdentity|text|157.00,90.00,381.00,106.00|#0D_0D_0D_FF|Your public key (share this with contacts):
+Identity MyIdentity|rect|157.00,113.00,477.00,165.00|#FF_FF_FF_FF|#BE_BE_BE_FF
+Identity MyIdentity|text|161.00,115.00|random
+Identity MyIdentity|rect|485.00,128.00,569.00,150.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity MyIdentity|text|513.47,131.00,540.53,147.00|#0D_0D_0D_FF|Copy
+Identity MyIdentity|text|157.00,174.00|random
+Identity Contacts|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Identity Contacts|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Identity Contacts|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Identity Contacts|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Identity Contacts|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Identity Contacts|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Identity Contacts|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Identity Contacts|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Identity Contacts|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Identity Contacts|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Identity Contacts|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Identity Contacts|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Identity Contacts|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Identity Contacts|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Identity Contacts|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Identity Contacts|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Identity Contacts|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Identity Contacts|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Identity Contacts|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Identity Contacts|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Identity Contacts|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Identity Contacts|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Identity Contacts|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Identity Contacts|rect|152.00,28.00,598.00,78.00|#E4_E4_E4_FF|#00_00_00_00
+Identity Contacts|rect|152.00,78.00,598.00,79.00|#CC_CC_CC_FF|#00_00_00_00
+Identity Contacts|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Identity Contacts|text|178.00,31.50,293.53,48.50|#0D_0D_0D_FF|Identity & Contacts
+Identity Contacts|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Identity Contacts|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Identity Contacts|rect|157.00,51.00,244.00,75.00|#00_00_00_00|#CC_CC_CC_FF
+Identity Contacts|text|167.42,54.50,233.58,71.50|#2B_2B_2B_FF|My Identity
+Identity Contacts|rect|252.00,51.00,324.00,75.00|#00_00_00_00|#55_55_55_FF
+Identity Contacts|text|262.16,54.50,313.84,71.50|#0D_0D_0D_FF|Contacts
+Identity Contacts|rect|332.00,51.00,424.00,75.00|#00_00_00_00|#CC_CC_CC_FF
+Identity Contacts|text|342.09,54.50,413.91,71.50|#2B_2B_2B_FF|Add Contact
+Identity Contacts|rect|327.00,361.00,351.00,379.00|#80_80_80_80|#66_66_66_80
+Identity Contacts|text|337.17,362.00,340.83,378.00|#07_07_07_80|‹
+Identity Contacts|text|365.50,362.00,384.50,378.00|#0D_0D_0D_FF|1/2
+Identity Contacts|rect|399.00,361.00,423.00,379.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|409.17,362.00,412.83,378.00|#0D_0D_0D_FF|›
+Identity Contacts|rect|574.00,85.00,593.00,103.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,86.00,588.91,102.00|#0D_0D_0D_FF|🗑
+Identity Contacts|text|157.00,86.00,213.25,102.00|#0D_0D_0D_FF|Contact00
+Identity Contacts|text|221.25,86.00,232.19,102.00|#0D_0D_0D_FF|✓
+Identity Contacts|text|240.19,86.00|random
+Identity Contacts|rect|574.00,108.00,593.00,126.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,109.00,588.91,125.00|#0D_0D_0D_FF|🗑
+Identity Contacts|rect|527.00,108.00,566.00,126.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|531.03,109.00,561.97,125.00|#0D_0D_0D_FF|Verify
+Identity Contacts|text|157.00,109.00,213.25,125.00|#0D_0D_0D_FF|Contact01
+Identity Contacts|text|221.25,109.00,226.97,125.00|#0D_0D_0D_FF|?
+Identity Contacts|text|234.97,109.00|random
+Identity Contacts|rect|574.00,131.00,593.00,149.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,132.00,588.91,148.00|#0D_0D_0D_FF|🗑
+Identity Contacts|text|157.00,132.00,213.25,148.00|#0D_0D_0D_FF|Contact02
+Identity Contacts|text|221.25,132.00,232.19,148.00|#0D_0D_0D_FF|✓
+Identity Contacts|text|240.19,132.00|random
+Identity Contacts|rect|574.00,154.00,593.00,172.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,155.00,588.91,171.00|#0D_0D_0D_FF|🗑
+Identity Contacts|rect|527.00,154.00,566.00,172.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|531.03,155.00,561.97,171.00|#0D_0D_0D_FF|Verify
+Identity Contacts|text|157.00,155.00,213.25,171.00|#0D_0D_0D_FF|Contact03
+Identity Contacts|text|221.25,155.00,226.97,171.00|#0D_0D_0D_FF|?
+Identity Contacts|text|234.97,155.00|random
+Identity Contacts|rect|574.00,177.00,593.00,195.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,178.00,588.91,194.00|#0D_0D_0D_FF|🗑
+Identity Contacts|text|157.00,178.00,213.25,194.00|#0D_0D_0D_FF|Contact04
+Identity Contacts|text|221.25,178.00,232.19,194.00|#0D_0D_0D_FF|✓
+Identity Contacts|text|240.19,178.00|random
+Identity Contacts|rect|574.00,200.00,593.00,218.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,201.00,588.91,217.00|#0D_0D_0D_FF|🗑
+Identity Contacts|rect|527.00,200.00,566.00,218.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|531.03,201.00,561.97,217.00|#0D_0D_0D_FF|Verify
+Identity Contacts|text|157.00,201.00,213.25,217.00|#0D_0D_0D_FF|Contact05
+Identity Contacts|text|221.25,201.00,226.97,217.00|#0D_0D_0D_FF|?
+Identity Contacts|text|234.97,201.00|random
+Identity Contacts|rect|574.00,223.00,593.00,241.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,224.00,588.91,240.00|#0D_0D_0D_FF|🗑
+Identity Contacts|text|157.00,224.00,213.25,240.00|#0D_0D_0D_FF|Contact06
+Identity Contacts|text|221.25,224.00,232.19,240.00|#0D_0D_0D_FF|✓
+Identity Contacts|text|240.19,224.00|random
+Identity Contacts|rect|574.00,246.00,593.00,264.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,247.00,588.91,263.00|#0D_0D_0D_FF|🗑
+Identity Contacts|rect|527.00,246.00,566.00,264.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|531.03,247.00,561.97,263.00|#0D_0D_0D_FF|Verify
+Identity Contacts|text|157.00,247.00,213.25,263.00|#0D_0D_0D_FF|Contact07
+Identity Contacts|text|221.25,247.00,226.97,263.00|#0D_0D_0D_FF|?
+Identity Contacts|text|234.97,247.00|random
+Identity Contacts|rect|574.00,269.00,593.00,287.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,270.00,588.91,286.00|#0D_0D_0D_FF|🗑
+Identity Contacts|text|157.00,270.00,213.25,286.00|#0D_0D_0D_FF|Contact08
+Identity Contacts|text|221.25,270.00,232.19,286.00|#0D_0D_0D_FF|✓
+Identity Contacts|text|240.19,270.00|random
+Identity Contacts|rect|574.00,292.00,593.00,310.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,293.00,588.91,309.00|#0D_0D_0D_FF|🗑
+Identity Contacts|rect|527.00,292.00,566.00,310.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|531.03,293.00,561.97,309.00|#0D_0D_0D_FF|Verify
+Identity Contacts|text|157.00,293.00,213.25,309.00|#0D_0D_0D_FF|Contact09
+Identity Contacts|text|221.25,293.00,226.97,309.00|#0D_0D_0D_FF|?
+Identity Contacts|text|234.97,293.00|random
+Identity Contacts|rect|574.00,315.00,593.00,333.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity Contacts|text|578.09,316.00,588.91,332.00|#0D_0D_0D_FF|🗑
+Identity Contacts|text|157.00,316.00,213.25,332.00|#0D_0D_0D_FF|Contact10
+Identity Contacts|text|221.25,316.00,232.19,332.00|#0D_0D_0D_FF|✓
+Identity Contacts|text|240.19,316.00|random
+Identity AddContact|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Identity AddContact|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Identity AddContact|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Identity AddContact|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Identity AddContact|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Identity AddContact|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Identity AddContact|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Identity AddContact|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Identity AddContact|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Identity AddContact|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Identity AddContact|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Identity AddContact|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Identity AddContact|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Identity AddContact|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Identity AddContact|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Identity AddContact|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Identity AddContact|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Identity AddContact|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Identity AddContact|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Identity AddContact|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Identity AddContact|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Identity AddContact|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Identity AddContact|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Identity AddContact|rect|152.00,28.00,598.00,78.00|#E4_E4_E4_FF|#00_00_00_00
+Identity AddContact|rect|152.00,78.00,598.00,79.00|#CC_CC_CC_FF|#00_00_00_00
+Identity AddContact|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Identity AddContact|text|178.00,31.50,293.53,48.50|#0D_0D_0D_FF|Identity & Contacts
+Identity AddContact|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Identity AddContact|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Identity AddContact|rect|157.00,51.00,244.00,75.00|#00_00_00_00|#CC_CC_CC_FF
+Identity AddContact|text|167.42,54.50,233.58,71.50|#2B_2B_2B_FF|My Identity
+Identity AddContact|rect|252.00,51.00,324.00,75.00|#00_00_00_00|#CC_CC_CC_FF
+Identity AddContact|text|262.16,54.50,313.84,71.50|#2B_2B_2B_FF|Contacts
+Identity AddContact|rect|332.00,51.00,424.00,75.00|#00_00_00_00|#55_55_55_FF
+Identity AddContact|text|342.09,54.50,413.91,71.50|#0D_0D_0D_FF|Add Contact
+Identity AddContact|text|157.00,84.00,192.47,100.00|#0D_0D_0D_FF|Name:
+Identity AddContact|rect|157.00,103.00,593.00,123.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity AddContact|text|161.00,105.00,320.81,121.00|#B4_B4_B4_FF|Contact name (a–z, A–Z, 0–9)
+Identity AddContact|text|161.00,105.00,161.00,121.00|#0D_0D_0D_FF|
+Identity AddContact|text|157.00,126.00,319.88,142.00|#0D_0D_0D_FF|Their public key (agamem1…):
+Identity AddContact|rect|157.00,145.00,477.00,196.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity AddContact|text|161.00,147.00|random
+Identity AddContact|text|161.00,147.00,161.00,163.00|#0D_0D_0D_FF|
+Identity AddContact|text|157.00,199.00,386.53,215.00|#0D_0D_0D_FF|Invalid key: the checksum does not match.
+Identity AddContact|rect|157.00,224.00,227.00,246.00|#06_08_0D_80|#66_66_66_80
+Identity AddContact|text|181.19,227.00,202.81,243.00|#07_07_07_80|Add
+Identity AddContact|rect|235.00,224.00,319.00,246.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Identity AddContact|text|262.94,227.00,291.06,243.00|#0D_0D_0D_FF|Clear
+Change pw|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Change pw|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Change pw|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Change pw|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Change pw|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Change pw|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Change pw|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Change pw|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Change pw|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Change pw|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Change pw|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Change pw|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Change pw|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Change pw|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Change pw|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Change pw|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Change pw|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Change pw|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Change pw|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Change pw|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Change pw|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Change pw|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Change pw|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Change pw|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Change pw|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Change pw|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Change pw|text|178.00,31.50,327.69,48.50|#0D_0D_0D_FF|Change Master Password
+Change pw|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Change pw|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Change pw|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Change pw|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Change pw|text|157.00,78.00,256.00,94.00|#0D_0D_0D_FF|Current password:
+Change pw|rect|293.00,76.00,563.00,96.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Change pw|text|297.00,78.00,368.28,94.00|#0D_0D_0D_FF|•••••••••••••••
+Change pw|line|368.28,76.50,368.28,95.50|#00_53_7D_FF
+Change pw|rect|571.00,77.00,593.00,95.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Change pw|text|576.59,78.00,587.41,94.00|#0D_0D_0D_FF|👁
+Change pw|text|157.00,101.00,239.59,117.00|#0D_0D_0D_FF|New password:
+Change pw|rect|293.00,99.00,563.00,119.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Change pw|text|297.00,101.00,368.28,117.00|#0D_0D_0D_FF|•••••••••••••••
+Change pw|rect|571.00,100.00,593.00,118.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Change pw|text|576.59,101.00,587.41,117.00|#0D_0D_0D_FF|👁
+Change pw|text|159.00,122.00,169.94,136.00|#0D_0D_0D_FF|✓
+Change pw|text|180.94,122.00,437.12,136.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+Change pw|text|159.00,136.00,169.94,150.00|#0D_0D_0D_FF|✓
+Change pw|text|180.94,136.00,323.88,150.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+Change pw|text|381.00,136.00,391.94,150.00|#0D_0D_0D_FF|✓
+Change pw|text|402.94,136.00,541.91,150.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+Change pw|text|159.00,150.00,169.94,164.00|#0D_0D_0D_FF|✓
+Change pw|text|180.94,150.00,259.25,164.00|#0D_0D_0D_FF|One digit (0-9)
+Change pw|text|381.00,150.00,391.94,164.00|#0D_0D_0D_FF|✓
+Change pw|text|402.94,150.00,568.81,164.00|#0D_0D_0D_FF|One special character  (!@# ...)
+Change pw|text|159.00,164.00,169.94,178.00|#0D_0D_0D_FF|✓
+Change pw|text|180.94,164.00,338.12,178.00|#0D_0D_0D_FF|No character 3 times in a row
+Change pw|text|159.00,178.00,584.84,206.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+Change pw|rect|157.00,214.00,175.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|186.00,214.00,204.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|215.00,214.00,233.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|244.00,214.00,262.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|273.00,214.00,291.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|302.00,214.00,320.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|331.00,214.00,349.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|rect|360.00,214.00,378.00,220.00|#22_88_22_FF|#00_00_00_00
+Change pw|text|394.00,209.00,429.41,225.00|#0D_0D_0D_FF|Strong
+Change pw|text|157.00,230.00,283.44,246.00|#0D_0D_0D_FF|Confirm new password:
+Change pw|rect|293.00,228.00,563.00,248.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Change pw|text|297.00,230.00,368.28,246.00|#0D_0D_0D_FF|•••••••••••••••
+Change pw|rect|571.00,229.00,593.00,247.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Change pw|text|576.59,230.00,587.41,246.00|#0D_0D_0D_FF|👁
+Change pw|text|157.00,251.00,519.81,267.00|#0D_0D_0D_FF|Recommended: a passphrase of 16+ characters you can remember.
+Change pw|text|157.00,270.00,559.84,302.00|#0D_0D_0D_FF|⚠ The new password cannot be recovered. Write it down somewhere safe. Nobody can open the vault without it.
+Change pw|text|157.00,305.00,591.84,353.00|#0D_0D_0D_FF|This file is not a readable AgamemLock vault. It may be damaged, incomplete, or not an AgamemLock file at all. All three fields were cleared — please retype them.
+Change pw|rect|489.00,359.00,593.00,381.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+Change pw|text|493.30,362.00,588.70,378.00|#0D_0D_0D_FF|Change Password
+Enable TPM 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Enable TPM 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Enable TPM 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Enable TPM 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Enable TPM 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Enable TPM 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Enable TPM 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Enable TPM 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Enable TPM 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Enable TPM 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Enable TPM 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Enable TPM 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Enable TPM 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Enable TPM 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Enable TPM 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Enable TPM 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Enable TPM 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Enable TPM 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Enable TPM 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Enable TPM 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Enable TPM 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Enable TPM 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Enable TPM 0|text|178.00,31.50,313.22,48.50|#0D_0D_0D_FF|Enable TPM Protection
+Enable TPM 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Enable TPM 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Enable TPM 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Enable TPM 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Enable TPM 0|text|535.00,51.00,593.19,67.00|#0D_0D_0D_FF|Step 1 of 2
+Enable TPM 0|text|157.00,76.00,525.41,92.00|#0D_0D_0D_FF|TPM Protection binds this vault to this computer\'s TPM security chip.
+Enable TPM 0|text|157.00,92.00,549.84,124.00|#0D_0D_0D_FF|⚠  You MUST disable TPM Protection before moving this vault to another computer. If you do not, you will be locked out permanently.
+Enable TPM 0|text|157.00,124.00,580.84,156.00|#0D_0D_0D_FF|⚠  If the TPM chip is cleared or replaced, the vault cannot be recovered by any means.
+Enable TPM 0|text|157.00,156.00,582.84,188.00|#0D_0D_0D_FF|⚠  Make a backup BEFORE you enable this. It is the only way back if the chip is lost or enabling is interrupted.
+Enable TPM 0|text|157.00,188.00,587.84,236.00|#0D_0D_0D_FF|The TPM key is tied to your Windows account and to this chip. It does NOT survive reinstalling Windows or moving to a new Windows account. Disable TPM Protection before either.
+Enable TPM 0|text|157.00,236.00,578.84,284.00|#0D_0D_0D_FF|Unlocking asks for nothing extra: the binding limits where the vault opens, it is not a second factor, and any program running under this Windows account can use it.
+Enable TPM 0|text|157.00,284.00,586.84,316.00|#0D_0D_0D_FF|Backups are not affected: every backup is re-encrypted under its own password and its own recovery code, and opens on any computer.
+Enable TPM 0|rect|509.00,359.00,593.00,381.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+Enable TPM 0|text|532.05,362.00,569.95,378.00|#0D_0D_0D_FF|Next →
+Enable TPM 1|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Enable TPM 1|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Enable TPM 1|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Enable TPM 1|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Enable TPM 1|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 1|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Enable TPM 1|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Enable TPM 1|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Enable TPM 1|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Enable TPM 1|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Enable TPM 1|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Enable TPM 1|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Enable TPM 1|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Enable TPM 1|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Enable TPM 1|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 1|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Enable TPM 1|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Enable TPM 1|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Enable TPM 1|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Enable TPM 1|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 1|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Enable TPM 1|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Enable TPM 1|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Enable TPM 1|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Enable TPM 1|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Enable TPM 1|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Enable TPM 1|text|178.00,31.50,313.22,48.50|#0D_0D_0D_FF|Enable TPM Protection
+Enable TPM 1|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Enable TPM 1|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Enable TPM 1|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Enable TPM 1|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Enable TPM 1|text|535.00,51.00,593.19,67.00|#0D_0D_0D_FF|Step 2 of 2
+Enable TPM 1|text|157.00,76.00,338.16,92.00|#0D_0D_0D_FF|Enter master password to enable:
+Enable TPM 1|rect|157.00,95.00,563.00,115.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Enable TPM 1|text|161.00,97.00,262.59,113.00|#B4_B4_B4_FF|Master password…
+Enable TPM 1|text|161.00,97.00,161.00,113.00|#0D_0D_0D_FF|
+Enable TPM 1|line|161.00,95.50,161.00,114.50|#00_53_7D_FF
+Enable TPM 1|rect|571.00,96.00,593.00,114.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Enable TPM 1|text|576.59,97.00,587.41,113.00|#0D_0D_0D_FF|👁
+Enable TPM 1|text|157.00,118.00,492.88,134.00|#0D_0D_0D_FF|Wrong password. Long enough to wrap onto a second row of it.
+Enable TPM 1|rect|462.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
+Enable TPM 1|text|466.34,362.00,588.66,378.00|#07_07_07_80|Enable TPM Protection
+Disable TPM 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Disable TPM 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Disable TPM 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Disable TPM 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Disable TPM 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Disable TPM 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Disable TPM 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Disable TPM 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Disable TPM 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Disable TPM 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Disable TPM 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Disable TPM 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Disable TPM 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Disable TPM 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Disable TPM 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Disable TPM 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Disable TPM 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Disable TPM 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Disable TPM 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Disable TPM 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Disable TPM 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Disable TPM 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Disable TPM 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Disable TPM 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Disable TPM 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Disable TPM 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Disable TPM 0|text|178.00,31.50,316.72,48.50|#0D_0D_0D_FF|Disable TPM Protection
+Disable TPM 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Disable TPM 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Disable TPM 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Disable TPM 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Disable TPM 0|text|157.00,76.00,380.31,92.00|#0D_0D_0D_FF|Enabled — hardware-bound to this device
+Disable TPM 0|text|157.00,95.00,590.84,127.00|#0D_0D_0D_FF|Disabling TPM Protection allows this vault to be opened on any machine with the correct master password.
+Disable TPM 0|text|157.00,130.00,476.34,146.00|#0D_0D_0D_FF|Always do this before transferring the vault to a new laptop.
+Disable TPM 0|text|157.00,149.00,582.47,181.00|#0D_0D_0D_FF|⚠  Disable TPM before moving this vault to a different machine, reinstalling Windows or uninstalling. If the TPM key is lost, the vault cannot be recovered.
+Disable TPM 0|text|157.00,184.00,340.56,200.00|#0D_0D_0D_FF|Enter master password to disable:
+Disable TPM 0|rect|157.00,203.00,563.00,223.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Disable TPM 0|text|161.00,205.00,262.59,221.00|#B4_B4_B4_FF|Master password…
+Disable TPM 0|text|161.00,205.00,161.00,221.00|#0D_0D_0D_FF|
+Disable TPM 0|line|161.00,203.50,161.00,222.50|#00_53_7D_FF
+Disable TPM 0|rect|571.00,204.00,593.00,222.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Disable TPM 0|text|576.59,205.00,587.41,221.00|#0D_0D_0D_FF|👁
+Disable TPM 0|text|157.00,226.00,492.88,242.00|#0D_0D_0D_FF|Wrong password. Long enough to wrap onto a second row of it.
+Disable TPM 0|rect|459.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
+Disable TPM 0|text|463.30,362.00,588.70,378.00|#07_07_07_80|Disable TPM Protection
+Block capture 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Block capture 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Block capture 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Block capture 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Block capture 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Block capture 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Block capture 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Block capture 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Block capture 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Block capture 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Block capture 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Block capture 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Block capture 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Block capture 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Block capture 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Block capture 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Block capture 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Block capture 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Block capture 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Block capture 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Block capture 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Block capture 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Block capture 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Block capture 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Block capture 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Block capture 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Block capture 0|text|178.00,31.50,306.22,48.50|#0D_0D_0D_FF|Block Screen Capture
+Block capture 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Block capture 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Block capture 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Block capture 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Block capture 0|text|157.00,76.00,539.84,108.00|#0D_0D_0D_FF|While this vault is open, Windows hides the AgamemLock window from screenshots, screen recording and screen sharing.
+Block capture 0|text|157.00,111.00,591.84,159.00|#0D_0D_0D_FF|It cannot stop a camera or a phone pointed at the screen. Some systems refuse it — remote desktop, some virtual machines and drivers; the status bar then says so.
+Block capture 0|text|157.00,162.00,588.84,194.00|#0D_0D_0D_FF|The setting is kept inside the encrypted vault, so it travels with backups. With no vault open, nothing is hidden.
+Block capture 0|text|157.00,197.00,414.00,213.00|#0D_0D_0D_FF|Enter master password to block screen capture:
+Block capture 0|rect|157.00,216.00,563.00,236.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Block capture 0|text|161.00,218.00,262.59,234.00|#B4_B4_B4_FF|Master password…
+Block capture 0|text|161.00,218.00,161.00,234.00|#0D_0D_0D_FF|
+Block capture 0|line|161.00,216.50,161.00,235.50|#00_53_7D_FF
+Block capture 0|rect|571.00,217.00,593.00,235.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Block capture 0|text|576.59,218.00,587.41,234.00|#0D_0D_0D_FF|👁
+Block capture 0|text|157.00,239.00,492.88,255.00|#0D_0D_0D_FF|Wrong password. Long enough to wrap onto a second row of it.
+Block capture 0|rect|469.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
+Block capture 0|text|473.05,362.00,588.95,378.00|#07_07_07_80|Block Screen Capture
+Allow capture 0|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Allow capture 0|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Allow capture 0|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Allow capture 0|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Allow capture 0|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Allow capture 0|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Allow capture 0|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Allow capture 0|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Allow capture 0|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Allow capture 0|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Allow capture 0|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Allow capture 0|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Allow capture 0|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Allow capture 0|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Allow capture 0|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Allow capture 0|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Allow capture 0|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Allow capture 0|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Allow capture 0|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Allow capture 0|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Allow capture 0|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Allow capture 0|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Allow capture 0|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Allow capture 0|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Allow capture 0|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Allow capture 0|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Allow capture 0|text|178.00,31.50,306.44,48.50|#0D_0D_0D_FF|Allow Screen Capture
+Allow capture 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Allow capture 0|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Allow capture 0|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Allow capture 0|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Allow capture 0|text|157.00,76.00,415.00,92.00|#0D_0D_0D_FF|On — this window is hidden from screen capture
+Allow capture 0|text|157.00,95.00,578.84,127.00|#0D_0D_0D_FF|Allowing screen capture lets screenshots, recordings and screen sharing show this window, notes included.
+Allow capture 0|text|157.00,130.00,588.84,162.00|#0D_0D_0D_FF|The setting is kept inside the encrypted vault, so it travels with backups. With no vault open, nothing is hidden.
+Allow capture 0|text|157.00,165.00,413.44,181.00|#0D_0D_0D_FF|Enter master password to allow screen capture:
+Allow capture 0|rect|157.00,184.00,563.00,204.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Allow capture 0|text|161.00,186.00,262.59,202.00|#B4_B4_B4_FF|Master password…
+Allow capture 0|text|161.00,186.00,161.00,202.00|#0D_0D_0D_FF|
+Allow capture 0|line|161.00,184.50,161.00,203.50|#00_53_7D_FF
+Allow capture 0|rect|571.00,185.00,593.00,203.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Allow capture 0|text|576.59,186.00,587.41,202.00|#0D_0D_0D_FF|👁
+Allow capture 0|text|157.00,207.00,492.88,223.00|#0D_0D_0D_FF|Wrong password. Long enough to wrap onto a second row of it.
+Allow capture 0|rect|469.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
+Allow capture 0|text|473.12,362.00,588.88,378.00|#07_07_07_80|Allow Screen Capture
+Backup|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Backup|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Backup|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Backup|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Backup|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Backup|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Backup|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Backup|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Backup|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Backup|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Backup|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Backup|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Backup|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Backup|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Backup|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Backup|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Backup|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Backup|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Backup|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Backup|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Backup|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Backup|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Backup|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Backup|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Backup|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Backup|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Backup|text|178.00,31.50,258.41,48.50|#0D_0D_0D_FF|Back up vault
+Backup|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Backup|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Backup|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Backup|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Backup|text|157.00,76.00,581.84,140.00|#0D_0D_0D_FF|A backup opens on any computer, so it has no hardware protection: someone with a copy still needs its own password and the recovery code shown next. Reusing your master password is allowed, but anyone who learns it could open your vault as well.
+Backup|text|157.00,145.00,255.62,161.00|#0D_0D_0D_FF|Backup password:
+Backup|rect|293.00,143.00,563.00,163.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Backup|text|297.00,145.00,368.28,161.00|#0D_0D_0D_FF|•••••••••••••••
+Backup|line|368.28,143.50,368.28,162.50|#00_53_7D_FF
+Backup|rect|571.00,144.00,593.00,162.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Backup|text|576.59,145.00,587.41,161.00|#0D_0D_0D_FF|👁
+Backup|text|159.00,166.00,169.94,180.00|#0D_0D_0D_FF|✓
+Backup|text|180.94,166.00,437.12,180.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+Backup|text|159.00,180.00,169.94,194.00|#0D_0D_0D_FF|✓
+Backup|text|180.94,180.00,323.88,194.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+Backup|text|381.00,180.00,391.94,194.00|#0D_0D_0D_FF|✓
+Backup|text|402.94,180.00,541.91,194.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+Backup|text|159.00,194.00,169.94,208.00|#0D_0D_0D_FF|✓
+Backup|text|180.94,194.00,259.25,208.00|#0D_0D_0D_FF|One digit (0-9)
+Backup|text|381.00,194.00,391.94,208.00|#0D_0D_0D_FF|✓
+Backup|text|402.94,194.00,568.81,208.00|#0D_0D_0D_FF|One special character  (!@# ...)
+Backup|text|159.00,208.00,169.94,222.00|#0D_0D_0D_FF|✓
+Backup|text|180.94,208.00,338.12,222.00|#0D_0D_0D_FF|No character 3 times in a row
+Backup|text|159.00,222.00,584.84,250.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+Backup|rect|157.00,258.00,193.00,264.00|#CC_AA_00_FF|#00_00_00_00
+Backup|rect|205.00,258.00,241.00,264.00|#CC_AA_00_FF|#00_00_00_00
+Backup|rect|253.00,258.00,289.00,264.00|#CC_AA_00_FF|#00_00_00_00
+Backup|rect|301.00,258.00,337.00,264.00|#DD_DD_DD_FF|#00_00_00_00
+Backup|text|353.00,253.00,381.75,269.00|#0D_0D_0D_FF|Good
+Backup|text|157.00,274.00,258.06,290.00|#0D_0D_0D_FF|Confirm password:
+Backup|rect|293.00,272.00,563.00,292.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Backup|text|297.00,274.00,368.28,290.00|#0D_0D_0D_FF|•••••••••••••••
+Backup|rect|571.00,273.00,593.00,291.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Backup|text|576.59,274.00,587.41,290.00|#0D_0D_0D_FF|👁
+Backup|text|157.00,295.00,445.88,311.00|#0D_0D_0D_FF|⚠  This password cannot be recovered. Write it down.
+Backup|text|157.00,314.00,523.09,330.00|#0D_0D_0D_FF|Backup error: The system cannot find the path specified. (os error 3)
+Backup|rect|489.00,359.00,593.00,381.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+Backup|text|493.11,362.00,588.89,378.00|#0D_0D_0D_FF|Choose location…
+Recovery code|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Recovery code|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Recovery code|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Recovery code|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Recovery code|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Recovery code|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Recovery code|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Recovery code|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Recovery code|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Recovery code|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Recovery code|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Recovery code|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Recovery code|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Recovery code|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Recovery code|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Recovery code|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Recovery code|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Recovery code|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Recovery code|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Recovery code|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Recovery code|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Recovery code|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Recovery code|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Recovery code|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Recovery code|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Recovery code|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Recovery code|text|178.00,31.50,308.97,48.50|#0D_0D_0D_FF|Backup recovery code
+Recovery code|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Recovery code|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Recovery code|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Recovery code|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Recovery code|text|157.00,76.00,550.84,108.00|#0D_0D_0D_FF|The backup is encrypted with its password and this code. Lose either and nobody can open it.
+Recovery code|text|157.00,111.00,581.84,143.00|#0D_0D_0D_FF|Uninstalling AgamemLock deletes the vault, so the vault should not be the only copy of data you cannot replace: keep a backup somewhere else.
+Recovery code|text|157.00,150.00|random
+Recovery code|rect|157.00,195.00,241.00,217.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Recovery code|text|161.00,198.00,188.06,214.00|#0D_0D_0D_FF|Copy
+Recovery code|text|157.00,220.00,566.84,252.00|#0D_0D_0D_FF|Keep the code away from the backup file: stored together, the code protects nothing.
+Recovery code|rect|157.00,259.00,582.09,277.00|#00_00_00_00|#00_00_00_00
+Recovery code|text|175.00,260.00,582.09,276.00|#0D_0D_0D_FF|I have saved this recovery code somewhere safe, away from the backup file.
+Recovery code|rect|157.00,261.00,171.00,275.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Recovery code|rect|507.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
+Recovery code|text|511.12,362.00,588.88,378.00|#07_07_07_80|Create backup
+Restore pw|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Restore pw|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Restore pw|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Restore pw|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Restore pw|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Restore pw|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Restore pw|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Restore pw|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Restore pw|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Restore pw|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Restore pw|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Restore pw|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Restore pw|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Restore pw|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Restore pw|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Restore pw|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Restore pw|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Restore pw|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Restore pw|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Restore pw|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Restore pw|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Restore pw|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Restore pw|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Restore pw|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Restore pw|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Restore pw|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Restore pw|text|178.00,31.50,267.53,48.50|#0D_0D_0D_FF|Restoring vault
+Restore pw|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Restore pw|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Restore pw|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Restore pw|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Restore pw|text|157.00,76.00,270.41,92.00|#0D_0D_0D_FF|Vault in file: my-vault
+Restore pw|text|157.00,95.00,312.16,111.00|#0D_0D_0D_FF|File date: 2025-06-30 23:59
+Restore pw|text|157.00,114.00,373.31,130.00|#0D_0D_0D_FF|⚠  This will REPLACE your current vault.
+Restore pw|text|157.00,133.00,411.34,149.00|#0D_0D_0D_FF|   A safety backup will be created automatically.
+Restore pw|text|157.00,154.00,255.62,170.00|#0D_0D_0D_FF|Backup password:
+Restore pw|rect|293.00,152.00,563.00,172.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Restore pw|text|297.00,154.00,401.78,170.00|#B4_B4_B4_FF|Backup password…
+Restore pw|text|297.00,154.00,297.00,170.00|#0D_0D_0D_FF|
+Restore pw|line|297.00,152.50,297.00,171.50|#00_53_7D_FF
+Restore pw|rect|571.00,153.00,593.00,171.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Restore pw|text|576.59,154.00,587.41,170.00|#0D_0D_0D_FF|👁
+Restore pw|text|157.00,177.00,239.16,193.00|#0D_0D_0D_FF|Recovery code:
+Restore pw|rect|293.00,175.00,593.00,195.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Restore pw|text|297.00,177.00,385.03,193.00|#0D_0D_0D_FF|Recovery code…
+Restore pw|text|297.00,177.00,297.00,193.00|#0D_0D_0D_FF|
+Restore pw|text|157.00,198.00,591.84,230.00|#0D_0D_0D_FF|This file is not a readable AgamemLock vault. It may be damaged, incomplete, or not an AgamemLock file at all.
+Restore pw|text|157.00,230.00,395.75,246.00|#0D_0D_0D_FF|2 attempts remaining before 8-hour lockout.
+Restore pw|rect|509.00,359.00,593.00,381.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+Restore pw|text|530.17,362.00,571.83,378.00|#0D_0D_0D_FF|Restore
+Restore new|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Restore new|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Restore new|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Restore new|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Restore new|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Restore new|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Restore new|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Restore new|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Restore new|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Restore new|text|12.91,33.00,20.09,49.00|#07_07_07_80|+
+Restore new|text|36.33,33.00,48.67,49.00|#2B_2B_2B_80|🔍
+Restore new|text|62.33,33.00,74.67,49.00|#2B_2B_2B_80|⇅
+Restore new|text|92.36,34.00,111.64,48.00|#07_07_07_80|Edit
+Restore new|text|130.09,33.00,140.91,49.00|#2B_2B_2B_80|🗑
+Restore new|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Restore new|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Restore new|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Restore new|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Restore new|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Restore new|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Restore new|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Restore new|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Restore new|rect|151.00,27.00,599.00,388.00|#F5_F5_F5_FF|#00_00_00_00
+Restore new|rect|152.00,28.00,598.00,70.00|#E4_E4_E4_FF|#00_00_00_00
+Restore new|rect|152.00,70.00,598.00,71.00|#CC_CC_CC_FF|#00_00_00_00
+Restore new|rect|151.00,27.00,599.00,388.00|#00_00_00_00|#CC_CC_CC_FF
+Restore new|text|178.00,31.50,319.38,48.50|#0D_0D_0D_FF|Set new vault password
+Restore new|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Restore new|line|161.00,36.00,169.00,44.00|#55_55_55_FF
+Restore new|rect|157.00,51.00,196.28,67.00|#00_00_00_00|#00_00_00_00
+Restore new|text|157.00,51.00,196.28,67.00|#0D_0D_0D_FF|← Back
+Restore new|text|157.00,76.00,294.53,92.00|#0D_0D_0D_FF|✓ Backup opened. Vault: 
+Restore new|text|157.00,95.00,572.00,111.00|#0D_0D_0D_FF|Set the password this device opens the vault with. Reusing the old one is fine.
+Restore new|text|157.00,116.00,239.59,132.00|#0D_0D_0D_FF|New password:
+Restore new|rect|293.00,114.00,563.00,134.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Restore new|text|297.00,116.00,368.28,132.00|#0D_0D_0D_FF|•••••••••••••••
+Restore new|line|368.28,114.50,368.28,133.50|#00_53_7D_FF
+Restore new|rect|571.00,115.00,593.00,133.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Restore new|text|576.59,116.00,587.41,132.00|#0D_0D_0D_FF|👁
+Restore new|text|159.00,137.00,169.94,151.00|#0D_0D_0D_FF|✓
+Restore new|text|180.94,137.00,437.12,151.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+Restore new|text|159.00,151.00,169.94,165.00|#0D_0D_0D_FF|✓
+Restore new|text|180.94,151.00,323.88,165.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+Restore new|text|381.00,151.00,391.94,165.00|#0D_0D_0D_FF|✓
+Restore new|text|402.94,151.00,541.91,165.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+Restore new|text|159.00,165.00,169.94,179.00|#0D_0D_0D_FF|✓
+Restore new|text|180.94,165.00,259.25,179.00|#0D_0D_0D_FF|One digit (0-9)
+Restore new|text|381.00,165.00,391.94,179.00|#0D_0D_0D_FF|✓
+Restore new|text|402.94,165.00,568.81,179.00|#0D_0D_0D_FF|One special character  (!@# ...)
+Restore new|text|159.00,179.00,169.94,193.00|#0D_0D_0D_FF|✓
+Restore new|text|180.94,179.00,338.12,193.00|#0D_0D_0D_FF|No character 3 times in a row
+Restore new|text|159.00,193.00,584.84,221.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+Restore new|rect|157.00,229.00,193.00,235.00|#CC_AA_00_FF|#00_00_00_00
+Restore new|rect|205.00,229.00,241.00,235.00|#CC_AA_00_FF|#00_00_00_00
+Restore new|rect|253.00,229.00,289.00,235.00|#CC_AA_00_FF|#00_00_00_00
+Restore new|rect|301.00,229.00,337.00,235.00|#DD_DD_DD_FF|#00_00_00_00
+Restore new|text|353.00,224.00,381.75,240.00|#0D_0D_0D_FF|Good
+Restore new|text|157.00,245.00,258.06,261.00|#0D_0D_0D_FF|Confirm password:
+Restore new|rect|293.00,243.00,563.00,263.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Restore new|text|297.00,245.00,368.28,261.00|#0D_0D_0D_FF|•••••••••••••••
+Restore new|rect|571.00,244.00,593.00,262.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Restore new|text|576.59,245.00,587.41,261.00|#0D_0D_0D_FF|👁
+Restore new|text|157.00,266.00,445.88,282.00|#0D_0D_0D_FF|⚠  This password cannot be recovered. Write it down.
+Restore new|rect|157.00,285.00,457.94,303.00|#00_00_00_00|#00_00_00_00
+Restore new|text|175.00,286.00,457.94,302.00|#0D_0D_0D_FF|I understand that nobody can recover this password.
+Restore new|rect|157.00,287.00,171.00,301.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Restore new|text|157.00,306.00,567.84,338.00|#0D_0D_0D_FF|Restore error: The process cannot access the file because it is being used by another process.
+Restore new|rect|509.00,359.00,593.00,381.00|#06_08_0D_80|#66_66_66_80
+Restore new|text|515.53,362.00,586.47,378.00|#07_07_07_80|Restore vault
+main|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+main|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+main|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+main|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+main|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+main|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+main|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+main|text|6.00,394.00,61.28,408.00|#22_88_22_FF|Note saved
+main|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+main|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+main|text|12.91,33.00,20.09,49.00|#0D_0D_0D_FF|+
+main|text|36.33,33.00,48.67,49.00|#55_55_55_FF|🔍
+main|text|62.33,33.00,74.67,49.00|#55_55_55_FF|⇅
+main|text|92.36,34.00,111.64,48.00|#0D_0D_0D_FF|Edit
+main|text|130.09,33.00,140.91,49.00|#55_55_55_FF|🗑
+main|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+main|rect|4.00,58.00,148.00,139.00|#00_00_00_00|#00_00_00_00
+main|rect|4.00,58.00,148.00,82.00|#00_00_00_00|#00_00_00_00
+main|text|10.00,62.00,37.97,78.00|#0D_0D_0D_FF|Third
+main|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+main|rect|4.00,83.00,148.00,107.00|#00_00_00_00|#00_00_00_00
+main|rect|4.00,83.00,7.00,107.00|#80_60_00_FF|#00_00_00_00
+main|text|10.00,87.00,50.03,103.00|#0D_0D_0D_FF|Second
+main|rect|4.00,107.00,148.00,108.00|#CC_CC_CC_FF|#00_00_00_00
+main|rect|4.00,108.00,148.00,132.00|#DC_DC_DC_FF|#00_00_00_00
+main|rect|4.00,108.00,7.00,132.00|#0B_0F_1A_FF|#00_00_00_00
+main|text|10.00,112.00,35.97,128.00|#0D_0D_0D_FF|Note
+main|rect|4.00,132.00,148.00,133.00|#CC_CC_CC_FF|#00_00_00_00
+main|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+main|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+main|rect|152.00,27.00,599.00,47.00|#F4_F4_F4_FF|#00_00_00_00
+main|text|520.00,30.50,593.00,43.50|#0D_0D_0D_FF|14/11/23 22:13
+main|text|158.00,29.00,183.97,45.00|#0D_0D_0D_FF|Note
+main|rect|152.00,47.00,599.00,48.00|#CC_CC_CC_FF|#00_00_00_00
+main|rect|152.00,48.00,599.00,369.00|#FF_FF_FF_FF|#00_00_00_00
+main|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+main|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+main|text|158.00,51.00,219.69,146.00|#0D_0D_0D_FF|line one\nline two\nline three\nline four\nline five
+main|text|544.00,369.00,593.00,383.00|#55_55_55_FF|48 / 9999
+main, editing|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+main, editing|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+main, editing|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+main, editing|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+main, editing|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+main, editing|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+main, editing|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+main, editing|text|6.00,394.00,61.28,408.00|#22_88_22_FF|Note saved
+main, editing|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+main, editing|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+main, editing|text|12.91,33.00,20.09,49.00|#0D_0D_0D_FF|+
+main, editing|text|36.33,33.00,48.67,49.00|#55_55_55_FF|🔍
+main, editing|text|62.33,33.00,74.67,49.00|#55_55_55_FF|⇅
+main, editing|rect|82.00,27.00,122.00,55.00|#4A_9A_5A_FF|#00_00_00_00
+main, editing|text|90.23,34.00,113.77,48.00|#FF_FF_FF_FF|Save
+main, editing|text|130.09,33.00,140.91,49.00|#AA_AA_AA_FF|🗑
+main, editing|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+main, editing|rect|4.00,58.00,148.00,139.00|#00_00_00_00|#00_00_00_00
+main, editing|rect|4.00,58.00,148.00,82.00|#00_00_00_00|#00_00_00_00
+main, editing|text|10.00,62.00,37.97,78.00|#0D_0D_0D_FF|Third
+main, editing|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+main, editing|rect|4.00,83.00,148.00,107.00|#00_00_00_00|#00_00_00_00
+main, editing|rect|4.00,83.00,7.00,107.00|#80_60_00_FF|#00_00_00_00
+main, editing|text|10.00,87.00,50.03,103.00|#0D_0D_0D_FF|Second
+main, editing|rect|4.00,107.00,148.00,108.00|#CC_CC_CC_FF|#00_00_00_00
+main, editing|rect|4.00,108.00,148.00,132.00|#DC_DC_DC_FF|#00_00_00_00
+main, editing|rect|4.00,108.00,7.00,132.00|#0B_0F_1A_FF|#00_00_00_00
+main, editing|text|10.00,112.00,35.97,128.00|#0D_0D_0D_FF|Note
+main, editing|rect|4.00,132.00,148.00,133.00|#CC_CC_CC_FF|#00_00_00_00
+main, editing|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+main, editing|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+main, editing|rect|152.00,27.00,599.00,47.00|#F4_F4_F4_FF|#00_00_00_00
+main, editing|text|520.00,30.50,593.00,43.50|#0D_0D_0D_FF|14/11/23 22:13
+main, editing|text|480.19,29.00,509.00,45.00|#55_55_55_FF|+ Tag
+main, editing|rect|158.00,29.00,348.00,45.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+main, editing|text|161.00,29.00,161.00,45.00|#0D_0D_0D_FF|
+main, editing|text|360.08,29.00,369.92,45.00|#AA_AA_AA_FF|↩
+main, editing|text|386.08,29.00,395.92,45.00|#AA_AA_AA_FF|↪
+main, editing|rect|152.00,47.00,599.00,48.00|#CC_CC_CC_FF|#00_00_00_00
+main, editing|rect|152.00,48.00,599.00,369.00|#FF_FF_FF_FF|#00_00_00_00
+main, editing|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+main, editing|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+main, editing|text|158.00,51.00,369.28,71.00|#B4_B4_B4_FF|Edit your note, then press Save.
+main, editing|text|158.00,51.00,158.00,70.00|#0D_0D_0D_FF|
+main, editing|text|550.59,369.00,593.00,383.00|#55_55_55_FF|0 / 9999
+Delete|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Delete|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Delete|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Delete|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Delete|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Delete|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Delete|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Delete|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Delete|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Delete|text|12.91,33.00,20.09,49.00|#0D_0D_0D_FF|+
+Delete|text|36.33,33.00,48.67,49.00|#55_55_55_FF|🔍
+Delete|text|62.33,33.00,74.67,49.00|#55_55_55_FF|⇅
+Delete|text|92.36,34.00,111.64,48.00|#0D_0D_0D_FF|Edit
+Delete|text|130.09,33.00,140.91,49.00|#55_55_55_FF|🗑
+Delete|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Delete|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Delete|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Delete|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Delete|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Delete|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Delete|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Delete|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Delete|rect|152.00,27.00,599.00,47.00|#F4_F4_F4_FF|#00_00_00_00
+Delete|text|520.00,30.50,593.00,43.50|#0D_0D_0D_FF|14/11/23 22:13
+Delete|text|158.00,29.00,183.97,45.00|#0D_0D_0D_FF|Note
+Delete|rect|152.00,47.00,599.00,48.00|#CC_CC_CC_FF|#00_00_00_00
+Delete|rect|152.00,48.00,599.00,369.00|#FF_FF_FF_FF|#00_00_00_00
+Delete|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+Delete|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+Delete|text|158.00,51.00,219.69,146.00|#0D_0D_0D_FF|line one\nline two\nline three\nline four\nline five
+Delete|text|544.00,369.00,593.00,383.00|#55_55_55_FF|48 / 9999
+Delete|rect|130.00,134.00,470.00,280.00|#FF_FF_FF_FF|#BE_BE_BE_FF
+Delete|rect|131.00,135.00,469.00,279.00|#00_00_00_00|#00_00_00_00
+Delete|rect|130.00,134.00,470.00,174.00|#DC_DC_DC_FF|#BE_BE_BE_FF
+Delete|line|141.00,150.00,149.00,158.00|#55_55_55_FF
+Delete|line|141.00,150.00,149.00,158.00|#55_55_55_FF
+Delete|text|158.00,141.00,274.38,167.00|#0D_0D_0D_FF|Confirmation
+Delete|text|137.00,180.00,277.25,200.00|#0D_0D_0D_FF|Delete permanently?
+Delete|text|137.00,211.00,311.78,228.00|#0D_0D_0D_FF|This action cannot be undone.
+Delete|rect|373.00,243.00,463.00,273.00|#8B_00_00_FF|#CC_CC_CC_FF
+Delete|text|395.97,248.00,440.03,268.00|#0D_0D_0D_FF|Delete
+New note|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+New note|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+New note|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+New note|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+New note|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+New note|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+New note|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+New note|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+New note|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+New note|text|12.91,33.00,20.09,49.00|#0D_0D_0D_FF|+
+New note|text|36.33,33.00,48.67,49.00|#55_55_55_FF|🔍
+New note|text|62.33,33.00,74.67,49.00|#55_55_55_FF|⇅
+New note|text|92.36,34.00,111.64,48.00|#0D_0D_0D_FF|Edit
+New note|text|130.09,33.00,140.91,49.00|#55_55_55_FF|🗑
+New note|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+New note|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+New note|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+New note|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+New note|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+New note|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+New note|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+New note|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+New note|rect|152.00,27.00,599.00,47.00|#F4_F4_F4_FF|#00_00_00_00
+New note|text|520.00,30.50,593.00,43.50|#0D_0D_0D_FF|14/11/23 22:13
+New note|text|158.00,29.00,183.97,45.00|#0D_0D_0D_FF|Note
+New note|rect|152.00,47.00,599.00,48.00|#CC_CC_CC_FF|#00_00_00_00
+New note|rect|152.00,48.00,599.00,369.00|#FF_FF_FF_FF|#00_00_00_00
+New note|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+New note|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+New note|text|158.00,51.00,219.69,146.00|#0D_0D_0D_FF|line one\nline two\nline three\nline four\nline five
+New note|text|544.00,369.00,593.00,383.00|#55_55_55_FF|48 / 9999
+New note|rect|130.00,121.00,470.00,294.00|#FF_FF_FF_FF|#BE_BE_BE_FF
+New note|rect|131.00,122.00,469.00,293.00|#00_00_00_00|#00_00_00_00
+New note|rect|130.00,121.00,470.00,161.00|#DC_DC_DC_FF|#BE_BE_BE_FF
+New note|line|141.00,137.00,149.00,145.00|#55_55_55_FF
+New note|line|141.00,137.00,149.00,145.00|#55_55_55_FF
+New note|text|158.00,128.00,243.59,154.00|#0D_0D_0D_FF|New note
+New note|text|137.00,167.00,328.97,185.00|#0D_0D_0D_FF|Note title (max 20 characters):
+New note|rect|137.00,194.00,463.00,218.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+New note|text|141.00,196.00,182.66,216.00|#B4_B4_B4_FF|Title…
+New note|text|141.00,196.00,141.00,216.00|#0D_0D_0D_FF|
+New note|line|141.00,194.50,141.00,217.50|#00_53_7D_FF
+New note|text|137.00,225.00,234.06,242.00|#0D_0D_0D_FF|Enter a title first.
+New note|rect|373.00,257.00,463.00,287.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+New note|text|395.78,262.00,440.22,282.00|#0D_0D_0D_FF|Create
+Unsaved Changes|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Unsaved Changes|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Unsaved Changes|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Unsaved Changes|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Unsaved Changes|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Unsaved Changes|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Unsaved Changes|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Unsaved Changes|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Unsaved Changes|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Unsaved Changes|text|12.91,33.00,20.09,49.00|#0D_0D_0D_FF|+
+Unsaved Changes|text|36.33,33.00,48.67,49.00|#55_55_55_FF|🔍
+Unsaved Changes|text|62.33,33.00,74.67,49.00|#55_55_55_FF|⇅
+Unsaved Changes|text|92.36,34.00,111.64,48.00|#0D_0D_0D_FF|Edit
+Unsaved Changes|text|130.09,33.00,140.91,49.00|#55_55_55_FF|🗑
+Unsaved Changes|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Unsaved Changes|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Unsaved Changes|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Unsaved Changes|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Unsaved Changes|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Unsaved Changes|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Unsaved Changes|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Unsaved Changes|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Unsaved Changes|rect|152.00,27.00,599.00,47.00|#F4_F4_F4_FF|#00_00_00_00
+Unsaved Changes|text|520.00,30.50,593.00,43.50|#0D_0D_0D_FF|14/11/23 22:13
+Unsaved Changes|text|158.00,29.00,183.97,45.00|#0D_0D_0D_FF|Note
+Unsaved Changes|rect|152.00,47.00,599.00,48.00|#CC_CC_CC_FF|#00_00_00_00
+Unsaved Changes|rect|152.00,48.00,599.00,369.00|#FF_FF_FF_FF|#00_00_00_00
+Unsaved Changes|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+Unsaved Changes|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+Unsaved Changes|text|158.00,51.00,219.69,146.00|#0D_0D_0D_FF|line one\nline two\nline three\nline four\nline five
+Unsaved Changes|text|544.00,369.00,593.00,383.00|#55_55_55_FF|48 / 9999
+Unsaved Changes|rect|140.00,142.00,460.00,273.00|#FF_FF_FF_FF|#BE_BE_BE_FF
+Unsaved Changes|rect|140.00,142.00,460.00,182.00|#DC_DC_DC_FF|#BE_BE_BE_FF
+Unsaved Changes|rect|141.00,143.00,459.00,181.00|#00_00_00_00|#00_00_00_00
+Unsaved Changes|text|220.44,149.00,379.56,175.00|#0D_0D_0D_FF|Unsaved Changes
+Unsaved Changes|rect|141.00,182.00,459.00,272.00|#00_00_00_00|#00_00_00_00
+Unsaved Changes|text|147.00,188.00,334.47,205.00|#0D_0D_0D_FF|Save this note before switching?
+Unsaved Changes|text|147.00,213.00,405.34,228.00|#0D_0D_0D_FF|This note has changes that are not in the vault yet.
+Unsaved Changes|rect|369.00,241.00,453.00,266.00|#0B_0F_1A_FF|#CC_CC_CC_FF
+Unsaved Changes|text|397.09,245.00,424.91,262.00|#0D_0D_0D_FF|Save
+Unsaved Changes|rect|308.00,244.00,361.00,263.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Unsaved Changes|text|312.48,245.00,356.52,262.00|#0D_0D_0D_FF|Discard
+Save Failed|rect|0.00,0.00,599.00,27.00|#1C_1C_1C_FF|#00_00_00_00
+Save Failed|text|11.00,5.50,65.03,21.50|#FF_FF_FF_FF|Exchange
+Save Failed|text|81.03,5.50,126.72,21.50|#FF_FF_FF_FF|Settings
+Save Failed|rect|0.00,387.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Save Failed|rect|0.00,387.00,599.00,388.00|#CC_CC_CC_FF|#00_00_00_00
+Save Failed|text|505.72,394.00,593.00,408.00|#55_55_55_FF|auto-lock: 14 min
+Save Failed|text|487.41,394.00,498.72,408.00|#55_55_55_FF|🔒
+Save Failed|rect|0.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Save Failed|rect|0.00,27.00,152.00,387.00|#F4_F4_F4_FF|#00_00_00_00
+Save Failed|text|12.91,33.00,20.09,49.00|#0D_0D_0D_FF|+
+Save Failed|text|36.33,33.00,48.67,49.00|#55_55_55_FF|🔍
+Save Failed|text|62.33,33.00,74.67,49.00|#55_55_55_FF|⇅
+Save Failed|text|92.36,34.00,111.64,48.00|#0D_0D_0D_FF|Edit
+Save Failed|text|130.09,33.00,140.91,49.00|#55_55_55_FF|🗑
+Save Failed|rect|4.00,55.00,148.00,56.00|#CC_CC_CC_FF|#00_00_00_00
+Save Failed|rect|4.00,58.00,148.00,83.00|#00_00_00_00|#00_00_00_00
+Save Failed|rect|4.00,58.00,148.00,82.00|#DC_DC_DC_FF|#00_00_00_00
+Save Failed|rect|4.00,58.00,7.00,82.00|#0B_0F_1A_FF|#00_00_00_00
+Save Failed|text|10.00,62.00,35.97,78.00|#0D_0D_0D_FF|Note
+Save Failed|rect|4.00,82.00,148.00,83.00|#CC_CC_CC_FF|#00_00_00_00
+Save Failed|line|151.50,27.00,151.50,387.00|#CC_CC_CC_FF
+Save Failed|rect|152.00,27.00,599.00,387.00|#FF_FF_FF_FF|#00_00_00_00
+Save Failed|rect|152.00,27.00,599.00,47.00|#F4_F4_F4_FF|#00_00_00_00
+Save Failed|text|520.00,30.50,593.00,43.50|#0D_0D_0D_FF|14/11/23 22:13
+Save Failed|text|158.00,29.00,183.97,45.00|#0D_0D_0D_FF|Note
+Save Failed|rect|152.00,47.00,599.00,48.00|#CC_CC_CC_FF|#00_00_00_00
+Save Failed|rect|152.00,48.00,599.00,369.00|#FF_FF_FF_FF|#00_00_00_00
+Save Failed|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+Save Failed|rect|158.00,51.00,585.00,353.00|#00_00_00_00|#00_00_00_00
+Save Failed|text|158.00,51.00,219.69,146.00|#0D_0D_0D_FF|line one\nline two\nline three\nline four\nline five
+Save Failed|text|544.00,369.00,593.00,383.00|#55_55_55_FF|48 / 9999
+Save Failed|rect|130.00,138.00,470.00,276.00|#FF_FF_FF_FF|#BE_BE_BE_FF
+Save Failed|rect|130.00,138.00,470.00,178.00|#DC_DC_DC_FF|#BE_BE_BE_FF
+Save Failed|rect|131.00,139.00,469.00,177.00|#00_00_00_00|#00_00_00_00
+Save Failed|text|249.19,145.00,350.78,171.00|#0D_0D_0D_FF|Save Failed
+Save Failed|rect|131.00,178.00,469.00,275.00|#00_00_00_00|#00_00_00_00
+Save Failed|text|137.00,184.00,329.78,201.00|#0D_0D_0D_FF|Could not save unsaved changes.
+Save Failed|text|137.00,212.00,371.94,228.00|#0D_0D_0D_FF|Lock anyway? Unsaved changes will be lost.
+Save Failed|rect|353.00,243.00,463.00,269.00|#8B_00_00_FF|#CC_CC_CC_FF
+Save Failed|text|370.28,247.50,445.72,264.50|#0D_0D_0D_FF|Lock Anyway
+Save Failed|rect|297.00,246.00,345.00,265.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+Save Failed|text|301.47,247.00,341.00,264.00|#0D_0D_0D_FF|Cancel
+unlock|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+unlock|rect|276.00,66.00,322.00,112.00|#FF_FF_FF_FF|#00_00_00_00
+unlock|rect|156.00,193.00,412.00,217.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+unlock|text|160.00,195.00,225.28,215.00|#B4_B4_B4_FF|Password
+unlock|text|160.00,195.00,160.00,215.00|#0D_0D_0D_FF|
+unlock|rect|420.00,196.00,442.00,214.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+unlock|text|426.05,198.00,435.95,212.00|#0D_0D_0D_FF|👁
+unlock|rect|189.00,222.00,409.00,252.00|#0B_0F_1A_FF|#00_00_00_00
+unlock|text|265.09,228.00,332.91,246.00|#FF_FF_FF_FF|Open vault
+unlock|rect|0.00,315.00,598.00,316.00|#BE_BE_BE_FF|#00_00_00_00
+unlock|rect|156.00,323.00,294.00,349.00|#F4_F4_F4_FF|#CC_CC_CC_FF
+unlock|text|168.48,328.00,281.52,344.00|#0D_0D_0D_FF|Restore from Backup
+unlock|rect|304.00,323.00,442.00,349.00|#F4_F4_F4_FF|#CC_CC_CC_FF
+unlock|text|326.48,328.00,419.52,344.00|#0D_0D_0D_FF|Create New Vault
+unlock, loudest|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+unlock, loudest|rect|276.00,66.00,322.00,112.00|#FF_FF_FF_FF|#00_00_00_00
+unlock, loudest|text|169.02,128.00,428.23,173.00|#0D_0D_0D_FF|A save was interrupted. The complete copy from 2026-09-15 11:42 UTC has been restored — enter your password to check it.
+unlock, loudest|rect|156.00,193.00,412.00,217.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+unlock, loudest|text|160.00,195.00,225.28,215.00|#B4_B4_B4_FF|Password
+unlock, loudest|text|160.00,195.00,160.00,215.00|#0D_0D_0D_FF|
+unlock, loudest|rect|420.00,196.00,442.00,214.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+unlock, loudest|text|426.05,198.00,435.95,212.00|#0D_0D_0D_FF|👁
+unlock, loudest|rect|189.00,222.00,409.00,252.00|#0B_0F_1A_FF|#00_00_00_00
+unlock, loudest|text|265.09,228.00,332.91,246.00|#FF_FF_FF_FF|Open vault
+unlock, loudest|text|5.00,257.00,592.88,289.00|#0D_0D_0D_FF|This file is not a readable AgamemLock vault. It may be damaged, incomplete, or not an AgamemLock file at all.
+unlock, loudest|text|183.00,289.00,415.25,305.00|#0D_0D_0D_FF|1 attempt remaining before 8-hour lockout.
+unlock, loudest|rect|0.00,315.00,598.00,316.00|#BE_BE_BE_FF|#00_00_00_00
+unlock, loudest|rect|156.00,323.00,294.00,349.00|#F4_F4_F4_FF|#CC_CC_CC_FF
+unlock, loudest|text|168.48,328.00,281.52,344.00|#0D_0D_0D_FF|Restore from Backup
+unlock, loudest|rect|304.00,323.00,442.00,349.00|#F4_F4_F4_FF|#CC_CC_CC_FF
+unlock, loudest|text|326.48,328.00,419.52,344.00|#0D_0D_0D_FF|Create New Vault
+create|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+create|rect|282.00,13.00,316.00,47.00|#FF_FF_FF_FF|#00_00_00_00
+create|text|266.00,52.00,332.25,72.00|#0D_0D_0D_FF|New vault
+create|rect|156.00,88.00,442.00,112.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|160.00,90.00,399.41,110.00|#B4_B4_B4_FF|Vault name (a–z, A–Z, 0–9, hyphen)
+create|text|160.00,90.00,160.00,110.00|#0D_0D_0D_FF|
+create|rect|156.00,117.00,412.00,141.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|160.00,119.00,258.88,139.00|#B4_B4_B4_FF|New password
+create|text|160.00,119.00,160.00,139.00|#0D_0D_0D_FF|
+create|rect|420.00,120.00,442.00,138.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|426.05,122.00,435.95,136.00|#0D_0D_0D_FF|👁
+create|text|158.00,144.00,161.97,157.00|#0D_0D_0D_FF|•
+create|text|172.97,144.00,386.47,157.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+create|text|158.00,157.00,161.97,170.00|#0D_0D_0D_FF|•
+create|text|172.97,157.00,292.09,170.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+create|text|158.00,170.00,161.97,183.00|#0D_0D_0D_FF|•
+create|text|172.97,170.00,288.78,183.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+create|text|158.00,183.00,161.97,196.00|#0D_0D_0D_FF|•
+create|text|172.97,183.00,238.22,196.00|#0D_0D_0D_FF|One digit (0-9)
+create|text|158.00,196.00,161.97,209.00|#0D_0D_0D_FF|•
+create|text|172.97,196.00,311.19,209.00|#0D_0D_0D_FF|One special character  (!@# ...)
+create|text|158.00,209.00,161.97,222.00|#0D_0D_0D_FF|•
+create|text|172.97,209.00,303.94,222.00|#0D_0D_0D_FF|No character 3 times in a row
+create|text|46.02,222.00,552.73,235.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+create|rect|156.00,256.00,412.00,280.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|160.00,258.00,281.94,278.00|#B4_B4_B4_FF|Confirm password
+create|text|160.00,258.00,160.00,278.00|#0D_0D_0D_FF|
+create|rect|420.00,259.00,442.00,277.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|426.05,261.00,435.95,275.00|#0D_0D_0D_FF|👁
+create|text|33.00,296.00,565.00,310.00|#0D_0D_0D_FF|⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it.
+create|rect|90.00,315.00,507.72,333.00|#00_00_00_00|#00_00_00_00
+create|text|108.00,316.50,507.72,331.50|#0D_0D_0D_FF|I understand that nobody can recover this vault without the master password.
+create|rect|90.00,317.00,104.00,331.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|rect|189.00,349.00,409.00,379.00|#AA_AA_AA_FF|#00_00_00_00
+create|text|261.19,355.00,336.81,373.00|#FF_FF_FF_FF|Create vault
+create|rect|187.25,384.00,277.72,402.00|#00_00_00_00|#00_00_00_00
+create|text|187.25,385.00,277.72,401.00|#0D_0D_0D_FF|← Back to sign in
+create|rect|297.72,384.00,410.75,402.00|#00_00_00_00|#00_00_00_00
+create|text|297.72,385.00,410.75,401.00|#0D_0D_0D_FF|Restore from Backup
+create|rect|8.00,8.00,102.00,26.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create|text|12.00,9.00,51.06,25.00|#0D_0D_0D_FF|English
+create, loudest|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+create, loudest|rect|282.00,13.00,316.00,47.00|#FF_FF_FF_FF|#00_00_00_00
+create, loudest|text|266.00,52.00,332.25,72.00|#0D_0D_0D_FF|New vault
+create, loudest|rect|156.00,88.00,442.00,112.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|160.00,90.00,399.41,110.00|#B4_B4_B4_FF|Vault name (a–z, A–Z, 0–9, hyphen)
+create, loudest|text|160.00,90.00,160.00,110.00|#0D_0D_0D_FF|
+create, loudest|rect|156.00,117.00,412.00,141.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|160.00,119.00,249.09,139.00|#0D_0D_0D_FF|•••••••••••••••
+create, loudest|rect|420.00,120.00,442.00,138.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|426.05,122.00,435.95,136.00|#0D_0D_0D_FF|👁
+create, loudest|text|158.00,144.00,167.12,157.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,144.00,391.62,157.00|#0D_0D_0D_FF|At least 12 characters, or 20 with no other rules
+create, loudest|text|158.00,157.00,167.12,170.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,157.00,297.25,170.00|#0D_0D_0D_FF|One uppercase letter (A-Z)
+create, loudest|text|158.00,170.00,167.12,183.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,170.00,293.94,183.00|#0D_0D_0D_FF|One lowercase letter (a-z)
+create, loudest|text|158.00,183.00,167.12,196.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,183.00,243.38,196.00|#0D_0D_0D_FF|One digit (0-9)
+create, loudest|text|158.00,196.00,167.12,209.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,196.00,316.34,209.00|#0D_0D_0D_FF|One special character  (!@# ...)
+create, loudest|text|158.00,209.00,167.12,222.00|#0D_0D_0D_FF|✓
+create, loudest|text|178.12,209.00,309.09,222.00|#0D_0D_0D_FF|No character 3 times in a row
+create, loudest|text|46.02,222.00,552.73,235.00|#0D_0D_0D_FF|ASCII only, because a password typed under a different keyboard layout would not match when you need it most.
+create, loudest|rect|156.00,240.00,192.00,246.00|#CC_AA_00_FF|#00_00_00_00
+create, loudest|rect|204.00,240.00,240.00,246.00|#CC_AA_00_FF|#00_00_00_00
+create, loudest|rect|252.00,240.00,288.00,246.00|#CC_AA_00_FF|#00_00_00_00
+create, loudest|rect|300.00,240.00,336.00,246.00|#DD_DD_DD_FF|#00_00_00_00
+create, loudest|text|352.00,235.00,380.75,251.00|#0D_0D_0D_FF|Good
+create, loudest|rect|156.00,256.00,412.00,280.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|160.00,258.00,281.94,278.00|#B4_B4_B4_FF|Confirm password
+create, loudest|text|160.00,258.00,160.00,278.00|#0D_0D_0D_FF|
+create, loudest|rect|420.00,259.00,442.00,277.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|426.05,261.00,435.95,275.00|#0D_0D_0D_FF|👁
+create, loudest|text|33.00,296.00,565.00,310.00|#0D_0D_0D_FF|⚠ Your password CANNOT be recovered. Write it down in a safe place. Nobody can open the vault without it.
+create, loudest|rect|90.00,315.00,507.72,333.00|#00_00_00_00|#00_00_00_00
+create, loudest|text|108.00,316.50,507.72,331.50|#0D_0D_0D_FF|I understand that nobody can recover this vault without the master password.
+create, loudest|rect|90.00,317.00,104.00,331.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|153.02,333.00,445.05,349.00|#0D_0D_0D_FF|Vault name: letters, digits, hyphen only (max 20 chars)
+create, loudest|rect|189.00,349.00,409.00,379.00|#AA_AA_AA_FF|#00_00_00_00
+create, loudest|text|261.19,355.00,336.81,373.00|#FF_FF_FF_FF|Create vault
+create, loudest|rect|187.25,384.00,277.72,402.00|#00_00_00_00|#00_00_00_00
+create, loudest|text|187.25,385.00,277.72,401.00|#0D_0D_0D_FF|← Back to sign in
+create, loudest|rect|297.72,384.00,410.75,402.00|#00_00_00_00|#00_00_00_00
+create, loudest|text|297.72,385.00,410.75,401.00|#0D_0D_0D_FF|Restore from Backup
+create, loudest|rect|8.00,8.00,102.00,26.00|#FF_FF_FF_FF|#CC_CC_CC_FF
+create, loudest|text|12.00,9.00,51.06,25.00|#0D_0D_0D_FF|English
+Replace vault|rect|0.00,0.00,599.00,414.00|#FF_FF_FF_FF|#00_00_00_00
+Replace vault|rect|276.00,66.00,322.00,112.00|#FF_FF_FF_FF|#00_00_00_00
+Replace vault|rect|156.00,193.00,412.00,217.00|#80_80_80_80|#5F_5F_5F_80
+Replace vault|text|160.00,195.00,225.28,215.00|#5A_5A_5A_80|Password
+Replace vault|text|160.00,195.00,160.00,215.00|#07_07_07_80|
+Replace vault|rect|420.00,196.00,442.00,214.00|#80_80_80_80|#66_66_66_80
+Replace vault|text|426.05,198.00,435.95,212.00|#07_07_07_80|👁
+Replace vault|rect|189.00,222.00,409.00,252.00|#55_55_55_80|#00_00_00_00
+Replace vault|text|265.09,228.00,332.91,246.00|#80_80_80_80|Open vault
+Replace vault|rect|0.00,315.00,598.00,316.00|#5F_5F_5F_80|#00_00_00_00
+Replace vault|rect|156.00,323.00,294.00,349.00|#7A_7A_7A_80|#66_66_66_80
+Replace vault|text|168.48,328.00,281.52,344.00|#07_07_07_80|Restore from Backup
+Replace vault|rect|304.00,323.00,442.00,349.00|#7A_7A_7A_80|#66_66_66_80
+Replace vault|text|326.48,328.00,419.52,344.00|#07_07_07_80|Create New Vault
+Replace vault|rect|101.00,74.00,499.00,341.00|#00_00_00_00|#00_00_00_00
+Replace vault|rect|100.00,73.00,500.00,113.00|#DC_DC_DC_FF|#BE_BE_BE_FF
+Replace vault|line|111.00,89.00,119.00,97.00|#55_55_55_FF
+Replace vault|line|111.00,89.00,119.00,97.00|#55_55_55_FF
+Replace vault|text|128.00,80.00,323.03,106.00|#0D_0D_0D_FF|Replace existing vault
+Replace vault|text|107.00,119.00,272.38,139.00|#0D_0D_0D_FF|⚠ A vault already exists.
+Replace vault|text|107.00,150.00,490.06,184.00|#0D_0D_0D_FF|Creating a new vault will REPLACE the current vault. The old vault will be overwritten with zeros and deleted.
+Replace vault|text|107.00,191.00,337.38,207.00|#0D_0D_0D_FF|Back it up first if you still need its contents.
+Replace vault|text|107.00,220.00,265.31,237.00|#0D_0D_0D_FF|Type CONFIRM to proceed:
+Replace vault|rect|107.00,240.00,493.00,264.00|#FF_FF_FF_FF|#0D_0D_0D_FF
+Replace vault|text|111.00,242.00,177.50,262.00|#B4_B4_B4_FF|CONFIRM
+Replace vault|text|111.00,242.00,111.00,262.00|#0D_0D_0D_FF|
+Replace vault|line|111.00,240.50,111.00,263.50|#00_53_7D_FF
+Replace vault|text|107.00,273.00,243.19,290.00|#0D_0D_0D_FF|Type CONFIRM exactly.
+Replace vault|rect|313.00,305.00,493.00,335.00|#46_00_00_80|#66_66_66_80
+Replace vault|text|330.84,311.00,475.16,329.00|#07_07_07_80|Delete and Create New

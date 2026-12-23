@@ -1,0 +1,350 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  CARGO_TERM_COLOR: always
+
+# `CI-01`: read-only unless a job says otherwise, and only `release` does — it
+# creates the draft. The build jobs run vendored build scripts and proc-macros
+# with the token `actions/checkout` leaves in `.git/config`.
+permissions:
+  contents: read
+
+# ==============================================================================
+# WHAT THIS WORKFLOW DOES
+#
+# The Microsoft Store is the only release channel (REL-01, 2026-12-06), and the
+# Store signs every package it distributes. So this workflow builds, checks and
+# uploads; it signs nothing and holds no signing secret.
+#
+# From a tag it produces, for x64 and ARM64:
+#
+#   * AgamemLock-<version>-<arch>.msix  the UNSIGNED Store packages, which the
+#     owner uploads to Partner Center;
+#   * agamemlock-<arch>.exe             the plain release executable, so the
+#     owner can run and test exactly this build outside the Store;
+#   * agamemlock-decrypt-<arch>.exe     the emergency decryptor: an OWNER-ONLY
+#     tool. It is not in the MSIX, it is never given to users, and no
+#     user-facing, Store or privacy text promises it.
+#
+# All six go into one DRAFT GitHub Release. Why a draft release rather than
+# workflow artifacts alone: a draft is one page with the six files under their
+# own names, kept until the owner deletes it — where artifacts arrive as zips
+# and expire after 90 days, which is shorter than the life of a Store
+# submission. A draft is visible only to people with write access to this
+# repository — public since 2026-12-14, but a draft release is not — so it
+# reaches no user. It is a build record, never a
+# distribution channel: it is not to be published.
+# ==============================================================================
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # The first job, and a gate on everything else.
+  #
+  # The tag is a claim about which version is being released. Cargo.toml is the
+  # one source of truth for what the binaries will actually report. If those two
+  # disagree, every artefact downstream is mislabelled — the MSIX identity, the
+  # file names, the release title — and the cheapest possible moment to find out
+  # is before a single line is compiled.
+  # ---------------------------------------------------------------------------
+  verify-tag:
+    name: Tag matches Cargo.toml
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      VERSION: ${{ steps.check.outputs.VERSION }}
+    steps:
+      # The whole history, so the tagged commit can be placed on `main` below.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # `DEC-10`: a release is built only from a
+      # commit that is on `main`. Every commit on `main` has been through the
+      # full gate in ci.yml — per commit since `CI-03` — so this is what makes
+      # "the release ran no tests" a non-issue rather than a gap: a tag on a
+      # branch nobody reviewed, or on a commit that never reached `main`, stops
+      # here, before anything is compiled.
+      - name: The tagged commit must be on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main. Merge it to main, let CI pass, then tag the merged commit."
+            exit 1
+          fi
+          echo "OK: ${GITHUB_SHA} is on main."
+
+      - name: The tag must be v<the version in Cargo.toml>
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          # The [package] version only: a `version = ` under [dependencies]
+          # must not be able to win.
+          CRATE_VERSION="$(awk '
+            /^\[/            { in_pkg = ($0 == "[package]") }
+            in_pkg && /^version[[:space:]]*=/ {
+              gsub(/^version[[:space:]]*=[[:space:]]*"|"[[:space:]]*$/, "")
+              print; exit
+            }' Cargo.toml)"
+
+          echo "tag:        $TAG_VERSION"
+          echo "Cargo.toml: $CRATE_VERSION"
+
+          if [ -z "$CRATE_VERSION" ]; then
+            echo "::error::Could not read the [package] version from Cargo.toml."
+            exit 1
+          fi
+          if [ "$TAG_VERSION" != "$CRATE_VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${CRATE_VERSION}."
+            echo "::error::Bump Cargo.toml (and Cargo.lock's own entry for this package), commit, then re-tag."
+            exit 1
+          fi
+          echo "VERSION=$CRATE_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: No signing secret may be referenced by this workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Store signs the packages; nothing in CI signs anything, so no
+          # workflow has a reason to read a signing secret. This guard runs on
+          # every release and `release::no_workflow_references_a_signing_secret`
+          # runs it on every commit.
+          #
+          # `secret[s]` rather than `secrets` so the pattern does not match the
+          # line it is written on. A secret can be named after a dot or in
+          # brackets, `secrets['NAME']`.
+          if grep -rnEi 'secret[s](\.|\[)[^}]*(GPG|PGP|SIGN|CERT|PFX|KEY)' .github/workflows/; then
+            echo "::error::This workflow references a signing secret. The Microsoft Store signs the packages; CI signs nothing."
+            exit 1
+          fi
+          echo "OK: no signing secret referenced."
+
+  # ---------------------------------------------------------------------------
+  # The plain release executables, both architectures.
+  #
+  # ARM64 is cross-compiled on the x64 runner: the release path it was built and
+  # checked on, and a tag push is no moment to wait for a queued runner. No test
+  # runs on an ARM64 host in CI. The
+  # windows-latest image ships the MSVC ARM64 build tools; the target itself is
+  # declared in rust-toolchain.toml, so the toolchain arrives with it.
+  # ---------------------------------------------------------------------------
+  build-exe:
+    name: Build executables ${{ matrix.arch }}
+    needs: verify-tag
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x64
+            triple: x86_64-pc-windows-msvc
+          - arch: arm64
+            triple: aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "LOCAL PATCHES") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
+      - name: Cache the build directory
+        uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-release-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
+
+      # --frozen: every dependency comes from the committed vendor/ tree.
+      - name: Build both binaries
+        run: cargo build --release --frozen --target ${{ matrix.triple }}
+
+      # The binary must report the version it is labelled with: a stale target
+      # directory or a different checkout would otherwise ship one number on
+      # the file name and another inside it.
+      - name: The executable reports the tag's version
+        shell: pwsh
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          VERSION: ${{ needs.verify-tag.outputs.VERSION }}
+        run: |
+          $exe = "target\$env:TRIPLE\release\agamemlock.exe"
+          if (-not (Test-Path $exe)) { throw "Binary not found: $exe" }
+          $reported = ((Get-Item $exe).VersionInfo.ProductVersion -split '\+')[0].Trim()
+          if (-not $reported.StartsWith($env:VERSION)) {
+            throw "$exe reports version '$reported' but the tag says '$env:VERSION'."
+          }
+          Write-Host "OK: $exe reports $reported"
+
+      # `BUG-42`: this runner has the Visual C++ Redistributable, so running the
+      # executables here could not show that they start without it.
+      - name: The executables need nothing but Windows
+        shell: pwsh
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: .\packaging\check-runtime.ps1 "target\$env:TRIPLE\release\agamemlock.exe" "target\$env:TRIPLE\release\agamemlock-decrypt.exe"
+
+      - name: Stage the executables
+        shell: pwsh
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\upload | Out-Null
+          # Renamed on the way out: both architectures build files of the same
+          # names, and one release cannot hold two files with one name.
+          $set = @{
+            "agamemlock.exe"         = "agamemlock-$env:ARCH.exe"
+            "agamemlock-decrypt.exe" = "agamemlock-decrypt-$env:ARCH.exe"
+          }
+          foreach ($exe in $set.Keys) {
+            $src = "target\$env:TRIPLE\release\$exe"
+            if (-not (Test-Path $src)) { throw "Binary not found: $src" }
+            Copy-Item $src (Join-Path "dist\upload" $set[$exe]) -Force
+          }
+          Get-ChildItem dist\upload | Select-Object Name, Length
+
+      - name: Upload the executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: exe-${{ matrix.arch }}
+          path: dist/upload/*
+          if-no-files-found: error
+
+  # The Microsoft Store packages — the release channel. One unsigned MSIX per
+  # architecture, built by the same script and manifest that
+  # `store-package.yml` builds and runs the certification kit on; the Store
+  # signs them. These two files are what the owner uploads to Partner Center.
+  build-msix:
+    name: Build MSIX ${{ matrix.arch }}
+    needs: verify-tag
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+
+      # `CI-02`: the key names the vendored sources, not only Cargo.lock. Cargo
+      # fingerprints a registry crate by its version, never by its files, so a
+      # local patch to `vendor/` (`.cargo/config.toml`, "LOCAL PATCHES") that
+      # leaves Cargo.lock as it was would otherwise restore a `target/` holding
+      # the unpatched build and ship it. `.cargo-checksum.json` is what Cargo
+      # itself checks each vendored file against, so it changes with any edit;
+      # the restore prefix carries the same hash, so no fallback crosses one.
+      - name: Cache the build directory
+        uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-msix-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'vendor/*/.cargo-checksum.json') }}-
+
+      - name: Build the MSIX package
+        shell: pwsh
+        run: .\packaging\msix\build-msix.ps1 -Architecture ${{ matrix.arch }}
+
+      - name: Upload the MSIX package
+        uses: actions/upload-artifact@v7
+        with:
+          name: msix-${{ matrix.arch }}
+          path: dist/msix/*.msix
+          if-no-files-found: error
+
+  release:
+    name: Create draft GitHub Release (owner's build record)
+    runs-on: ubuntu-latest
+    needs: [verify-tag, build-exe, build-msix]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The one job with a write token. The checkout does not keep it on disk
+      # for the steps after it (`CI-01`).
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the executables and the MSIX packages
+        uses: actions/download-artifact@v8
+        with:
+          path: dist/
+          merge-multiple: true
+
+      - name: The complete set must be present
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.verify-tag.outputs.VERSION }}"
+          # Named explicitly, and every member required.
+          for f in \
+            "AgamemLock-${VERSION}-x64.msix" \
+            "AgamemLock-${VERSION}-arm64.msix" \
+            "agamemlock-x64.exe" \
+            "agamemlock-arm64.exe" \
+            "agamemlock-decrypt-x64.exe" \
+            "agamemlock-decrypt-arm64.exe"
+          do
+            if [ ! -f "dist/$f" ]; then
+              echo "::error::Missing from the set: $f"
+              exit 1
+            fi
+          done
+          ls -l dist/
+
+      - name: Write the release notes
+        id: notes
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.verify-tag.outputs.VERSION }}"
+          {
+            echo "**Build record — not a distribution channel.** Official builds of"
+            echo "AgamemLock ${VERSION} are distributed only through the Microsoft Store."
+            echo "The two \`.msix\` files are the ones uploaded to Partner Center; the"
+            echo "plain \`agamemlock-*.exe\` files are for testing outside the Store, and"
+            echo "\`agamemlock-decrypt-*.exe\` is the emergency read-only decryptor."
+            echo "The source of this build is the tag \`v${VERSION}\`."
+            echo "Do not publish this release: it stays a draft."
+          } > release_notes.md
+          cat release_notes.md
+
+      # DRAFT, always: a build record for the owner, never published.
+      #
+      # `DEC-9`: the GitHub CLI the runner image
+      # ships, not a third-party action. This is the one job with a write token,
+      # and `softprops/action-gh-release@v3` was a tag its author could move to
+      # other code; `gh` is GitHub's own and needs no `uses:` at all. Every file
+      # is named, as the presence check above named them.
+      - name: Create draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify-tag.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "AgamemLock v${VERSION} (build record)" \
+            --notes-file release_notes.md \
+            "dist/AgamemLock-${VERSION}-x64.msix" \
+            "dist/AgamemLock-${VERSION}-arm64.msix" \
+            dist/agamemlock-x64.exe \
+            dist/agamemlock-arm64.exe \
+            dist/agamemlock-decrypt-x64.exe \
+            dist/agamemlock-decrypt-arm64.exe

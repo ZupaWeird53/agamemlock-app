@@ -1,0 +1,588 @@
+# Configuration for `cargo audit` (RustSec advisory scanning).
+#
+# Read by the `audit` job in .github/workflows/ci.yml, which runs on every push
+# to `main` and on every pull request. There is **no** scheduled run: the weekly
+# one was removed on 2026-12-14 (see the note above `concurrency` in ci.yml).
+# What that costs: a dependency that was clean when it was vendored can have an
+# advisory published against it years later, and nothing about this repository
+# changes to trigger a build — so such an advisory is reported by the first push
+# or pull request after it is published, not the week it is. The dated entries
+# below that speak of "the schedule" describe the period when there was one.
+
+[advisories]
+# Advisories to ignore, by RustSec ID.
+#
+# THE ONLY legitimate entry here is an advisory that has been read in full and
+# either shown not to apply to this codebase as it is actually built and
+# shipped, or shown to be unfixable without a change this project has ruled out.
+# AgamemLock is an offline, single-process, no-network Windows desktop
+# application. An advisory is NOT ignorable merely because the job is noisy or
+# because the crate "is probably fine".
+#
+# Every entry MUST carry a comment recording:
+#   1. the advisory ID and the crate it concerns;
+#   2. why it cannot affect this program specifically, or why it cannot be
+#      fixed;
+#   3. the date the analysis was done;
+#   4. what would invalidate the analysis, so the next reader knows when to
+#      remove the entry rather than inherit it.
+#
+# An entry with no such comment must be deleted, not trusted.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# REVIEWED 2026-12-14, and the outcome was a **bump, not an entry**, for the
+# reason the 2026-11-03 note below gives. The first CI run of the public
+# repository went red on `cargo audit`: four yanks, no advisory.
+# `serde`, `serde_core` and `serde_derive 1.0.229` were yanked (upstream
+# published `1.0.230` on 2026-12-08), and `owned_ttf_parser 0.25.1` was yanked
+# with `0.25.0` (`0.25.2`/`0.25.3` on 2026-12-11). `owned_ttf_parser 0.25.3`
+# makes `PreParsedSubtables::face` private behind `face()`/`into_face()`, which
+# `ab_glyph 0.2.32` read directly, so `ab_glyph` moved to `0.2.33`, published
+# the same day for exactly that.
+#
+# The `vendor/` diff was read. `serde_core`/`serde`: the `no_core_cstr`,
+# `no_std_atomic*` and `no_target_has_atomic` shims for compilers older than
+# this toolchain are removed; the impls they gated are the same ones this
+# toolchain already compiled, so the payload's bincode layout is unchanged
+# (the vault format tests, which decode fixed bytes, pass unchanged).
+# `serde_derive`: three lines. `owned_ttf_parser`/`ab_glyph`: the field became
+# a method and its caller followed. `owned_ttf_parser` and `ab_glyph` are in
+# neither shipped Windows binary (`sctk-adwaita`, Unix only).
+# The re-vendor left `vendor/rfd-0.14.1` and its N1 patch untouched
+# (`release::n1_file_dialogs_never_add_to_windows_recent_items`).
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# REVIEWED 2026-11-03, and the outcome was again a **bump, not an entry** — the
+# register below is unchanged and there is no line here to look for. This is the
+# third time the `audit` job has gone red on an unchanged `Cargo.lock`, and the
+# second time the cause was a **yank** rather than an advisory.
+#
+# `async-executor 1.14.0` was yanked. Upstream published `1.14.1` on 2026-11-02
+# and the same commit was green at 17:27Z and red at 20:17Z with nothing in this
+# repository changing in between — the schedule and the per-PR run doing exactly
+# their job. The fix is `1.14.1`, taken through the six-step process in
+# `.cargo/config.toml`.
+#
+# **Why an entry was never an option**, and this is the same reasoning the
+# `clipboard-win` note below records: `cargo audit` has no per-crate yanked
+# ignore, so the only levers are `[yanked] enabled = false` or dropping
+# `"yanked"` from `deny`, and both disable the class for every crate forever. A
+# one-line fix is not worth a permanently weaker gate.
+#
+# **The `vendor/` diff was read, and this one is not cosmetic.** The file set is
+# identical — 20 files — and eight differ: `.cargo-checksum.json`,
+# `.cargo_vcs_info.json`, `CHANGELOG.md`, `Cargo.lock`, `Cargo.toml`,
+# `Cargo.toml.orig`, and the two that matter, `src/lib.rs` and
+# `src/static_executors.rs`.
+#
+# Upstream's own entry is one line: "Fix use-after-free when a `Waker` fires
+# during `Executor::drop` (regression in 1.14.0)." The source bears that out.
+# `1.14.0` had changed `Executor::schedule` to hand the task a closure borrowing
+# the executor's state with the executor's own lifetime (`Pin<&'a State>`,
+# returning `impl Fn(Runnable) + Send + Sync + 'a`), so a `Waker` that fired
+# while `Executor::drop` was draining `active` could reach state that was already
+# gone. `1.14.1` goes back to an owned handle — a new `state_as_arc()` clones the
+# `Arc<State>` out of the raw pointer, `schedule(&self)` captures it, and the
+# returned closure is `'static` again. So this is a genuine memory-safety fix,
+# which is why the version was yanked rather than merely superseded.
+#
+# **Where it is and is not in this product, stated precisely, because the two
+# answers differ.**
+#
+#   * **Neither shipped Windows binary contains it.** `cargo tree --frozen
+#     --target x86_64-pc-windows-msvc -i async-executor` and the same for
+#     `aarch64-pc-windows-msvc` both print "nothing to print". It enters the
+#     graph only through `accesskit_unix` (the AT-SPI accessibility bridge) and
+#     through `ashpd` under `rfd` (XDG desktop portals), which are the same
+#     Unix-gated paths the zbus family entry below rests on. For the product
+#     that ships, the bug is in code that is not compiled.
+#   * **Unix builds do contain it, including this repository's own test host**,
+#     and that is the honest difference from the `clipboard-win` case below,
+#     where the bump was hardening of code no build executed. Here the gate
+#     container is Linux, so the fixed code is compiled into the binary the
+#     suite runs. Nothing in AgamemLock drives an `async-executor` directly —
+#     reaching the bug needs an executor drop racing a live `Waker` inside
+#     accesskit's or ashpd's own machinery, and the container has no AT-SPI bus
+#     or portal service for either to talk to — so this is **not** a claim that
+#     the defect was ever triggered here. It is a statement that the code was
+#     present rather than absent, which is more than can be said for the
+#     Windows targets.
+#
+# What would invalidate this: nothing here is an exemption, so there is nothing
+# to re-examine. If `1.14.1` is itself yanked, the answer is the same — move
+# again. If this product is ever ported to a Unix platform, the first bullet
+# stops applying and the crate becomes shipped code rather than host-only code.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# REVIEWED 2026-11-01, and the outcome was a **bump, not an entry** — which is
+# why the register below is unchanged and the next reader should not go looking
+# for a line about it.
+#
+# The `audit` job went red on an unchanged Cargo.lock for the second time. The
+# finding was not an advisory at all: `clipboard-win 5.4.1` had been **yanked**,
+# which this file denies on purpose (`deny = [… "yanked"]`, plus
+# `[yanked] enabled = true`). Upstream yanked `5.2.0` through `5.4.1` and
+# published `5.4.2`/`5.4.3` on 2026-10-23 — so the same commit `a68cc5ff` was
+# green on 10-19 and red on 10-26 with no change here, the schedule above doing
+# exactly its job.
+#
+# A yanked version is the one finding class this register **cannot** hold:
+# `cargo audit` has no per-crate yanked ignore, so the only levers are turning
+# `[yanked]` off or dropping `"yanked"` from `deny`, and both disable the whole
+# class for every crate. That would trade a one-line fix for a permanently
+# weaker gate. So the fix was to move to `clipboard-win 5.4.3` through the
+# six-step process in `.cargo/config.toml`, with the `vendor/` diff confined to
+# that one directory rename. Verified both ways: `cargo audit --deny warnings`
+# reports `error: 1 denied warning found!` on the old lockfile and exits clean
+# on the new one.
+#
+# **The `vendor/` diff was read, and it is not cosmetic** — which is the whole
+# point of step 5 of the process in `.cargo/config.toml`, so what it contained
+# is recorded here rather than left in a pull-request thread. The file set is
+# identical and four files changed:
+#
+#   * `src/raw.rs` — the one that matters. Reading an HTML clipboard fragment,
+#     5.4.1 checked `size > data_size` and then did a raw
+#     `ptr::copy_nonoverlapping` from `data.as_ptr().add(start_idx)`. That check
+#     does not account for `start_idx`, so a fragment whose offsets point past
+#     the buffer gives `start_idx + size` beyond it and the copy reads out of
+#     bounds. 5.4.3 replaces the whole block with a checked
+#     `data.get(start_idx..start_idx + size)` and fails cleanly. The comment the
+#     author added — "validate in case html fragment is not generated by
+#     clipboard-win" — says plainly that the input is attacker-controlled: any
+#     process can put a malformed HTML fragment on the clipboard. This is very
+#     likely why the 5.2.0–5.4.1 range was yanked at all.
+#   * `src/lib.rs` — `Sleep(0)` becomes `Sleep(5)` in the clipboard-open retry
+#     loop, matching Chrome's value; a `cargo-clippy` cfg gate is modernised;
+#     one doc sample string changed.
+#   * `src/formats.rs` — a bare URL in a doc comment becomes an angle-bracketed
+#     one.
+#   * `Cargo.toml` — the version field.
+#
+# **Not reachable from this program, and the fix is still worth having.**
+# AgamemLock touches the clipboard only as Unicode text — writes go through
+# `PlatformOutput::copied_text` and reads arrive as text through
+# winit/`arboard` — so nothing here calls the HTML fragment reader the bug was
+# in. The bump is therefore a hardening of code this build does not execute,
+# taken because the yanked notice required a move anyway.
+#
+# What would invalidate this: nothing here is an exemption, so there is nothing
+# to re-examine. If `5.4.3` is itself yanked later, the answer is the same —
+# move again, or, if the author abandons the 5.x line, reconsider `arboard`. If
+# anything in this product ever reads an HTML clipboard format, the paragraph
+# above stops being a statement about unreached code.
+#
+# REVIEWED 2026-10-18. **Five** advisories are open against the current
+# Cargo.lock and not one of them is a vulnerability — all five are
+# `unmaintained` notices.
+#
+# Three of the five arrived on 2026-10-16, against the zbus/D-Bus family, and
+# nothing in this repository changed to let them in: the advisory database moved
+# and the `audit` job scanned an unchanged lockfile with it, which is precisely
+# the case the schedule above exists to catch. They are the last entry in the
+# register below, and they are the cheapest kind of entry it can hold — the
+# crates are not compiled for either shipped target.
+#
+# REVIEWED 2026-09-15, against the eframe 0.27 → 0.36 upgrade. **Two**
+# advisories were open at that point, down from six, and neither was a
+# vulnerability — both were `unmaintained` notices.
+#
+# Four entries were removed because the upgrade closed them, each confirmed
+# against the new Cargo.lock rather than assumed:
+#
+#   * RUSTSEC-2026-0257 (webbrowser) — the one actual vulnerability that was in
+#     the tree. `egui-winit 0.27.2` pinned the semver-incompatible `0.8.3` and
+#     `eframe` gave no way to drop the feature; `egui-winit 0.36.2` carries
+#     `webbrowser 1.2.4`, which is past the advisory's `>= 1.2.2` fix. The crate
+#     is still linked (and still never called — see below), at a fixed version.
+#   * RUSTSEC-2024-0388 (derivative), RUSTSEC-2024-0384 (instant) and
+#     RUSTSEC-2024-0436 (paste) — all three are **gone from the tree entirely**:
+#     `grep 'name = "derivative"' Cargo.lock` and the same for the other two
+#     return nothing. They came in through `accesskit_unix`/`zbus` and
+#     `wgpu`/`metal` as those crates were in 0.27's lock; the versions eframe
+#     0.36 pulls no longer use them.
+#
+# The note about AgamemLock never opening a URL is worth keeping even though its
+# advisory is closed, because it is what makes the linked `webbrowser` inert:
+# there is still no `Hyperlink` widget and no `ctx.open_url` call anywhere in
+# `src/`, and the application still has no network code at all. The only match
+# on `OutputCommand::OpenUrl` in the codebase is the arm in
+# `app::observed_a_clipboard_write` that deliberately answers `false` for it.
+# (`ui/theme.rs` sets `hyperlink_color`, which is a style value, not a call.)
+#
+# This list is a debt register, not a mute button. It is short, dated, and every
+# line has a way out written next to it.
+# ─────────────────────────────────────────────────────────────────────────────
+ignore = [
+  # RUSTSEC-2025-0141 — bincode 1.3.3 — unmaintained (no known vulnerability).
+  #
+  # A *direct* dependency, and the one entry here that was never about the UI
+  # stack. bincode 1.x with fixint encoding *is* the vault payload format: the
+  # byte layout of `VaultPayload` on disk is defined by it, which is why
+  # `VaultPayloadV1` exists and why widening one `u16` field once required a
+  # version byte. Moving to bincode 2.x changes that encoding and would make
+  # every vault and every backup already written unreadable. The vault format is
+  # explicitly out of scope for this work, and "unmaintained" is not a reason to
+  # break every user's data.
+  #
+  # The mitigating facts: bincode 1.3.3 is frozen and widely deployed, and for
+  # the *vault* payload it decodes only bytes that have already been
+  # authenticated — the header HMAC and the Poly1305 tag are both verified
+  # before `vault::format::deserialize_payload` is reached.
+  #
+  # This entry used to stop there, and say bincode "is never exposed to
+  # attacker-chosen input". That was wrong, and the code says so itself:
+  # `backup::secure_exchange::decrypt_note` decodes a `Note` out of an `.agasec`
+  # file, and `secure_import` accepts messages from senders who are not in the
+  # contact list by design. Poly1305 is not a trust boundary there — it proves
+  # the sender authenticated the message, and the sender may be the attacker.
+  # An ignore justified by a claim that does not hold is worse than no ignore,
+  # because the next reader inherits the conclusion without the caveat.
+  #
+  # What actually bounds that path, none of which depends on bincode being
+  # maintained:
+  #   1. `secure_import` refuses any file over MAX_EXCHANGE_FILE_BYTES (1 MiB)
+  #      before decrypting, and `decrypt_note` refuses any plaintext over the
+  #      same cap before decoding — the latter applied explicitly, because
+  #      bincode drops the `with_limit` it is configured with on the
+  #      slice-deserialise path (see `vault::format::bincode_config`).
+  #   2. On a slice, bincode's `SliceReader` length-checks against the remaining
+  #      input before allocating, and serde caps sequence pre-allocation at one
+  #      MiB's worth of elements, so a hostile length field fails rather than
+  #      aborting the process.
+  #   3. `notes::model::validate_note` re-checks the decoded note against the
+  #      model limits, so a message that decodes is still not trusted.
+  #
+  # ── And those three bounds have been measured, not only argued ──────────────
+  #
+  # The three points above were reasoning about the code. Stress run 01's S1
+  # surface put them under test on the branch that actually matters — *behind a
+  # valid signature*, which is the branch a random-bytes fuzzer never reaches.
+  # Its dated report has since been deleted; what carries the evidence now is the
+  # harness itself, which still runs, and the figures below. Its forge (`stress` fixtures in
+  # `backup::secure_exchange_stress`, a `#[cfg(test)]` child module of this
+  # decoder's own file) builds `.agasec` files that pass the strict
+  # Ed25519 check, the X25519 agreement and the Poly1305 tag from an attacker
+  # identity, around a plaintext the test chooses byte for byte, and a soundness
+  # test (`the_forge_builds_what_secure_export_builds`) pins the forge to
+  # `secure_export`'s own layout so the hostile cases cannot be vacuous.
+  #
+  # Every case runs under `stress::alloc_probe`, a test-only global allocator that
+  # records the largest single allocation the thread makes, and asserts three
+  # things: no panic; largest allocation at most 2 x input + 64 KiB; anything
+  # accepted passes `validate_note`.
+  #
+  # Measured in the heavy tier, in a Linux container on four threads, debug
+  # profile, all passing (12 min 13 s):
+  #
+  #   * 20 000 cases of hostile `String` length prefixes — both prefixes over the
+  #     boundary values and across the whole `u64` range, independent of the bytes
+  #     after them — behind a valid signature;
+  #   * 20 000 cases of arbitrary plaintext up to 8 KiB, padded or with hostile
+  #     PKCS#7 padding, behind a valid signature;
+  #   * 50 000 cases with each of the nine header fields independently hostile,
+  #     left unsigned, re-signed by the sender, or re-signed by an attacker;
+  #   * 500 000 cases of raw bytes, and raw bytes behind the real magic, through
+  #     `secure_import`, `message_id_of` and `is_agasec_file`.
+  #
+  # So roughly 590 000 hostile inputs in total, of which the 90 000 forged ones
+  # are the cases that reach bincode *behind* authentication. The gate tier runs
+  # the same properties at fixed seeds and bounded counts on every pull request,
+  # including `every_prefix_of_a_valid_file` at every length and
+  # `a_flat_type_gives_nesting_nowhere_to_go` — `Note` is a flat struct, so there
+  # is no recursion for a hostile input to drive. Nothing was found: run 01's two
+  # findings on this path (F-05 and F-06) were about the replay window and the
+  # read cap, not about the decoder, and both are fixed.
+  #
+  # **This is what the entry now rests on**, and it is a different kind of claim
+  # from the one it replaced. "Unreachable" was a statement about call paths and
+  # it was false. "Total and allocation-bounded on this input class, measured"
+  # is a statement about behaviour, it is true, and it is re-checked on every
+  # pull request. It is also honest about what it does not cover: it is evidence
+  # about bincode 1.3.3 *as this code calls it*, not a security review of
+  # bincode, and it says nothing about a future advisory.
+  #
+  # ── Why the entry stays rather than going ───────────────────────────────────
+  #
+  # Removing the ignore was considered and is not available. The advisory is open
+  # and `deny = ["unmaintained", …]` is on deliberately, so removing the line
+  # fails the `audit` job on every run — it would not be a decision, it would be
+  # a broken gate. The only way to remove it *and* keep the job green is to stop
+  # depending on bincode 1.x, which changes the vault's on-disk encoding and makes
+  # every vault and every backup already written unreadable. That is out of scope
+  # here for the same reason it always was, and "unmaintained" is not a reason to
+  # break every user's data.
+  #
+  # Re-reviewed 2026-09-15. The eframe upgrade did not touch this crate, this
+  # version, or any of the three bounds above — `bincode_config`,
+  # `MAX_EXCHANGE_FILE_BYTES`, `decrypt_note` and `validate_note` are all
+  # unchanged by it, and `bincode` is still pinned at 1.3.3 in Cargo.lock.
+  # Remove this entry if bincode is adopted again, or if a deliberate, migrated
+  # vault format change moves off it. Re-review immediately if this advisory is
+  # ever upgraded from `unmaintained` to an actual vulnerability: it would then
+  # apply both to a decoder in the unlock path and to one reached from a file a
+  # stranger sent.
+  "RUSTSEC-2025-0141",
+
+  # RUSTSEC-2026-0192 — ttf-parser 0.25.1 — unmaintained (no known
+  # vulnerability).
+  #
+  # **The reason this entry exists changed completely with the upgrade, and the
+  # old rationale is now wrong in the direction that matters.** It said
+  # ttf-parser was "the font parser behind egui's text rendering
+  # (eframe → egui → epaint → ab_glyph → owned_ttf_parser)", and went on to
+  # reason carefully about the two kinds of font that reach it: the IBM Plex
+  # faces compiled in by `app::build_font_definitions`, and the one Microsoft
+  # system font `app::system_fallback_font` reads out of `%WINDIR%\Fonts` at
+  # runtime.
+  #
+  # None of that is true any more. egui 0.36's `epaint` does not use ab_glyph at
+  # all: it lays out and rasterises with `skrifa`, `harfrust` and `vello_cpu`
+  # (see `vendor/epaint-0.36.2/Cargo.toml`, and `src/text/fonts.rs`, which calls
+  # `skrifa::FontRef::from_index`). **No font this application supplies — the
+  # bundled faces or the system fallback — passes through ttf-parser any more.**
+  #
+  # The single path left is the one `cargo audit` prints:
+  #
+  #     ttf-parser → owned_ttf_parser → ab_glyph → sctk-adwaita → winit
+  #
+  # `sctk-adwaita` draws Wayland client-side window decorations — the titlebar
+  # winit paints itself on a Wayland compositor — and it parses only the font it
+  # finds for that titlebar's own text. It is declared under
+  # `cfg(all(unix, not(any(redox, wasm, android, ios, macos))))` in
+  # `vendor/winit-0.30.13/Cargo.toml`, so for the two targets this product ships
+  # — `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc` — **the crate is
+  # not compiled into the binary at all**. It is a Linux-only dependency that
+  # exists in `Cargo.lock` because Cargo resolves the union of all targets.
+  #
+  # So the entry survives on a strictly weaker claim than before, and a simpler
+  # one: the code is not in the shipped binary.
+  #
+  # Reviewed 2026-09-15. Remove this entry if ttf-parser is adopted again, or if
+  # winit drops it. Re-review immediately if AgamemLock is ever ported to a Unix
+  # platform — on Linux/Wayland this parser *is* linked and does read a font off
+  # the filesystem. The old trigger about user-supplied fonts no longer applies
+  # to this crate, because egui no longer routes fonts through it; it now
+  # belongs to `skrifa`, which carries no advisory today and should be the crate
+  # re-reviewed if a font picker or a themeable font path is ever added.
+  "RUSTSEC-2026-0192",
+
+  # RUSTSEC-2026-0370 (zvariant 4.2.0, 5.15.0), RUSTSEC-2026-0371 (zbus_names
+  # 3.0.0, 4.3.4) and RUSTSEC-2026-0372 (zvariant_derive 4.2.0, 5.15.0) — the
+  # zbus/D-Bus family, all three `unmaintained` as of 2026-10-16, none of them a
+  # vulnerability. Six crate-versions, three advisories, one argument.
+  #
+  # **Why they cannot affect this program: none of them is compiled into it.**
+  # D-Bus is not a Windows IPC mechanism, and both paths that put these crates
+  # in the lockfile are gated to Unix in the vendored manifests — not in a
+  # feature, not in a `cfg!` inside the crate, but in the dependency
+  # declaration, which is what decides whether the code is built at all:
+  #
+  #   * rfd 0.14.1 → ashpd → zbus 4.4.0 → { zbus_names 3.0.0, zvariant 4.2.0 }.
+  #     `vendor/rfd-0.14.1/Cargo.toml` declares `ashpd` under
+  #     `cfg(any(target_os = "linux", "freebsd", "dragonfly", "netbsd",
+  #     "openbsd"))`. `ashpd` is the XDG desktop-portal client — the Linux file
+  #     dialog. On Windows `rfd` goes through `windows-sys` instead, which is
+  #     the file dialog AgamemLock actually opens.
+  #   * eframe 0.36.2 → egui-winit → accesskit_winit 0.32.2 → accesskit_unix →
+  #     atspi → zbus 5.19.0 → { zbus_names 4.3.4, zvariant 5.15.0 }.
+  #     `vendor/accesskit_winit-0.32.2/Cargo.toml` declares `accesskit_unix`
+  #     under the same `cfg`. `accesskit_unix` is the AT-SPI accessibility
+  #     backend, and AT-SPI is what drags D-Bus in. On Windows the same crate
+  #     uses `accesskit_windows`, which does not.
+  #
+  # They are in `Cargo.lock` because Cargo resolves the union of all targets,
+  # and for `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc` — the only
+  # two targets this product ships — the union is not what gets built.
+  #
+  # So this is the same claim as RUSTSEC-2026-0192 above, and it is the weakest
+  # and most durable kind this file can make: **the code is not in the shipped
+  # binary.** It rests on nothing about how these crates behave, on no bound
+  # this codebase enforces, and on no reading of their source — so, unlike the
+  # bincode entry, there is nothing in it that a future change to AgamemLock
+  # could quietly invalidate.
+  #
+  # Analysis done 2026-10-18, against Cargo.lock at 242b83df, from the
+  # dependency trees `cargo audit` itself printed and the two vendored manifests
+  # named above.
+  #
+  # What would invalidate it, in the order it is likely to happen:
+  #   1. **AgamemLock being ported to any Unix platform.** On Linux all three
+  #      crates ARE linked and do speak to a live system bus — the file dialog
+  #      through the portal, and the accessibility tree through AT-SPI. This
+  #      entry would have to be deleted and the advisories re-read in full
+  #      against that build, not merely re-dated.
+  #   2. rfd dropping `ashpd`, accesskit_winit dropping `accesskit_unix`, or
+  #      either path moving off the zbus family — then the entry is dead and
+  #      should go.
+  #   3. Any of the three being upgraded from `unmaintained` to an actual
+  #      vulnerability. Re-review then even though the crates are unshipped:
+  #      what would need checking is whether the vendored tree still gates them
+  #      the way it does today.
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0371",
+  "RUSTSEC-2026-0372",
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Added 2026-12-01, (`M-21`, option A).
+  #
+  # Four advisories published between 2026-11-11 and 2026-11-30 turned this job
+  # red on **unchanged code**: `vendor/` is byte-identical and `Cargo.lock` was
+  # not touched. What moved was the advisory database. The weekly run should
+  # have reported them on 2026-11-16 and could not, because GitHub could not
+  # start the jobs at all — every scheduled run from then to 2026-11-30 ended in
+  # two or three seconds with no failed step.
+  #
+  # **There is no route to a green gate that registers nothing**, which is why
+  # this is option A rather than an upgrade: `chrono`'s advisory says "No fixed
+  # upgrade is available", `rustix` arrives transitively at a version this
+  # project does not choose, and `url`'s fix waits on `eframe`. Only the
+  # `curve25519-dalek` one could be closed by moving a version, and that one is
+  # the one whose affected code is not compiled here at all.
+  #
+  # Two of the four reasons below are **reachability** claims, which are the
+  # kind that rot silently, so both are pinned rather than merely written:
+  # `crypto::identity::tests::the_dalek_avx512_advisory_analysis_still_holds`
+  # and `app::tests::nothing_in_this_application_opens_a_url`.
+  # ───────────────────────────────────────────────────────────────────────────
+
+  # RUSTSEC-2026-0620 — curve25519-dalek 4.1.3 — scalar multiplication
+  # arithmetic bug in the AVX-512 backend. **A vulnerability, not an
+  # informational notice, and in the crate under this product's identity keys**
+  # (`ed25519-dalek 2.2.0` signs, `x25519-dalek 2.0.1` does the `.agasec`
+  # ECDH). Ignored on the strongest claim available: **the affected code is not
+  # compiled into this build.**
+  #
+  # Every AVX-512 path in that crate is behind
+  # `#[cfg(all(curve25519_dalek_backend = "simd", nightly))]`
+  # (`vendor/curve25519-dalek-4.1.3/src/backend/mod.rs`). The `nightly` cfg
+  # comes from the crate's own `build.rs`, which emits it **only** when
+  # `rustc_version::version_meta().channel == Channel::Nightly`. This repository
+  # pins `channel = "1.97.1"` — a stable release — in `rust-toolchain.toml`.
+  #
+  # Verified by reading what the build script emitted rather than by reasoning
+  # about what it should have:
+  #
+  #     target/debug/build/curve25519-dalek-*/output
+  #     target/release/build/curve25519-dalek-*/output
+  #       cargo:rustc-cfg=curve25519_dalek_bits="64"
+  #       cargo:rustc-cfg=curve25519_dalek_backend="simd"
+  #
+  # `curve25519_dalek_bits` and `curve25519_dalek_backend`, and **no `nightly`**,
+  # in every configuration checked — debug, release, and the
+  # `aarch64-pc-windows-msvc` cross, where the backend is `serial` and AVX-512
+  # is doubly unreachable.
+  #
+  # The upgrade the advisory asks for is **rejected rather than unchosen**:
+  # `>=5.1.0` is a major bump of the cryptographic core, pulling new majors of
+  # `ed25519-dalek` and `x25519-dalek`, requiring `vendor/` to be rebuilt from
+  # the network and the Known-Answer Tests in `crypto::kdf` and `crypto::cipher`
+  # re-verified — a larger change to the key path than the finding it closes,
+  # for code that is not in the binary.
+  #
+  # **The invalidation condition is one line in one file, and it is pinned.**
+  # `crypto::identity::tests::the_dalek_avx512_advisory_analysis_still_holds`
+  # fails if `rust-toolchain.toml` ever names a nightly channel, which is the
+  # single thing that would compile the affected code. Remove this entry if the
+  # dalek stack is upgraded; if the channel moves instead, that pin goes red
+  # first and this register is not what you will be reading.
+  "RUSTSEC-2026-0620",
+
+  # RUSTSEC-2026-0592 — url 2.5.8 — stack overflow in `Url::origin()` on nested
+  # `blob:` URLs. Compiled into the Windows binary, and never called.
+  #
+  # The path is what `cargo tree --target x86_64-pc-windows-msvc -i url` prints:
+  # `url → webbrowser 1.2.4 → egui-winit 0.36.2 → eframe → agamemlock`. So
+  # unlike ttf-parser above this crate *is* linked, and the entry rests on
+  # reachability instead.
+  #
+  # `Url::origin()` is reached only by parsing a URL and asking for its origin.
+  # AgamemLock parses none: there is no `Hyperlink` widget and no `ctx.open_url`
+  # call anywhere in `src/`, the application has no network code at all, and the
+  # only mentions of `OutputCommand::OpenUrl` are the arms in `app` that
+  # classify the command without performing it. `webbrowser` is linked because
+  # `egui-winit` declares it unconditionally; nothing here ever hands it a
+  # string.
+  #
+  # This is the same inertness the note above the register records for
+  # `webbrowser` itself, now doing a second job — and it is now **pinned** by
+  # `app::tests::nothing_in_this_application_opens_a_url`, which is the half
+  # that was previously only asserted in prose. Remove this entry if a
+  # hyperlink, an "open the manual" button, an update check or any other route
+  # that hands a URL to a parser is added; that pin goes red in the same commit.
+  "RUSTSEC-2026-0592",
+
+  # RUSTSEC-2026-0543 — chrono 0.4.45 — unmaintained (no known vulnerability),
+  # and **no fixed upgrade exists**.
+  #
+  # A direct dependency, and load-bearing: every note's timestamp is stored as a
+  # UTC moment and rendered in the machine's own timezone
+  # (`ui::dialogs::display_time`). There is nowhere to
+  # upgrade to, so the only responses are to keep it or to replace it, and
+  # replacing a date library is not a security fix — `time` and `jiff` are the
+  # candidates and neither is a drop-in.
+  #
+  # Same reasoning as RUSTSEC-2025-0141 (bincode) above, which is also a direct,
+  # unmaintained, unvulnerable dependency: the risk of an unmaintained crate is
+  # that the *next* advisory against it has no patch, which is a reason to watch
+  # it rather than to churn the key path today. What is exposed to hostile input
+  # here is narrow — the vault format stores moments as integers, so no
+  # user-supplied string is parsed as a date anywhere.
+  #
+  # Re-review if an advisory carrying an actual *vulnerability* lands against
+  # chrono, or if a date ever arrives from outside the vault — an import format
+  # carrying textual timestamps would be that change.
+  "RUSTSEC-2026-0543",
+
+  # RUSTSEC-2026-0486 — rustix — unsound: the xattr functions mark unwritten
+  # bytes as initialized when handed a zero-length buffer.
+  #
+  # **Not in the shipped binary, on either target.**
+  # `cargo tree --target x86_64-pc-windows-msvc -i rustix@0.38.44` prints
+  # "nothing to print", and so does the same query for the `1.1.4` the lock file
+  # also carries. It is a Linux-only dependency present in `Cargo.lock` because
+  # Cargo resolves the union of all targets — the same situation as ttf-parser
+  # above, and the same strictly weaker claim: the code is not compiled for
+  # `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`.
+  #
+  # Where it *is* compiled is the Linux test job (`test-linux`), and the unsoundness is unreachable there too: it is in the
+  # extended-attribute calls, and nothing in this repository reads or writes an
+  # xattr — `grep -rn xattr src/` is empty. `vault::storage` uses plain reads,
+  # writes, renames and fsyncs.
+  #
+  # The fix is `>=1.1.6` and this project does not choose the version: it
+  # arrives through `winit`/`ashpd`, so closing it means those crates shipping
+  # it. Re-review immediately if AgamemLock is ported to a Unix platform, or if
+  # anything starts reading extended attributes — a "was this file downloaded"
+  # check on an imported vault would be that change.
+  "RUSTSEC-2026-0486",
+]
+
+# Everything the RustSec database can report is treated as a finding. In
+# particular `unmaintained` and `unsound` stay on: a security product that must
+# keep building for a decade cares as much about a dependency going unmaintained
+# as about one with an open CVE, because the unmaintained one is the one that
+# will still be broken in five years. The register above is the price of keeping
+# them on, and it is worth paying — the first advisory that is not in the
+# register fails the build. The count is deliberately not written in this
+# sentence: it read "a sixth" while the register held five, and every entry
+# added since would have made it wrong again. Count them above.
+informational_warnings = ["unmaintained", "unsound", "notice"]
+
+# Advisories for a dependency of a dependency count. There is no such thing as
+# "not our crate" when the vulnerable code is linked into the shipped binary.
+severity_threshold = "none"
+
+[output]
+# Fail the job on informational advisories too, not just on ones with a CVSS
+# score. Without this, `unmaintained` and `unsound` findings would be printed
+# and then ignored, which is the same as not scanning for them.
+deny = ["unmaintained", "unsound", "yanked"]
+format = "terminal"
+quiet = false
+
+[yanked]
+# A yanked crate version in Cargo.lock is a supply-chain signal in its own
+# right: the author withdrew it, and this project pins exact versions forever.
+enabled = true
+update_index = true
