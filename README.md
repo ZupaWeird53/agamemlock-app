@@ -47,6 +47,12 @@ Official builds are published only through the Microsoft Store:
 2004 or later.
 
 **Uninstalling the app deletes the vault with it.** Make a backup first.
+If the app does not start, copy `vault.agamemlock` to another place before you
+reinstall. Paste this into File Explorer's address bar to open its folder:
+
+```
+%LOCALAPPDATA%\Packages\RomanIvat.AgamemLockOfflineEncryptedNotes_gw837fyddqe5m\LocalState
+```
 
 An official package carries this identity:
 
