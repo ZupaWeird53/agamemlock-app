@@ -974,7 +974,7 @@ catalogue! {
     /// exits (Windows only; `verify_crypto_or_exit`). It names no primitive:
     /// stderr carries those for a developer.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    selftest_failed: Text = "AgamemLock cannot start: this copy failed its cryptographic self-test, so it could not read or write vaults correctly. Your vault file has not been touched. Reinstall AgamemLock from the Microsoft Store.";
+    selftest_failed: Text = "AgamemLock cannot start: this copy failed its cryptographic self-test, so it could not read or write vaults correctly. Your vault file has not been touched. Do not uninstall AgamemLock: that deletes the vault. Restart the computer and check the Microsoft Store for an update. If that does not help, copy the file vault.agamemlock from the app's folder to another place before you reinstall.";
     /// The message box shown when the window cannot be created (Windows only;
     /// `main`, `BUG-21`). `error` is the renderer's own reason, in English.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]

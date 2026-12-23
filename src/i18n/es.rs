@@ -535,7 +535,7 @@ pub static ES: Catalogue = Catalogue {
     wait_until_disable_capture: "Espera a que terminen de permitirse las capturas.",
     already_running: "AgamemLock ya se está ejecutando.",
     already_running_with_file: "AgamemLock ya se está ejecutando. Abre el archivo desde AgamemLock.",
-    selftest_failed: "AgamemLock no puede iniciarse: esta copia no ha superado su autocomprobación criptográfica, así que no podría leer ni escribir bóvedas correctamente. Tu archivo de bóveda no se ha tocado. Vuelve a instalar AgamemLock desde Microsoft Store.",
+    selftest_failed: "AgamemLock no puede iniciarse: esta copia no ha superado su autocomprobación criptográfica, así que no podría leer ni escribir bóvedas correctamente. Tu archivo de bóveda no se ha tocado. No desinstales AgamemLock: con ello se elimina la bóveda. Reinicia el equipo y comprueba si hay una actualización en Microsoft Store. Si no se soluciona, copia el archivo vault.agamemlock de la carpeta de la app a otro lugar antes de reinstalarla.",
     window_failed: "AgamemLock no ha podido abrir su ventana y tiene que cerrarse. Reinicia el equipo, instala las actualizaciones de Windows y del controlador gráfico e inténtalo de nuevo. Motivo: {error}",
     file_and_error: "{name}: {error}",
     core_err_auth: "Falló la verificación de integridad de la bóveda.",

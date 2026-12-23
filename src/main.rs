@@ -225,7 +225,8 @@ pub(crate) fn verify_crypto_or_exit() {
     eprintln!("vault that a correct build could open, so it refuses to start.");
     eprintln!();
     eprintln!("DO NOT USE THIS BINARY. Your vault file has not been touched.");
-    eprintln!("Reinstall AgamemLock from the Microsoft Store, or rebuild from a");
+    eprintln!("Uninstalling the Store app deletes the vault: copy vault.agamemlock to");
+    eprintln!("another place before you reinstall. A build of your own: rebuild from a");
     eprintln!("clean checkout with the toolchain pinned in rust-toolchain.toml.");
 
     // The GUI has no console (`windows_subsystem = "windows"`), so stderr
@@ -669,6 +670,13 @@ mod tests {
             let text = lang.catalogue().selftest_failed;
             assert!(
                 text.contains("AgamemLock") && text.contains("Microsoft Store"),
+                "{}: {text:?}",
+                lang.code()
+            );
+            // Uninstalling a Store application deletes the vault with it, so the
+            // box names the file to copy out first (`BUG-68`).
+            assert!(
+                text.contains("vault.agamemlock"),
                 "{}: {text:?}",
                 lang.code()
             );

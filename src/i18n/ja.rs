@@ -537,7 +537,7 @@ pub static JA: Catalogue = Catalogue {
     wait_until_disable_capture: "画面キャプチャの許可が終わるまでお待ちください。",
     already_running: "AgamemLock はすでに実行中です。",
     already_running_with_file: "AgamemLock はすでに実行中です。ファイルは AgamemLock の中から開いてください。",
-    selftest_failed: "AgamemLock を開始できません。このコピーは暗号のセルフテストに失敗したため、保管庫を正しく読み書きできません。保管庫ファイルは変更されていません。Microsoft Store から AgamemLock を再インストールしてください。",
+    selftest_failed: "AgamemLock を開始できません。このコピーは暗号のセルフテストに失敗したため、保管庫を正しく読み書きできません。保管庫ファイルは変更されていません。AgamemLock をアンインストールしないでください。保管庫も削除されます。コンピューターを一度終了し、Microsoft Store で更新を確認してください。それでも開始できない場合は、再インストールする前に、アプリのフォルダーにあるファイル vault.agamemlock を別の場所にコピーしてください。",
     window_failed: "AgamemLock はウィンドウを開けなかったため終了します。コンピューターを一度終了し、Windows とグラフィックス ドライバーを更新してから、もう一度お試しください。エラー：{error}",
     file_and_error: "{name}：{error}",
     core_err_auth: "保管庫の整合性検証に失敗しました。",

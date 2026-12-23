@@ -537,7 +537,7 @@ pub static DE: Catalogue = Catalogue {
     wait_until_disable_capture: "Warten Sie, bis Bildschirmaufnahmen zugelassen sind.",
     already_running: "AgamemLock läuft bereits.",
     already_running_with_file: "AgamemLock läuft bereits. Bitte öffnen Sie die Datei in AgamemLock.",
-    selftest_failed: "AgamemLock kann nicht starten: Diese Kopie hat ihren kryptografischen Selbsttest nicht bestanden und könnte Tresore daher nicht korrekt lesen oder schreiben. Ihre Tresordatei wurde nicht verändert. Installieren Sie AgamemLock erneut aus dem Microsoft Store.",
+    selftest_failed: "AgamemLock kann nicht starten: Diese Kopie hat ihren kryptografischen Selbsttest nicht bestanden und könnte Tresore daher nicht korrekt lesen oder schreiben. Ihre Tresordatei wurde nicht verändert. Deinstallieren Sie AgamemLock nicht: Dabei wird der Tresor gelöscht. Starten Sie den Computer neu und suchen Sie im Microsoft Store nach einem Update. Wenn das nicht hilft, kopieren Sie die Datei vault.agamemlock aus dem Ordner der App an einen anderen Ort, bevor Sie die App neu installieren.",
     window_failed: "AgamemLock konnte sein Fenster nicht öffnen und muss beendet werden. Starten Sie den Computer neu, installieren Sie die Updates für Windows und den Grafiktreiber und versuchen Sie es erneut. Grund: {error}",
     file_and_error: "{name}: {error}",
     core_err_auth: "Integritätsprüfung des Tresors fehlgeschlagen.",

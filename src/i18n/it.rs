@@ -536,7 +536,7 @@ pub static IT: Catalogue = Catalogue {
     wait_until_disable_capture: "Attendi che le acquisizioni siano consentite.",
     already_running: "AgamemLock è già in esecuzione.",
     already_running_with_file: "AgamemLock è già in esecuzione. Apri il file da AgamemLock.",
-    selftest_failed: "AgamemLock non può avviarsi: questa copia non ha superato l’autoverifica crittografica, quindi non potrebbe leggere né scrivere correttamente le casseforti. Il file della tua cassaforte non è stato toccato. Reinstalla AgamemLock da Microsoft Store.",
+    selftest_failed: "AgamemLock non può avviarsi: questa copia non ha superato l’autoverifica crittografica, quindi non potrebbe leggere né scrivere correttamente le casseforti. Il file della tua cassaforte non è stato toccato. Non disinstallare AgamemLock: così si elimina la cassaforte. Riavvia il computer e controlla se c’è un aggiornamento in Microsoft Store. Se non basta, copia il file vault.agamemlock dalla cartella dell’app in un altro posto prima di reinstallare.",
     window_failed: "AgamemLock non è riuscito ad aprire la sua finestra e deve chiudersi. Riavvia il computer, installa gli aggiornamenti di Windows e del driver grafico e riprova. Motivo: {error}",
     file_and_error: "{name}: {error}",
     core_err_auth: "Verifica dell'integrità della cassaforte non riuscita.",
